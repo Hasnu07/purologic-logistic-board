@@ -7,6 +7,9 @@
   const many = watches.length > 1;
   // A client sees what the inspection found once we have packed the shipment, not while we are still checking.
   const showInspection = staffView || seesInspection(sh.status);
+  // With several watches, each watch shows its own pictures on its own card; the top tile keeps the ones of the box as a whole.
+  const ids = new Set(watches.map((w) => w.id));
+  const topPhotos = many ? photos.filter((p) => !ids.has(p.watch_id)) : photos;
 %>
 <nav class="crumbs" aria-label="Breadcrumb"><a href="<%= home %>"><%= staffView ? 'Shipments' : 'My shipments' %></a><%- icon('right', 16, 2.2) %><span><%= sh.shipment_no %></span></nav>
 
@@ -23,27 +26,15 @@
 
 <div class="tiles">
   <section class="tile t1 stack" style="flex-basis:260px">
-    <div class="row between"><h3 style="font-size:20px">Pictures</h3><span class="small muted"><%= showInspection ? photos.length + ' on file' : 'After inspection' %></span></div>
-    <% if (!showInspection) { %><p class="small muted">We are checking the watches now. The pictures we take appear here once the shipment is packed.</p><% } else if (!photos.length) { %><p class="small muted">No pictures have been added yet.</p><% } else { %>
+    <div class="row between"><h3 style="font-size:20px"><%= many ? 'Shipment pictures' : 'Pictures' %></h3><span class="small muted"><%= showInspection ? topPhotos.length + ' on file' : 'After inspection' %></span></div>
+    <% if (!showInspection) { %><p class="small muted">We are checking the watches now. The pictures we take appear here once the shipment is packed.</p><% } else if (!topPhotos.length) { %><p class="small muted"><%= many ? 'Pictures of the box or the whole shipment go here. Each watch has its own pictures on its card below.' : 'No pictures have been added yet.' %></p><% } else { %>
     <div class="photos">
-      <% photos.forEach((p) => { %>
-      <figure class="photo">
-        <a href="/files/photo/<%= p.id %>" target="_blank" rel="noopener" style="display:block;width:100%;height:100%"><img src="/files/photo/<%= p.id %>" alt="<%= p.label || 'Watch picture' %>" loading="lazy"></a>
-        <% if (p.label || p.watch_no) { %><figcaption><%= [p.watch_no, p.label].filter(Boolean).join(' · ') %></figcaption><% } %>
-        <% if (canEdit) { %><form method="post" action="/admin/photos/<%= p.id %>/delete"><button class="photo-x" aria-label="Remove picture" title="Remove picture"><%- icon('cross', 14, 3) %></button></form><% } %>
-      </figure>
-      <% }) %>
+      <% topPhotos.forEach((p) => { %><%- include('partials/photo', { p, canEdit }) %><% }) %>
     </div>
     <% } %>
     <% if (canEdit) { %>
     <form class="stack" method="post" action="/admin/shipments/<%= sh.id %>/photos" enctype="multipart/form-data" style="gap:10px;margin-top:auto">
-      <div><label class="lb" for="p-file">Add pictures (JPG, PNG, WebP)</label><input id="p-file" class="in" type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple required></div>
-      <% if (many) { %>
-      <div><label class="lb" for="p-watch">Which watch</label>
-        <select id="p-watch" class="in" name="watch_id"><option value="">The shipment as a whole</option>
-          <% watches.forEach((w) => { %><option value="<%= w.id %>"><%= w.watch_no %>, <%= w.watch %></option><% }) %>
-        </select></div>
-      <% } %>
+      <div><label class="lb" for="p-file"><%= many ? 'Add pictures of the whole shipment' : 'Add pictures (JPG, PNG, WebP)' %></label><input id="p-file" class="in" type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple required></div>
       <div class="row" style="flex-wrap:nowrap"><label class="sr" for="p-label">Label</label><input id="p-label" class="in" name="label" placeholder="Front, caseback, clasp"><button class="rb" aria-label="Add pictures"><%- icon('plus', 18, 2.4) %></button></div>
     </form>
     <% } %>
@@ -82,8 +73,8 @@
   </dl>
 </section>
 
-<% watches.forEach((w, i) => { %>
-<div class="tiles">
+<% watches.forEach((w, i) => { const mine = photos.filter((p) => p.watch_id === w.id); %>
+<div class="tiles" id="watch-<%= w.id %>">
   <section class="tile t2 stack" style="padding:30px;gap:22px">
     <div class="row between" style="align-items:baseline;flex-wrap:nowrap">
       <h2><%= many ? 'Watch ' + (i + 1) + ' · ' + [w.brand, w.watch].filter(Boolean).join(' ') : 'Watch details' %></h2>
@@ -103,6 +94,22 @@
       <% if (w.condition_note) { %><div style="grid-column:1/-1"><dt>Condition notes</dt><dd><%= w.condition_note %></dd></div><% } %>
       <% } %>
     </dl>
+    <% if (many) { %>
+    <div class="watch-pics stack">
+      <div class="row between"><h3 style="font-size:18px">Pictures of this watch</h3><span class="small muted"><%= showInspection ? mine.length + ' on file' : 'After inspection' %></span></div>
+      <% if (!showInspection) { %><p class="small muted">The pictures we take of this watch appear here once the shipment is packed.</p>
+      <% } else if (!mine.length) { %><p class="small muted">No pictures of this watch yet.</p>
+      <% } else { %><div class="photos photos-wide"><% mine.forEach((p) => { %><%- include('partials/photo', { p, canEdit }) %><% }) %></div><% } %>
+      <% if (canEdit) { %>
+      <form class="row" method="post" action="/admin/shipments/<%= sh.id %>/photos" enctype="multipart/form-data" style="align-items:flex-end">
+        <input type="hidden" name="watch_id" value="<%= w.id %>">
+        <div style="flex:2 1 200px"><label class="lb" for="p-file-<%= w.id %>">Add pictures to <%= w.watch_no %></label><input id="p-file-<%= w.id %>" class="in" type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple required></div>
+        <div style="flex:1 1 140px"><label class="lb" for="p-label-<%= w.id %>">Label</label><input id="p-label-<%= w.id %>" class="in" name="label" placeholder="Front, caseback"></div>
+        <button class="rb" aria-label="Add pictures to <%= w.watch_no %>"><%- icon('plus', 18, 2.4) %></button>
+      </form>
+      <% } %>
+    </div>
+    <% } %>
   </section>
   <section class="tile t1 stack" style="padding:30px;flex-basis:260px;gap:18px">
     <h2>What we received</h2>

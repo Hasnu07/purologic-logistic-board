@@ -328,7 +328,7 @@ r.post('/shipments/:id/photos', editor, photoUpload.array('photos', 12), (req, r
       .run(sh.id, onWatch ? onWatch.id : null, s(req.body.label), f.filename, f.mimetype, D.now());
   }
   res.flash(files.length ? 'Picture added.' : 'No picture added. Use JPG, PNG or WebP images.', files.length ? 'ok' : 'err');
-  res.redirect(`/admin/shipments/${sh.id}`);
+  res.redirect(`/admin/shipments/${sh.id}${onWatch ? '#watch-' + onWatch.id : ''}`);
 });
 r.post('/photos/:id/delete', editor, (req, res, next) => {
   const p = db.prepare('SELECT * FROM photos WHERE id = ?').get(Number(req.params.id));
@@ -336,7 +336,7 @@ r.post('/photos/:id/delete', editor, (req, res, next) => {
   db.prepare('DELETE FROM photos WHERE id = ?').run(p.id);
   removeFile(p.filename);
   res.flash('Picture removed.');
-  res.redirect(`/admin/shipments/${p.shipment_id}`);
+  res.redirect(`/admin/shipments/${p.shipment_id}${p.watch_id ? '#watch-' + p.watch_id : ''}`);
 });
 r.post('/shipments/:id/docs', editor, docUpload.single('doc'), (req, res, next) => {
   const sh = getShipment(req);
