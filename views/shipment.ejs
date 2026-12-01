@@ -153,6 +153,16 @@
       <div class="row between" style="flex-wrap:nowrap;align-items:flex-start"><span class="t" style="font-size:17px"><%= e.status %></span><% if (e.dur) { %><span class="dur"><%= e.dur %></span><% } %></div>
       <div class="s" style="font-size:14px"><%= [e.location, fmtDay(e.created_at), staffView ? e.by_name : ''].filter(Boolean).join(', ') %></div>
       <% if (e.note) { %><div class="ev-note"><%= e.note %></div><% } %>
+      <% if (e.files.length) { %>
+      <div class="ev-files">
+        <% e.files.forEach((d) => { %>
+        <a class="ev-file" href="/files/doc/<%= d.id %>" target="_blank" rel="noopener" title="<%= d.name %>">
+          <% if (d.mime === 'application/pdf') { %><span class="ev-thumb"><%- icon('doc', 18) %></span><% } else { %><img class="ev-thumb" src="/files/doc/<%= d.id %>" alt="" loading="lazy"><% } %>
+          <span><span class="ev-name"><%= d.name %></span><span class="ev-kind"><%= d.mime === 'application/pdf' ? 'PDF' : 'Image' %>, <%= fileSize(d.size) %></span></span>
+        </a>
+        <% }) %>
+      </div>
+      <% } %>
     </div>
   </div>
   <% }) %>
@@ -162,13 +172,15 @@
 <% } %>
 
 <% if (staffView) { %>
-<form class="panel" method="post" action="/admin/shipments/<%= sh.id %>/events">
+<form class="panel" method="post" action="/admin/shipments/<%= sh.id %>/events" enctype="multipart/form-data">
   <div><h2>Post an update</h2><p class="hint">The client sees it right away and the time tracker restarts.</p></div>
   <div><label class="lb" for="u-status">New status</label>
     <select id="u-status" name="status" class="in"><% STATUSES.forEach((st) => { %><option <%= st === NEXT_STATUS[sh.status] ? 'selected' : '' %>><%= st %></option><% }) %></select></div>
   <div><label class="lb" for="u-where">Location</label><input id="u-where" name="location" class="in" placeholder="Lisbon, courier van 3"></div>
   <div><label class="lb" for="u-note">Note for the client, optional</label><textarea id="u-note" name="note" class="in" rows="2" placeholder="Signature required at delivery"></textarea></div>
   <div><label class="lb" for="u-sign">Signed by, when delivered</label><input id="u-sign" name="signed_by" class="in" placeholder="Name of the person who signed"></div>
+  <div><label class="lb" for="u-files">Attach images or PDFs, optional</label><input id="u-files" name="files" class="in" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple>
+    <p class="hint" style="margin-top:6px">Shown on this update and in the shipment documents. The client can open them.</p></div>
   <div class="row"><button class="btn btn-primary">Post update</button><span class="small muted">Last update <%= fmtDT(events[0].created_at) %></span></div>
 </form>
 <% } %>

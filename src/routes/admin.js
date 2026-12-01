@@ -288,16 +288,24 @@ r.post('/shipments/:id/edit', editor, (req, res, next) => {
 });
 
 // ---------- tracking updates ----------
-r.post('/shipments/:id/events', (req, res, next) => {
+r.post('/shipments/:id/events', docUpload.array('files', 6), (req, res, next) => {
   const sh = getShipment(req);
-  if (!sh) return next();
+  const files = req.files || [];
+  if (!sh) { files.forEach((f) => removeFile(f.filename)); return next(); }
   const status = s(req.body.status);
   const fromPortal = s(req.body.back) === 'update';
   if (!F.STATUSES.includes(status)) {
+    files.forEach((f) => removeFile(f.filename));
     res.flash('Choose a status.', 'err');
   } else {
-    D.addEvent(sh.id, { status, location: s(req.body.location), note: s(req.body.note), signed_by: s(req.body.signed_by) }, req.user.name);
-    res.flash(`Update posted: ${sh.shipment_no} is now ${status}. The client can see it.`);
+    const eventId = D.addEvent(sh.id, { status, location: s(req.body.location), note: s(req.body.note), signed_by: s(req.body.signed_by) }, req.user.name);
+    // Anything attached is kept with this update and listed with the shipment's documents.
+    for (const f of files) {
+      db.prepare('INSERT INTO docs(shipment_id, event_id, name, filename, mime, size, created_at) VALUES(?,?,?,?,?,?,?)')
+        .run(sh.id, eventId, path.parse(f.originalname).name.slice(0, 120) || status, f.filename, f.mimetype, f.size, D.now());
+    }
+    const n = files.length;
+    res.flash(`Update posted: ${sh.shipment_no} is now ${status}${n ? `, with ${n} file${n === 1 ? '' : 's'} attached` : ''}. The client can see it.`);
   }
   res.redirect(fromPortal ? '/admin/update' : `/admin/shipments/${sh.id}`);
 });

@@ -149,6 +149,8 @@ addColumn('watches', 'brand', "TEXT NOT NULL DEFAULT ''");
 addColumn('watches', 'condition', "TEXT NOT NULL DEFAULT ''");
 addColumn('watches', 'condition_note', "TEXT NOT NULL DEFAULT ''");
 addColumn('requests', 'brand', "TEXT NOT NULL DEFAULT ''");
+// A document can be attached to one tracking update. If that update is removed, the document stays on the shipment.
+addColumn('docs', 'event_id', 'INTEGER REFERENCES events(id) ON DELETE SET NULL');
 db.exec(`CREATE TABLE IF NOT EXISTS request_photos (
   id INTEGER PRIMARY KEY,
   request_id INTEGER NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
@@ -306,11 +308,12 @@ function createShipment(d, byName, at) {
 
 function addEvent(shipmentId, { status, location = '', note = '', signed_by = '' }, byName, at) {
   const when = at || now();
-  tx(() => {
-    db.prepare('INSERT INTO events(shipment_id, status, location, note, by_name, created_at) VALUES(?,?,?,?,?,?)')
+  return tx(() => {
+    const info = db.prepare('INSERT INTO events(shipment_id, status, location, note, by_name, created_at) VALUES(?,?,?,?,?,?)')
       .run(shipmentId, status, location, note, byName, when);
     db.prepare('UPDATE shipments SET status = ?, delivered_at = ?, signed_by = ? WHERE id = ?')
       .run(status, status === 'Delivered' ? when : null, status === 'Delivered' ? signed_by : '', shipmentId);
+    return Number(info.lastInsertRowid);
   });
 }
 
@@ -432,13 +435,16 @@ function shipmentDetail(id) {
   const end = closed && events[0] ? t(events[0]) : Date.now();
   const watches = watchesOf(id);
   const byWatch = new Map(watches.map((w) => [w.id, w]));
+  const docs = db.prepare('SELECT * FROM docs WHERE shipment_id = ? ORDER BY id DESC').all(id);
+  // Files attached to a tracking update are shown on that update.
+  events.forEach((e) => { e.files = docs.filter((d) => d.event_id === e.id).reverse(); });
   return {
     sh, events, watches, accessories: watches.length ? watches[0].accessories : parseAcc(sh.accessories),
     totalValue: watches.some((w) => w.value !== null) ? watches.reduce((a, w) => a + (w.value || 0), 0) : null,
     elapsed: F.dur(end - new Date(sh.collected_at).getTime()),
     photos: db.prepare('SELECT * FROM photos WHERE shipment_id = ? ORDER BY id').all(id)
       .map((p) => ({ ...p, watch_no: p.watch_id && byWatch.has(p.watch_id) ? byWatch.get(p.watch_id).watch_no : '' })),
-    docs: db.prepare('SELECT * FROM docs WHERE shipment_id = ? ORDER BY id DESC').all(id)
+    docs
   };
 }
 

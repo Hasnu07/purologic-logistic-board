@@ -16,7 +16,7 @@
     <span class="<%= chipClass(found.status) %>"><%= found.status %></span>
   </div>
 
-  <form class="stack" method="post" action="/admin/shipments/<%= found.id %>/events" style="gap:16px">
+  <form class="stack" method="post" action="/admin/shipments/<%= found.id %>/events" enctype="multipart/form-data" style="gap:16px">
     <input type="hidden" name="back" value="update">
     <fieldset style="border:0;padding:0;margin:0">
       <legend class="lb" style="font-size:15px">New status</legend>
@@ -27,6 +27,7 @@
     <div><label class="lb" for="u-where" style="font-size:15px">Location</label><input id="u-where" name="location" class="in" placeholder="Lisbon, Rua Augusta" style="height:52px"></div>
     <div><label class="lb" for="u-note" style="font-size:15px">Note for the client, optional</label><input id="u-note" name="note" class="in" style="height:52px"></div>
     <div><label class="lb" for="u-sign" style="font-size:15px">Signed by, when delivered</label><input id="u-sign" name="signed_by" class="in" placeholder="Name of the person who signed" style="height:52px"></div>
+    <div><label class="lb" for="u-files" style="font-size:15px">Attach images or PDFs, optional</label><input id="u-files" name="files" class="in" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple style="height:52px"></div>
     <button class="btn btn-primary btn-wide" style="min-height:60px;font-size:18px">Post update</button>
     <p class="hint" style="text-align:center">Time tracker restarts when you post. <a class="b" href="/admin/shipments/<%= found.id %>">Open the full watch page</a></p>
   </form>
