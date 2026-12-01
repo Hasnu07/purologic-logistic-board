@@ -1,5 +1,5 @@
 <figure class="photo">
-  <a href="/files/photo/<%= p.id %>" target="_blank" rel="noopener" style="display:block;width:100%;height:100%"><img src="/files/photo/<%= p.id %>" alt="<%= p.label || 'Watch picture' %>" loading="lazy"></a>
+  <a href="/files/photo/<%= p.id %>" data-view="<%= p.label || '' %>" target="_blank" rel="noopener" style="display:block;width:100%;height:100%"><img src="/files/photo/<%= p.id %>" alt="<%= p.label || 'Watch picture' %>" loading="lazy"></a>
   <% if (p.label) { %><figcaption><%= p.label %></figcaption><% } %>
   <% if (canEdit) { %><form method="post" action="/admin/photos/<%= p.id %>/delete"><button class="photo-x" aria-label="Remove picture" title="Remove picture"><%- icon('cross', 14, 3) %></button></form><% } %>
 </figure>

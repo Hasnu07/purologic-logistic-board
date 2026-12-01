@@ -10,7 +10,8 @@
   <div class="file-row">
     <span class="ico ico-soft"><%- icon('doc') %></span>
     <div class="grow"><div class="b"><%= d.name %></div><div class="small muted"><%= d.mime === 'application/pdf' ? 'PDF' : 'Image' %>, <%= fileSize(d.size) %>, <%= fmtDate(d.created_at) %></div></div>
-    <a class="btn btn-sm" href="/files/doc/<%= d.id %>" target="_blank" rel="noopener"><%- icon('download', 16) %>Download</a>
+    <a class="btn btn-sm" href="/files/doc/<%= d.id %>" data-view="<%= d.name %>" data-kind="<%= d.mime === 'application/pdf' ? 'pdf' : 'image' %>" target="_blank" rel="noopener">View</a>
+    <a class="btn btn-sm" href="/files/doc/<%= d.id %>" download target="_blank" rel="noopener"><%- icon('download', 16) %>Download</a>
   </div>
   <% }) %>
 </section>

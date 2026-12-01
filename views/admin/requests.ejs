@@ -55,7 +55,7 @@
         <td class="muted"><%= w.serial || '—' %></td>
         <td class="muted"><%= w.watch_date || '—' %></td>
         <td class="b"><%= w.value === null || w.value === undefined ? '—' : money(Number(w.value), cur) %></td>
-        <td><% if (pic) { %><a class="b" href="/files/reqphoto/<%= pic.id %>" target="_blank" rel="noopener">View</a><% } else { %><span class="muted">—</span><% } %></td>
+        <td><% if (pic) { %><a class="b" href="/files/reqphoto/<%= pic.id %>" data-view="" target="_blank" rel="noopener">View</a><% } else { %><span class="muted">—</span><% } %></td>
       </tr>
       <% }) %>
     </tbody>

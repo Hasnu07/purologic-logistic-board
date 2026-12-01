@@ -1,5 +1,4 @@
 <%- include('head') %>
-<body>
 <%
   const isClient = user.role === 'client';
   const on = (key) => (nav === key ? 'on' : '');
@@ -7,6 +6,7 @@
     ? { action: '/client/shipments', placeholder: 'Search my shipments', tab: 'all' }
     : { action: '/admin/shipments', placeholder: 'Search shipments', tab: 'history' });
 %>
+<body class="<%= isClient ? 'dark' : '' %>">
 <div class="wrap">
 <div class="frame">
 <section class="left">

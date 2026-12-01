@@ -130,6 +130,7 @@
   <div class="file-row">
     <span class="ico ico-soft"><%- icon('doc') %></span>
     <div class="grow"><div class="b"><%= d.name %></div><div class="small muted"><%= d.mime === 'application/pdf' ? 'PDF' : 'Image' %>, <%= fileSize(d.size) %>, <%= fmtDate(d.created_at) %></div></div>
+    <% if (!d.event_id) { %><a class="btn btn-sm" href="/files/doc/<%= d.id %>" data-view="<%= d.name %>" data-kind="<%= d.mime === 'application/pdf' ? 'pdf' : 'image' %>" target="_blank" rel="noopener">View</a><% } %>
     <a class="btn btn-sm" href="/files/doc/<%= d.id %>" target="_blank" rel="noopener">Download</a>
     <% if (canEdit) { %><form method="post" action="/admin/docs/<%= d.id %>/delete"><button class="btn btn-sm btn-danger">Remove</button></form><% } %>
   </div>
@@ -156,7 +157,7 @@
       <% if (e.files.length) { %>
       <div class="ev-files">
         <% e.files.forEach((d) => { %>
-        <a class="ev-file" href="/files/doc/<%= d.id %>" target="_blank" rel="noopener" title="<%= d.name %>">
+        <a class="ev-file" href="/files/doc/<%= d.id %>" data-view="<%= d.name %>" data-kind="<%= d.mime === 'application/pdf' ? 'pdf' : 'image' %>" target="_blank" rel="noopener" title="<%= d.name %>">
           <% if (d.mime === 'application/pdf') { %><span class="ev-thumb"><%- icon('doc', 18) %></span><% } else { %><img class="ev-thumb" src="/files/doc/<%= d.id %>" alt="" loading="lazy"><% } %>
           <span><span class="ev-name"><%= d.name %></span><span class="ev-kind"><%= d.mime === 'application/pdf' ? 'PDF' : 'Image' %>, <%= fileSize(d.size) %></span></span>
         </a>

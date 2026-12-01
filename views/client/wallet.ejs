@@ -14,7 +14,7 @@
   <div class="scroll"><table>
     <thead><tr><th>Date</th><th>Description</th><th>Shipment</th><th>Amount</th><th>Balance</th></tr></thead>
     <tbody><% lines.forEach((l) => { %>
-    <tr><td class="muted"><%= fmtDay(l.at) %></td><td class="b" style="font-weight:600"><%= l.what %></td><td class="muted"><%= l.ref %></td><td class="b" style="color:<%= l.amount < 0 ? (l.pending ? 'var(--amber-ink)' : 'var(--ink)') : 'var(--teal)' %>"><%= l.amount < 0 ? '−' + money(-l.amount, cur) : '+' + money(l.amount, cur) %></td><td><%= money(l.balance, cur) %></td></tr>
+    <tr><td class="muted"><%= fmtDay(l.at) %></td><td class="b" style="font-weight:600"><%= l.what %></td><td class="muted"><%= l.ref %></td><td class="b" style="color:<%= l.amount < 0 ? (l.pending ? 'var(--amber-ink)' : 'var(--ink)') : 'var(--accent)' %>"><%= l.amount < 0 ? '−' + money(-l.amount, cur) : '+' + money(l.amount, cur) %></td><td><%= money(l.balance, cur) %></td></tr>
     <% }) %></tbody>
   </table></div>
   <% } %>
