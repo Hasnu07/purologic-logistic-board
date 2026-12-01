@@ -179,4 +179,21 @@
   <div><button class="btn">Save cost</button></div>
 </form>
 <% } %>
+
+<% if (isAdmin && locals.tally) { %>
+<form id="danger" class="panel danger-zone" method="post" action="/admin/shipments/<%= sh.id %>/delete">
+  <div><h2 style="color:var(--coral-ink, #8a2b2b)">Delete this shipment</h2>
+    <p class="hint">This removes <strong style="color:var(--ink)"><%= sh.shipment_no %></strong> and everything on it:
+      <%= tally.watches %> watch<%= tally.watches === 1 ? '' : 'es' %>
+      (<%= watches.map((w) => w.watch_no).join(', ') %>),
+      <%= tally.events %> tracking update<%= tally.events === 1 ? '' : 's' %>,
+      <%= tally.photos %> picture<%= tally.photos === 1 ? '' : 's' %> and
+      <%= tally.docs %> document<%= tally.docs === 1 ? '' : 's' %>.
+      The client stops seeing it. <strong style="color:var(--ink)">It cannot be undone</strong>, and the numbers it used are never issued again.</p>
+  </div>
+  <div><label class="lb" for="del-confirm">Type <%= sh.shipment_no %> to confirm</label>
+    <input id="del-confirm" name="confirm" class="in" autocomplete="off" placeholder="<%= sh.shipment_no %>" required></div>
+  <div><button class="btn btn-danger">Delete <%= sh.shipment_no %> for good</button></div>
+</form>
+<% } %>
 <%- include('partials/bottom') %>

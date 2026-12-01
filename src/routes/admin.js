@@ -260,7 +260,7 @@ r.post('/shipments', editor, (req, res) => {
 r.get('/shipments/:id', (req, res, next) => {
   const d = D.shipmentDetail(Number(req.params.id));
   if (!d) return next();
-  res.render('shipment', { title: d.sh.watch_label, nav: 'shipments', ...d, staffView: true });
+  res.render('shipment', { title: d.sh.watch_label, nav: 'shipments', ...d, staffView: true, tally: deleteTally(d.sh.id) });
 });
 
 r.get('/shipments/:id/edit', editor, (req, res, next) => {
@@ -357,6 +357,41 @@ r.post('/docs/:id/delete', editor, (req, res, next) => {
   removeFile(d.filename);
   res.flash('Document removed.');
   res.redirect(`/admin/shipments/${d.shipment_id}#docs`);
+});
+
+// ---------- deleting a shipment (admin only) ----------
+// What a delete takes with it, so the page can say it plainly before anything happens.
+function deleteTally(shipmentId) {
+  const n = (sql) => db.prepare(sql).get(shipmentId).n;
+  return {
+    watches: n('SELECT COUNT(*) n FROM watches WHERE shipment_id = ?'),
+    events: n('SELECT COUNT(*) n FROM events WHERE shipment_id = ?'),
+    photos: n('SELECT COUNT(*) n FROM photos WHERE shipment_id = ?'),
+    docs: n('SELECT COUNT(*) n FROM docs WHERE shipment_id = ?')
+  };
+}
+
+r.post('/shipments/:id/delete', admin, (req, res, next) => {
+  const sh = getShipment(req);
+  if (!sh) return next();
+  // The shipment number has to be typed back, so this cannot happen by a stray click.
+  if (s(req.body.confirm).toUpperCase() !== sh.shipment_no.toUpperCase()) {
+    res.flash(`Nothing was deleted. Type ${sh.shipment_no} exactly to delete it.`, 'err');
+    return res.redirect(`/admin/shipments/${sh.id}#danger`);
+  }
+  const tally = deleteTally(sh.id);
+  // Read the filenames first: the rows go with the shipment.
+  const files = [
+    ...db.prepare('SELECT filename FROM photos WHERE shipment_id = ?').all(sh.id),
+    ...db.prepare('SELECT filename FROM docs WHERE shipment_id = ?').all(sh.id)
+  ].map((f) => f.filename);
+  // watches, events, photos and docs all hang off the shipment and go with it.
+  D.tx(() => db.prepare('DELETE FROM shipments WHERE id = ?').run(sh.id));
+  files.forEach(removeFile);
+  res.flash(`${sh.shipment_no} deleted, with ${tally.watches} watch${tally.watches === 1 ? '' : 'es'}, `
+    + `${tally.events} update${tally.events === 1 ? '' : 's'}, ${tally.photos} picture${tally.photos === 1 ? '' : 's'} `
+    + `and ${tally.docs} document${tally.docs === 1 ? '' : 's'}. The numbers it used are never issued again.`);
+  res.redirect('/admin/shipments');
 });
 
 r.get('/shipments/:id/print', (req, res, next) => {
