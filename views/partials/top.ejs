@@ -7,6 +7,7 @@
     : { action: '/admin/shipments', placeholder: 'Search shipments', tab: 'history' });
 %>
 <body class="<%= isClient ? 'dark' : '' %>">
+<script>try{var t=localStorage.getItem('theme');if(t)document.body.classList.toggle('dark',t==='dark')}catch(e){}</script>
 <div class="wrap">
 <div class="frame">
 <section class="left">

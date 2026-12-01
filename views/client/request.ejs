@@ -10,7 +10,7 @@
 </div>
 <% if (error) { %><div class="flash flash-err" role="alert"><%= error %></div><% } %>
 
-<form id="reqform" method="post" action="/client/shipments/new" enctype="multipart/form-data" class="stack" style="gap:22px">
+<form id="reqform" data-guard method="post" action="/client/shipments/new" enctype="multipart/form-data" class="stack" style="gap:22px">
 
   <section class="tile stack">
     <div class="row" style="flex-wrap:nowrap;align-items:flex-start"><span class="stepn">1</span><div><h3>Collection or delivery</h3><p class="hint">Do you want us to collect the watches from you, or will you send them to us?</p></div></div>

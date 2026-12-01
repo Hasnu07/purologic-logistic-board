@@ -19,7 +19,7 @@
 <% if (!clients.length) { %>
 <div class="tile"><p>There are no clients yet. <% if (isAdmin) { %><a class="b" href="/admin/users?add=client#invite">Add a client first</a><% } else { %>Ask an admin to add the client first.<% } %></p></div>
 <% } else { %>
-<form id="shipform" method="post" action="<%= sh ? '/admin/shipments/' + sh.id + '/edit' : '/admin/shipments' %>" class="stack" style="gap:22px">
+<form id="shipform" data-guard method="post" action="<%= sh ? '/admin/shipments/' + sh.id + '/edit' : '/admin/shipments' %>" class="stack" style="gap:22px">
   <% if (v.request_id) { %><input type="hidden" name="request_id" value="<%= v.request_id %>"><% } %>
   <section class="tile stack">
     <div class="row" style="flex-wrap:nowrap;align-items:flex-start"><span class="stepn">1</span><div><h3>Client</h3><p class="hint">Every client has one number for life. New clients are added in Users.</p></div></div>

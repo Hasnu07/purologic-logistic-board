@@ -15,7 +15,7 @@
 <% sessions.forEach((x) => { %>
 <div class="note <%= x.id === currentSession ? '' : 'note-plain' %>">
   <div class="grow"><div class="b" style="color:var(--ink)"><%= x.device.replace(' · ', ' on ') %><%= x.id === currentSession ? ', this device' : '' %></div><div class="s">since <%= fmtDT(x.created_at) %>, last active <%= fmtDT(x.last_seen) %></div></div>
-  <form method="post" action="/account/sessions/<%= x.id %>/end"><button class="btn btn-sm"><%= x.id === currentSession ? 'Sign out' : 'End' %></button></form>
+  <form method="post" action="/account/sessions/<%= x.id %>/end" data-confirm="Sign this device out?" data-yes="Yes, sign out"><button class="btn btn-sm"><%= x.id === currentSession ? 'Sign out' : 'End' %></button></form>
 </div>
 <% }) %>
 <%- include('partials/bottom') %>

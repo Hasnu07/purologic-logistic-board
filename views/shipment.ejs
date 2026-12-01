@@ -132,7 +132,7 @@
     <div class="grow"><div class="b"><%= d.name %></div><div class="small muted"><%= d.mime === 'application/pdf' ? 'PDF' : 'Image' %>, <%= fileSize(d.size) %>, <%= fmtDate(d.created_at) %></div></div>
     <% if (!d.event_id) { %><a class="btn btn-sm" href="/files/doc/<%= d.id %>" data-view="<%= d.name %>" data-kind="<%= d.mime === 'application/pdf' ? 'pdf' : 'image' %>" target="_blank" rel="noopener">View</a><% } %>
     <a class="btn btn-sm" href="/files/doc/<%= d.id %>" target="_blank" rel="noopener">Download</a>
-    <% if (canEdit) { %><form method="post" action="/admin/docs/<%= d.id %>/delete"><button class="btn btn-sm btn-danger">Remove</button></form><% } %>
+    <% if (canEdit) { %><form method="post" action="/admin/docs/<%= d.id %>/delete" data-confirm="Remove this document? The client will no longer be able to open it."><button class="btn btn-sm btn-danger">Remove</button></form><% } %>
   </div>
   <% }) %>
   <% if (canEdit) { %>
@@ -169,7 +169,7 @@
   <% }) %>
 </div>
 <% if (canEdit && events.length > 1) { %>
-<form method="post" action="/admin/shipments/<%= sh.id %>/events/undo"><button class="linkish small">Remove the latest update (posted by mistake)</button></form>
+<form method="post" action="/admin/shipments/<%= sh.id %>/events/undo" data-confirm="Remove the latest tracking update? The shipment goes back to the status before it." data-yes="Yes, remove it"><button class="linkish small">Remove the latest update (posted by mistake)</button></form>
 <% } %>
 
 <% if (staffView) { %>
@@ -202,7 +202,7 @@
 
 <% if (isAdmin && locals.tally) { %>
 <form id="danger" class="panel danger-zone" method="post" action="/admin/shipments/<%= sh.id %>/delete">
-  <div><h2 style="color:var(--coral-ink, #8a2b2b)">Delete this shipment</h2>
+  <div><h2 style="color:var(--coral-ink)">Delete this shipment</h2>
     <p class="hint">This removes <strong style="color:var(--ink)"><%= sh.shipment_no %></strong> and everything on it:
       <%= tally.watches %> watch<%= tally.watches === 1 ? '' : 'es' %>
       (<%= watches.map((w) => w.watch_no).join(', ') %>),

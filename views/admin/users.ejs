@@ -61,7 +61,7 @@
 <div class="note <%= Date.now() - new Date(x.last_seen) < 900000 ? '' : 'note-plain' %>">
   <span class="av av-teal" style="width:44px;height:44px"><%= initials(x.name) %></span>
   <div class="grow"><div class="b" style="color:var(--ink)"><%= x.name %>, <%= x.number %></div><div class="s"><%= x.device.replace(' · ', ' on ') %>, since <%= fmtDT(x.created_at) %><%= x.id === currentSession ? ', this device' : '' %></div></div>
-  <form method="post" action="/admin/sessions/<%= x.id %>/end"><button class="btn btn-sm"><%= x.id === currentSession ? 'Sign out' : 'End' %></button></form>
+  <form method="post" action="/admin/sessions/<%= x.id %>/end" data-confirm="Sign this device out?" data-yes="Yes, sign out"><button class="btn btn-sm"><%= x.id === currentSession ? 'Sign out' : 'End' %></button></form>
 </div>
 <% }) %>
 

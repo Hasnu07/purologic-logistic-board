@@ -70,7 +70,7 @@
 <% sessions.forEach((x) => { %>
 <div class="note">
   <div class="grow"><div class="b" style="color:var(--ink)"><%= x.device.replace(' · ', ' on ') %></div><div class="s">since <%= fmtDT(x.created_at) %></div></div>
-  <form method="post" action="/admin/sessions/<%= x.id %>/end"><input type="hidden" name="back" value="/admin/users/<%= u.id %>"><button class="btn btn-sm">End</button></form>
+  <form method="post" action="/admin/sessions/<%= x.id %>/end" data-confirm="Sign this device out?" data-yes="Yes, sign out"><input type="hidden" name="back" value="/admin/users/<%= u.id %>"><button class="btn btn-sm">End</button></form>
 </div>
 <% }) %>
 <%- include('../partials/bottom') %>

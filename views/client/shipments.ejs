@@ -55,7 +55,7 @@
   <% } %>
   <div class="s" style="margin-top:8px">To <%= [q.d_name, q.d_city, q.d_country].filter(Boolean).join(', ') || 'address on your account' %></div>
   <% if (q.status === 'open') { %>
-  <form method="post" action="/client/requests/<%= q.id %>/cancel" style="margin-top:10px"><button class="btn btn-sm">Cancel this request</button></form>
+  <form method="post" action="/client/requests/<%= q.id %>/cancel" data-confirm="Cancel this request?" data-yes="Yes, cancel it" style="margin-top:10px"><button class="btn btn-sm">Cancel this request</button></form>
   <% } %>
 </div>
 <% }) %>
