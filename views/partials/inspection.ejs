@@ -1,0 +1,50 @@
+<%
+  // The inspection of one watch: its condition, what we checked, and pictures of what we found.
+  // Only staff write here. The client reads it from "Awaiting confirmation" onwards.
+  const shots = photos.filter((p) => p.watch_id === w.id && p.accessory === INSPECTION_TAG);
+  const done = w.condition || w.condition_note || w.check_note || shots.length;
+%>
+<div class="watch-pics stack" id="inspection-<%= w.id %>">
+  <div class="row between"><h3 style="font-size:18px">Inspection</h3>
+    <span class="small muted"><%= !showInspection ? 'After inspection' : done ? (w.condition || 'Recorded') : 'Not inspected yet' %></span></div>
+
+  <% if (!showInspection) { %>
+    <p class="small muted">Our inspection of this watch, with pictures, appears here when we ask you to confirm it.</p>
+  <% } else if (canEdit) { %>
+    <form method="post" action="/admin/watches/<%= w.id %>/inspection" class="stack" style="gap:14px">
+      <div class="grid2">
+        <div><label class="lb" for="i-cond-<%= w.id %>">Watch condition</label>
+          <select id="i-cond-<%= w.id %>" name="condition" class="in">
+            <option value="">Not inspected yet</option>
+            <% CONDITIONS.forEach((c) => { %><option <%= w.condition === c ? 'selected' : '' %>><%= c %></option><% }) %>
+          </select></div>
+        <div><label class="lb" for="i-note-<%= w.id %>">Condition notes</label><input id="i-note-<%= w.id %>" name="condition_note" class="in" maxlength="300" value="<%= w.condition_note %>" placeholder="Hairline on the clasp, stickers on"></div>
+      </div>
+      <div><label class="lb" for="i-check-<%= w.id %>">Watch check</label>
+        <textarea id="i-check-<%= w.id %>" name="check_note" class="in" rows="3" maxlength="1000" placeholder="Running and keeping time. Crown and pushers fine. Bezel action good. Serial matches the card."><%= w.check_note %></textarea>
+        <p class="hint" style="margin-top:6px">The client reads this, but cannot change it.</p></div>
+      <div><button class="btn btn-primary">Save inspection</button></div>
+    </form>
+  <% } else { %>
+    <dl class="facts">
+      <div><dt>Watch condition</dt><dd><%= w.condition || 'Not inspected yet' %></dd></div>
+      <% if (w.condition_note) { %><div style="grid-column:span 2"><dt>Condition notes</dt><dd><%= w.condition_note %></dd></div><% } %>
+      <% if (w.check_note) { %><div style="grid-column:1/-1"><dt>Watch check</dt><dd style="white-space:pre-line;font-weight:500"><%= w.check_note %></dd></div><% } %>
+    </dl>
+  <% } %>
+
+  <% if (showInspection && (shots.length || canEdit)) { %>
+    <div><p class="lb" style="margin-bottom:8px">Inspection pictures<%= shots.length ? ' · ' + shots.length : '' %></p>
+      <% if (shots.length) { %><div class="photos photos-wide"><% shots.forEach((p) => { %><%- include('photo', { p: { ...p, label: p.label === INSPECTION_TAG ? '' : p.label }, canEdit }) %><% }) %></div>
+      <% } else { %><p class="small muted">None yet.</p><% } %>
+    </div>
+    <% if (canEdit) { %>
+    <form class="row" method="post" action="/admin/shipments/<%= sh.id %>/photos" enctype="multipart/form-data" style="align-items:flex-end">
+      <input type="hidden" name="watch_id" value="<%= w.id %>"><input type="hidden" name="accessory" value="<%= INSPECTION_TAG %>">
+      <div style="flex:2 1 200px"><label class="lb" for="i-file-<%= w.id %>">Add inspection pictures</label><input id="i-file-<%= w.id %>" class="in" type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple required></div>
+      <div style="flex:1 1 140px"><label class="lb" for="i-label-<%= w.id %>">What it shows</label><input id="i-label-<%= w.id %>" class="in" name="label" maxlength="80" placeholder="Scratch on the case"></div>
+      <button class="rb" aria-label="Add inspection pictures"><%- icon('plus', 18, 2.4) %></button>
+    </form>
+    <% } %>
+  <% } %>
+</div>

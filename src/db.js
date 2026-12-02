@@ -153,6 +153,8 @@ addColumn('requests', 'brand', "TEXT NOT NULL DEFAULT ''");
 addColumn('docs', 'event_id', 'INTEGER REFERENCES events(id) ON DELETE SET NULL');
 // A picture can show one accessory of a watch (its box, its card), named by the accessory's label.
 addColumn('photos', 'accessory', "TEXT NOT NULL DEFAULT ''");
+// What staff checked on the watch at the inspection, in their own words. The client reads it, never writes it.
+addColumn('watches', 'check_note', "TEXT NOT NULL DEFAULT ''");
 db.exec(`CREATE TABLE IF NOT EXISTS request_photos (
   id INTEGER PRIMARY KEY,
   request_id INTEGER NOT NULL REFERENCES requests(id) ON DELETE CASCADE,

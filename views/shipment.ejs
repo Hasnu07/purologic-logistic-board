@@ -90,11 +90,8 @@
       <div><dt>Declared value</dt><dd><%= money(w.value, cur) %></dd></div>
       <div><dt>Insurance</dt><dd><%= w.insurance || '—' %></dd></div>
       <div><dt>Watch no.</dt><dd class="no" style="font-size:17px"><%= w.watch_no %></dd></div>
-      <% if (showInspection) { %>
-      <div><dt>Condition</dt><dd><%= w.condition || 'Not inspected yet' %></dd></div>
-      <% if (w.condition_note) { %><div style="grid-column:1/-1"><dt>Condition notes</dt><dd><%= w.condition_note %></dd></div><% } %>
-      <% } %>
     </dl>
+    <%- include('partials/inspection', { w, sh, photos, canEdit, showInspection }) %>
     <% if (many) { %>
     <div class="watch-pics stack">
       <div class="row between"><h3 style="font-size:18px">Pictures of this watch</h3><span class="small muted"><%= showInspection ? mine.length + ' on file' : 'After inspection' %></span></div>

@@ -343,13 +343,24 @@ r.post('/shipments/:id/photos', editor, photoUpload.array('photos', 12), (req, r
   if (!sh) { files.forEach((f) => removeFile(f.filename)); return next(); }
   const onWatch = D.watchesOf(sh.id).find((w) => w.id === Number(req.body.watch_id));
   // A picture of one accessory: only for a label that is really on that watch's list.
-  const accessory = onWatch && onWatch.accessories.some((a) => a.label === s(req.body.accessory)) ? s(req.body.accessory) : '';
+  const tag = s(req.body.accessory);
+  const accessory = onWatch && (tag === F.INSPECTION_TAG || onWatch.accessories.some((a) => a.label === tag)) ? tag : '';
   for (const f of files) {
     db.prepare('INSERT INTO photos(shipment_id, watch_id, accessory, label, filename, mime, created_at) VALUES(?,?,?,?,?,?,?)')
-      .run(sh.id, onWatch ? onWatch.id : null, accessory, s(req.body.label) || accessory, f.filename, f.mimetype, D.now());
+      .run(sh.id, onWatch ? onWatch.id : null, accessory, s(req.body.label).slice(0, 80) || (accessory === F.INSPECTION_TAG ? '' : accessory), f.filename, f.mimetype, D.now());
   }
   res.flash(files.length ? 'Picture added.' : 'No picture added. Use JPG, PNG or WebP images.', files.length ? 'ok' : 'err');
   res.redirect(`/admin/shipments/${sh.id}${onWatch ? '#watch-' + onWatch.id : ''}`);
+});
+// The inspection of one watch: condition, notes and what was checked. Staff only.
+r.post('/watches/:id/inspection', editor, (req, res, next) => {
+  const w = db.prepare('SELECT * FROM watches WHERE id = ?').get(Number(req.params.id));
+  if (!w) return next();
+  const condition = F.CONDITIONS.includes(req.body.condition) ? req.body.condition : '';
+  db.prepare('UPDATE watches SET condition = ?, condition_note = ?, check_note = ? WHERE id = ?')
+    .run(condition, s(req.body.condition_note).slice(0, 300), s(req.body.check_note).slice(0, 1000), w.id);
+  res.flash(`Inspection saved for ${w.watch_no}. The client sees it when you ask them to confirm.`);
+  res.redirect(`/admin/shipments/${w.shipment_id}#inspection-${w.id}`);
 });
 // The check-in: each accessory of a watch is marked received, not received, or left open.
 r.post('/watches/:id/check', editor, (req, res, next) => {
@@ -533,8 +544,7 @@ r.get('/reports', editor, (req, res) => {
 
   const STAGES = [
     ['Accepted to received', [F.ACCEPTED]],
-    ['Received to inspection', [F.RECEIVED, 'Collected']],
-    ['Inspection', [F.INSPECTING, F.DECLINED]],
+    ['Receiving and inspection', [F.RECEIVED, F.OLD_RECEIVED, 'Collected', F.INSPECTING, F.DECLINED]],
     ['Waiting for the client to confirm', [F.AWAIT_CONF]],
     ['Packing the shipment', [F.CONFIRMED, F.PACKING, 'Packed']],
     ['On the way to the address', [F.IN_ROUTE, 'Handed to courier', 'In transit', 'Customs hold', 'Out for delivery']]

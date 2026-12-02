@@ -3,8 +3,11 @@
 // The life of a shipment, in order. These are the statuses staff can post.
 // A shipment opened before the watches have reached us (an accepted request) waits here until they do.
 const ACCEPTED = 'Request accepted';
-const RECEIVED = 'Received';
+// Receiving and inspecting are one step: the inspection starts the moment the watches arrive.
+const RECEIVED = 'Received, inspecting';
+// Posted as two separate steps before they were joined. Still shown on older shipments, never offered again.
 const INSPECTING = 'Inspecting';
+const OLD_RECEIVED = 'Received';
 // After the inspection the client is shown what we found and accepts or declines it.
 const AWAIT_CONF = 'Awaiting confirmation';
 const CONFIRMED = 'Confirmed by client';
@@ -12,23 +15,23 @@ const DECLINED = 'Declined by client';
 const PACKING = 'Packing/Creating shipment';
 const IN_ROUTE = 'In route to delivery address';
 const DELIVERED = 'Delivered';
-const STATUSES = [RECEIVED, INSPECTING, AWAIT_CONF, PACKING, IN_ROUTE, DELIVERED];
+const STATUSES = [RECEIVED, AWAIT_CONF, PACKING, IN_ROUTE, DELIVERED];
 // Statuses posted before the flow above. They are never offered again, but old shipments still read correctly.
 const LEGACY_STATUSES = ['Collected', 'Packed', 'Handed to courier', 'In transit', 'Customs hold', 'Out for delivery', 'Returned to sender'];
 // Confirmed and Declined are posted by the client's own answer, never picked by staff.
-const ALL_STATUSES = [ACCEPTED, ...STATUSES, CONFIRMED, DECLINED, ...LEGACY_STATUSES];
+const ALL_STATUSES = [ACCEPTED, ...STATUSES, CONFIRMED, DECLINED, OLD_RECEIVED, INSPECTING, ...LEGACY_STATUSES];
 const isAwaiting = (status) => status === ACCEPTED;
 const CLOSED = [DELIVERED, 'Returned to sender'];
 const isClosed = (status) => CLOSED.includes(status);
 const CHIP = {
-  [ACCEPTED]: 'chip-soft2', [RECEIVED]: 'chip-amber', [INSPECTING]: 'chip-amber', [AWAIT_CONF]: 'chip-amber', [CONFIRMED]: 'chip-soft2', [DECLINED]: 'chip-coral', [PACKING]: '', [IN_ROUTE]: 'chip-teal', [DELIVERED]: 'chip-soft2',
+  [ACCEPTED]: 'chip-soft2', [RECEIVED]: 'chip-amber', [OLD_RECEIVED]: 'chip-amber', [INSPECTING]: 'chip-amber', [AWAIT_CONF]: 'chip-amber', [CONFIRMED]: 'chip-soft2', [DECLINED]: 'chip-coral', [PACKING]: '', [IN_ROUTE]: 'chip-teal', [DELIVERED]: 'chip-soft2',
   'Collected': 'chip-amber', 'Packed': '', 'Handed to courier': 'chip-amber', 'In transit': 'chip-teal',
   'Out for delivery': 'chip-teal', 'Customs hold': 'chip-coral', 'Returned to sender': 'chip-coral-soft'
 };
 const chipClass = (status) => ('chip ' + (CHIP[status] || '')).trim();
 // Colour of a tracking entry: coral when the watches arrive or are held, amber while we handle them, teal while moving.
 const TONE = {
-  [ACCEPTED]: 'note-plain', [RECEIVED]: 'note-coral', [INSPECTING]: 'note-amber', [AWAIT_CONF]: 'note-amber', [DECLINED]: 'note-coral', [PACKING]: 'note-plain',
+  [ACCEPTED]: 'note-plain', [RECEIVED]: 'note-coral', [OLD_RECEIVED]: 'note-coral', [INSPECTING]: 'note-amber', [AWAIT_CONF]: 'note-amber', [DECLINED]: 'note-coral', [PACKING]: 'note-plain',
   'Collected': 'note-coral', 'Customs hold': 'note-coral', 'Returned to sender': 'note-coral', 'Handed to courier': 'note-amber', 'Packed': 'note-plain'
 };
 const toneClass = (status) => ('note ' + (TONE[status] || '')).trim();
@@ -36,20 +39,22 @@ const MOVING = [IN_ROUTE, 'Handed to courier', 'In transit', 'Customs hold', 'Ou
 const isMoving = (status) => MOVING.includes(status);
 const needsAttention = (s) => !isClosed(s.status) && (s.status === 'Customs hold' || s.status === DECLINED || s.cost === null);
 const STEP = {
-  [ACCEPTED]: 0, [RECEIVED]: 1, [INSPECTING]: 2, [AWAIT_CONF]: 2.5, [DECLINED]: 2.5, [CONFIRMED]: 2.8, [PACKING]: 3, [IN_ROUTE]: 4, [DELIVERED]: 5,
+  [ACCEPTED]: 0, [RECEIVED]: 2, [OLD_RECEIVED]: 1, [INSPECTING]: 2, [AWAIT_CONF]: 2.5, [DECLINED]: 2.5, [CONFIRMED]: 2.8, [PACKING]: 3, [IN_ROUTE]: 4, [DELIVERED]: 5,
   'Collected': 1, 'Packed': 3, 'Handed to courier': 4, 'In transit': 4, 'Customs hold': 4, 'Out for delivery': 4, 'Returned to sender': 5
 };
 const stepOf = (status) => STEP[status] ?? 1;
 // The stage the update form offers by default after each status.
 const NEXT_STATUS = {
-  [ACCEPTED]: RECEIVED, [RECEIVED]: INSPECTING, [INSPECTING]: AWAIT_CONF, [AWAIT_CONF]: PACKING, [CONFIRMED]: PACKING, [DECLINED]: AWAIT_CONF, [PACKING]: IN_ROUTE, [IN_ROUTE]: DELIVERED,
-  'Collected': INSPECTING, 'Packed': IN_ROUTE, 'Handed to courier': IN_ROUTE, 'In transit': IN_ROUTE,
+  [ACCEPTED]: RECEIVED, [RECEIVED]: AWAIT_CONF, [OLD_RECEIVED]: AWAIT_CONF, [INSPECTING]: AWAIT_CONF, [AWAIT_CONF]: PACKING, [CONFIRMED]: PACKING, [DECLINED]: AWAIT_CONF, [PACKING]: IN_ROUTE, [IN_ROUTE]: DELIVERED,
+  'Collected': AWAIT_CONF, 'Packed': IN_ROUTE, 'Handed to courier': IN_ROUTE, 'In transit': IN_ROUTE,
   'Customs hold': IN_ROUTE, 'Out for delivery': DELIVERED
 };
 // The client sees what the inspection found once the watches are packed, not before.
 // The "Received" date of a shipment, or a plain "Not yet" while we are still waiting for the watches.
 const fmtReceived = (s, fmt) => (isAwaiting(s.status) ? 'Not yet' : (fmt || fmtDT)(s.collected_at));
 const seesInspection = (status) => stepOf(status) >= STEP[AWAIT_CONF];
+// Pictures taken at the inspection are filed under this tag instead of an accessory's name.
+const INSPECTION_TAG = '@inspection';
 // One accessory on a watch: received, not received, or not checked yet.
 const accState = (a) => (a.ok ? 'yes' : a.checked ? 'no' : 'open');
 
@@ -174,7 +179,7 @@ function code39(text, height = 56) {
 
 module.exports = {
   STATUSES, ALL_STATUSES, LEGACY_STATUSES, CLOSED, isClosed, chipClass, toneClass, isMoving, needsAttention, avClass, fmtDay, stepOf, NEXT_STATUS,
-  ACCEPTED, RECEIVED, INSPECTING, PACKING, IN_ROUTE, DELIVERED, seesInspection, isAwaiting, fmtReceived, AWAIT_CONF, CONFIRMED, DECLINED, accState,
+  ACCEPTED, RECEIVED, INSPECTING, PACKING, IN_ROUTE, DELIVERED, seesInspection, isAwaiting, fmtReceived, OLD_RECEIVED, INSPECTION_TAG, AWAIT_CONF, CONFIRMED, DECLINED, accState,
   STD_ACCESSORIES, BRANDS, BRAND_ACCESSORIES, accessoriesFor, CONDITIONS, PAID_FROM, COURIERS, CURRENCIES, ROLE_LABEL,
   money, fmtDate, fmtTime, fmtDT, toLocalInput, dur, fileSize, initials, route, icon, code39
 };
