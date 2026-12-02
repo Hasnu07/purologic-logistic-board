@@ -82,7 +82,7 @@
     <div class="scroll"><table>
       <thead><tr><th>Watch no.</th><th>Watch</th><th>Shipment</th><th>Date</th><th>Cost</th></tr></thead>
       <tbody><% costed.slice(0, 5).forEach((c) => { %>
-      <tr><td class="no"><a href="/client/shipments/<%= c.id %>"><%= c.watch_no_label %></a></td><td><%= c.watch_label %></td><td><%= c.shipment_no %></td><td class="muted"><%= fmtDay(c.collected_at) %></td><td class="b"><%= money(c.cost, cur) %></td></tr>
+      <tr><td class="no"><a href="/client/shipments/<%= c.id %>"><%= c.watch_no_label %></a></td><td><%= c.watch_label %></td><td><%= c.shipment_no %></td><td class="muted"><%= fmtReceived(c, fmtDay) %></td><td class="b"><%= money(c.cost, cur) %></td></tr>
       <% }) %></tbody>
     </table></div>
     <% } %>

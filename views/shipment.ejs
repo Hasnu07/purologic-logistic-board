@@ -47,7 +47,7 @@
     <div style="border-top:1px solid rgba(255,255,255,.3);margin-top:auto;padding-top:16px" class="stack">
       <% if (showCost) { %><div class="kv"><span>Shipment cost</span><b><%= sh.cost === null ? 'To be confirmed' : money(sh.cost, cur) %></b></div><% } %>
       <div class="kv"><span>AWB</span><b><%= sh.awb || '—' %></b></div>
-      <div class="kv"><span><%= isClosed(sh.status) ? 'Collection to ' + sh.status.toLowerCase() : 'Time since collection' %></span><b><%= elapsed %></b></div>
+      <div class="kv"><span><%= isClosed(sh.status) ? 'Received to ' + sh.status.toLowerCase() : isAwaiting(sh.status) ? 'Waiting for the watches' : 'Time since received' %></span><b><%= elapsed %></b></div>
     </div>
   </section>
 
@@ -67,7 +67,7 @@
     <div><dt>Shipment</dt><dd class="no" style="font-size:17px"><%= sh.shipment_no %></dd></div>
     <div><dt>Watches</dt><dd><%= watches.length %></dd></div>
     <div><dt>Client</dt><dd><%= sh.client_no %>, <%= sh.client_name %></dd></div>
-    <div><dt>Received</dt><dd><%= fmtDT(sh.collected_at) %></dd></div>
+    <div><dt>Received</dt><dd><%= fmtReceived(sh) %></dd></div>
     <div><dt>Courier</dt><dd><%= sh.courier || 'Not booked' %></dd></div>
     <div><dt><%= sh.status === 'Delivered' ? 'Delivered' : 'Route' %></dt><dd><%= sh.status === 'Delivered' ? fmtDT(sh.delivered_at) + (sh.signed_by ? ', signed by ' + sh.signed_by : '') : route(sh) %></dd></div>
   </dl>
@@ -145,7 +145,7 @@
 </section>
 
 <%- include('partials/mid') %>
-<div class="row between" style="align-items:baseline"><h1 style="font-size:28px">Tracking</h1><span class="small muted b"><%= elapsed %> <%= isClosed(sh.status) ? 'in total' : 'on the move' %></span></div>
+<div class="row between" style="align-items:baseline"><h1 style="font-size:28px">Tracking</h1><span class="small muted b"><%= elapsed %> <%= isClosed(sh.status) ? 'in total' : isAwaiting(sh.status) ? 'waiting for the watches' : 'on the move' %></span></div>
 <div class="track">
   <% events.forEach((e) => { %>
   <div class="slot">

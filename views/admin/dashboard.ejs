@@ -36,7 +36,7 @@
       <% if (kpi.oldest) { %>
       <div style="flex:1 1 220px;min-width:0">
         <div style="font-size:26px;font-weight:700;line-height:1.15">Longest open: <%= kpi.oldestDur %></div>
-        <div class="muted" style="font-size:14px;margin-top:6px"><%= kpi.oldest.shipment_no %>, <%= kpi.oldest.watch_label %> is <%= kpi.oldest.status.toLowerCase() %>, collected <%= fmtDay(kpi.oldest.collected_at) %>.</div>
+        <div class="muted" style="font-size:14px;margin-top:6px"><%= kpi.oldest.shipment_no %>, <%= kpi.oldest.watch_label %> is <%= kpi.oldest.status.toLowerCase() %>, <%= isAwaiting(kpi.oldest.status) ? 'accepted' : 'received' %> <%= fmtDay(kpi.oldest.collected_at) %>.</div>
       </div>
       <a class="btn btn-ghost" href="/admin/shipments/<%= kpi.oldest.id %>">Post update</a>
       <% } else { %>

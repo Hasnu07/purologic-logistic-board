@@ -122,7 +122,7 @@ r.get('/shipments', (req, res) => {
     title: 'Shipments', nav: 'shipments', ...f, qs,
     couriers: [...new Set(all.map((x) => x.courier).filter(Boolean))].sort(),
     routes: [...new Set(all.map((x) => F.route(x)).filter((x) => x !== '—'))].sort(),
-    collectedToday: all.filter((x) => new Date(x.collected_at) >= dayStart()).length,
+    collectedToday: all.filter((x) => !F.isAwaiting(x.status) && new Date(x.collected_at) >= dayStart()).length,
     outForDelivery: active.filter((x) => x.status === F.IN_ROUTE || x.status === 'Out for delivery').length,
     cards: attentionCards(active).slice(0, 3)
   });
@@ -196,7 +196,8 @@ function readShipmentForm(body) {
     collected_at: Number.isNaN(collected.getTime()) ? D.now() : collected.toISOString(),
     collected_from: s(body.collected_from), eta_note: s(body.eta_note),
     courier: s(body.courier), awb: s(body.awb), cost: num(body.cost),
-    paid_from: F.PAID_FROM.includes(body.paid_from) ? body.paid_from : '', request_id: Number(body.request_id) || 0
+    paid_from: F.PAID_FROM.includes(body.paid_from) ? body.paid_from : '', request_id: Number(body.request_id) || 0,
+    awaiting: body.awaiting === '1'
   };
 }
 function validateShipment(v) {
@@ -219,7 +220,7 @@ r.get('/shipments/new', editor, (req, res) => {
   if (rq) {
     const full = D.getRequest(rq.id);
     Object.assign(v, {
-      client_id: full.client_id, collected_at: full.preferred_at, request_id: full.id,
+      client_id: full.client_id, collected_at: full.preferred_at, request_id: full.id, awaiting: true,
       collected_from: full.kind === 'dropoff' ? 'Sent in by the client' : (full.address || '').split('\n')[0],
       destination: full.d_city || '',
       addr_name: full.d_name, addr_lines: full.delivery_lines.join('\n'), addr_phone: full.d_phone, addr_note: full.note,
@@ -253,7 +254,8 @@ r.post('/shipments', editor, (req, res) => {
       db.prepare("UPDATE requests SET status = 'done' WHERE id = ?").run(rq.id);
     }
   }
-  res.flash(`Shipment created with ${v.watches.length} watch${v.watches.length === 1 ? '' : 'es'}. The numbers have been issued.`);
+  res.flash(`Shipment created with ${v.watches.length} watch${v.watches.length === 1 ? '' : 'es'}. The numbers have been issued.`
+    + (v.awaiting ? ' It shows as Request accepted until you post Received.' : ''));
   res.redirect(`/admin/shipments/${id}`);
 });
 
@@ -413,7 +415,7 @@ r.get('/watches', (req, res) => {
   const q = s(req.query.q);
   const rows = D.listWatches({ q });
   const tabs = {
-    all: rows, withus: rows.filter((x) => !F.isMoving(x.status) && !F.isClosed(x.status)),
+    all: rows, withus: rows.filter((x) => !F.isMoving(x.status) && !F.isClosed(x.status) && !F.isAwaiting(x.status)),
     transit: rows.filter((x) => F.isMoving(x.status)), delivered: rows.filter((x) => F.isClosed(x.status))
   };
   const tab = tabs[req.query.tab] ? req.query.tab : 'all';
@@ -503,6 +505,7 @@ r.get('/reports', editor, (req, res) => {
   const events = db.prepare('SELECT shipment_id, status, created_at FROM events ORDER BY shipment_id, created_at, id').all().filter((e) => ids.has(e.shipment_id));
 
   const STAGES = [
+    ['Accepted to received', [F.ACCEPTED]],
     ['Received to inspection', [F.RECEIVED, 'Collected']],
     ['Inspection', [F.INSPECTING]],
     ['Packing the shipment', [F.PACKING, 'Packed']],

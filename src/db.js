@@ -281,7 +281,9 @@ function saveShipmentWatches(shipmentId, watches) {
 function createShipment(d, byName, at) {
   return tx(() => {
     const client = getUser(d.client_id);
-    const collectedAt = d.collected_at || at || now();
+    // Opened before the watches are here: it starts as an accepted request, dated now, and becomes Received when they arrive.
+    const first = d.awaiting ? F.ACCEPTED : F.RECEIVED;
+    const collectedAt = d.awaiting ? (at || now()) : (d.collected_at || at || now());
     // A caller may still pass a single watch as flat fields; it becomes the shipment's one watch.
     const watches = (d.watches && d.watches.length ? d.watches : [{
       brand: d.brand, watch: d.watch, reference: d.reference, serial: d.serial, watch_date: d.watch_date,
@@ -296,12 +298,12 @@ function createShipment(d, byName, at) {
       null, '', '[]',
       d.origin || '', d.destination || '',
       d.addr_name || client.name, d.addr_lines || client.address, d.addr_phone || client.phone, d.addr_note || '',
-      collectedAt, F.RECEIVED, d.eta_note || '', now());
+      collectedAt, first, d.eta_note || '', now());
     const id = Number(info.lastInsertRowid);
     watches.forEach((w, i) => insertWatch(id, w, i));
     syncShipmentWatches(id);
     db.prepare('INSERT INTO events(shipment_id, status, location, note, by_name, created_at) VALUES(?,?,?,?,?,?)')
-      .run(id, F.RECEIVED, d.collected_from || d.origin || '', d.collected_note || '', byName, collectedAt);
+      .run(id, first, d.awaiting ? '' : (d.collected_from || d.origin || ''), d.collected_note || '', byName, collectedAt);
     return id;
   });
 }
@@ -311,8 +313,11 @@ function addEvent(shipmentId, { status, location = '', note = '', signed_by = ''
   return tx(() => {
     const info = db.prepare('INSERT INTO events(shipment_id, status, location, note, by_name, created_at) VALUES(?,?,?,?,?,?)')
       .run(shipmentId, status, location, note, byName, when);
+    const was = db.prepare('SELECT status FROM shipments WHERE id = ?').get(shipmentId);
     db.prepare('UPDATE shipments SET status = ?, delivered_at = ?, signed_by = ? WHERE id = ?')
       .run(status, status === 'Delivered' ? when : null, status === 'Delivered' ? signed_by : '', shipmentId);
+    // The watches have arrived: this is the moment the shipment was received.
+    if (was && F.isAwaiting(was.status) && !F.isAwaiting(status)) db.prepare('UPDATE shipments SET collected_at = ? WHERE id = ?').run(when, shipmentId);
     return Number(info.lastInsertRowid);
   });
 }

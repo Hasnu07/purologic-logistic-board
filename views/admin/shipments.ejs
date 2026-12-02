@@ -32,7 +32,7 @@
       <td class="no"><%= r.watch_no_label %></td>
       <td><%= r.watch_label %></td>
       <td><span class="b"><%= r.client_no %></span> <span class="muted"><%= r.client_name %></span></td>
-      <td><%= fmtDT(r.collected_at) %></td>
+      <td><%= fmtReceived(r) %></td>
       <td><span class="<%= chipClass(r.status) %>"><%= r.status %></span></td>
       <% if (showCost) { %><td class="b"><%= r.cost === null ? 'No cost yet' : money(r.cost, cur) %></td><% } %>
       <td><a class="rb rb-line rb-sm" href="/admin/shipments/<%= r.id %>" aria-label="Open <%= r.shipment_no %>"><%- icon('arrow', 16, 2.2) %></a></td>

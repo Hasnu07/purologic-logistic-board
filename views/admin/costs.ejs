@@ -45,7 +45,7 @@
       <td><span class="no"><%= x.watch_no_label %></span> <%= x.watch_label %></td>
       <td><%= x.client_no %></td>
       <td class="muted"><%= x.courier || '—' %></td>
-      <td class="muted"><%= fmtDT(x.collected_at) %></td>
+      <td class="muted"><%= fmtReceived(x) %></td>
       <td class="b"><%= money(x.cost, cur) %></td>
       <td><span class="chip <%= pending ? 'chip-amber' : '' %>"><%= x.paid_from || 'Not set' %><%= pending ? ', pending' : '' %></span></td>
     </tr>
