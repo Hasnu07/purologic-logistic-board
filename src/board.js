@@ -77,4 +77,22 @@ function spark(shipments) {
   return sums.map((v, i) => `${(2 + (i * 136) / (days - 1)).toFixed(1)},${(42 - (v / max) * 34).toFixed(1)}`).join(' ');
 }
 
-module.exports = { calendar, today, spark };
+// Shipping billed per month for the last `n` months, oldest first, counted on the month a shipment was received.
+function months(shipments, n = 6) {
+  const out = [];
+  const now = new Date();
+  for (let i = n - 1; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    out.push({ key: d.getFullYear() + '-' + d.getMonth(), label: d.toLocaleString('en-GB', { month: 'short' }), long: d.toLocaleString('en-GB', { month: 'long' }), sum: 0, count: 0 });
+  }
+  const by = new Map(out.map((m) => [m.key, m]));
+  for (const s of shipments) {
+    if (s.cost === null) continue;
+    const d = new Date(s.collected_at);
+    const m = by.get(d.getFullYear() + '-' + d.getMonth());
+    if (m) { m.sum += s.cost; m.count++; }
+  }
+  return out;
+}
+
+module.exports = { calendar, today, spark, months };

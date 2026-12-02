@@ -1,7 +1,7 @@
 <%- include('../partials/top') %>
 <% const canEdit = user.role !== 'courier'; const showCost = canEdit; const link = (t) => '/admin/shipments?tab=' + t + (qs ? '&' + qs : ''); %>
 <div class="head">
-  <div><h1>Shipments</h1><p class="sub">Every shipment with its collected date and time, status, courier and cost.</p></div>
+  <div><h1>Shipments <span class="live" data-live="90"><i></i>Live<span class="live-at"></span></span></h1><p class="sub">Every shipment with its collected date and time, status, courier and cost.</p></div>
   <% if (canEdit) { %><a class="btn btn-primary" href="/admin/shipments/new"><%- icon('plus', 18, 2.2) %>New shipment</a><% } %>
 </div>
 

@@ -5,5 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><%= title %> – <%= settings.company_name %> Logistic Board</title>
 <link rel="stylesheet" href="/static/app.css">
-<script>/* Entrance animations start from invisible, so they are switched off again after a moment: if the browser is not drawing frames, the page still appears. */if(document.visibilityState==='visible'){document.documentElement.classList.add('anim');setTimeout(function(){document.documentElement.classList.remove('anim')},1800)}</script>
+<script>try{if(localStorage.getItem('theme')==='light')document.documentElement.classList.add('light')}catch(e){}</script>
+<script>/* Entrance animations start from invisible, so they are switched off again after a moment: if the browser is not drawing frames, the page still appears. */var quiet=false;try{quiet=sessionStorage.getItem('quiet')==='1';sessionStorage.removeItem('quiet')}catch(e){}if(!quiet&&document.visibilityState==='visible'){document.documentElement.classList.add('anim');setTimeout(function(){document.documentElement.classList.remove('anim')},1800)}</script>
 </head>

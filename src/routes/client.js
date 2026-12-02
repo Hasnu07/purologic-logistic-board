@@ -12,6 +12,17 @@ const B = require('../board');
 
 const r = express.Router();
 r.use(A.requireRole('client'));
+// Two figures beside the name in the top bar: what is open, and what is waiting on the client.
+r.use((req, res, next) => {
+  const n = (sql, ...a) => db.prepare(sql).get(req.user.id, ...a).n;
+  const active = n("SELECT COUNT(*) n FROM shipments WHERE client_id = ? AND status NOT IN ('Delivered','Returned to sender')");
+  const confirm = n('SELECT COUNT(*) n FROM shipments WHERE client_id = ? AND status = ?', F.AWAIT_CONF);
+  res.locals.bar = [
+    { label: 'Active', value: active + ' shipment' + (active === 1 ? '' : 's'), href: '/client/shipments' },
+    { label: 'Needs you', note: confirm ? String(confirm) : '', tone: 'bad', value: confirm ? 'To confirm' : 'Nothing', href: '/client/shipments' }
+  ];
+  next();
+});
 const s = (v) => (typeof v === 'string' ? v.trim() : '');
 const money = (v) => {
   const t = s(v).replace(/,/g, '');

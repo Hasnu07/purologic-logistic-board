@@ -1,7 +1,7 @@
 <%- include('../partials/top') %>
 <% const link = (t) => '/admin/requests?tab=' + t; %>
 <div class="head">
-  <div><h1>Requests</h1><p class="sub">What clients have asked us to move. Turn one into a shipment and every watch on it gets its number.</p></div>
+  <div><h1>Requests <span class="live" data-live="60"><i></i>Live<span class="live-at"></span></span></h1><p class="sub">What clients have asked us to move. Turn one into a shipment and every watch on it gets its number.</p></div>
   <a class="btn btn-primary" href="/admin/shipments/new"><%- icon('plus', 18, 2.2) %>New shipment</a>
 </div>
 

@@ -1,47 +1,87 @@
 <%- include('head') %>
 <%
   const isClient = user.role === 'client';
+  const isCourier = user.role === 'courier';
   const on = (key) => (nav === key ? 'on' : '');
   const sr = locals.search || (isClient
     ? { action: '/client/shipments', placeholder: 'Search my shipments', tab: 'all' }
     : { action: '/admin/shipments', placeholder: 'Search shipments', tab: 'history' });
+  const bar = locals.bar || null;
+  // The one thing this person most often starts: a shipment for staff, a request for clients, an update for couriers.
+  const main = user.must_change ? null
+    : isClient ? { href: '/client/shipments/new', label: 'New shipment' }
+    : isCourier ? { href: '/admin/update', label: 'Post an update' }
+    : { href: '/admin/shipments/new', label: 'New shipment' };
+  const link = (key, href, ico, label, count) => `<a class="${on(key)}" href="${href}"${nav === key ? ' aria-current="page"' : ''}>${icon(ico, 18, 2)}<span>${label}</span>${count ? `<span class="n">${count}</span>` : ''}</a>`;
 %>
-<body class="<%= isClient ? 'dark' : '' %>">
-<script>try{var t=localStorage.getItem('theme');if(t)document.body.classList.toggle('dark',t==='dark')}catch(e){}</script>
+<body>
 <div class="wrap">
-<div class="frame">
-<section class="left">
-<header class="top">
-  <a href="/" aria-label="<%= settings.company_name %> Logistic Board home"><span class="mark"></span></a>
-  <nav class="nav" aria-label="Main">
-  <% if (user.must_change) { %>
-    <a class="on" href="/account">My account</a>
-  <% } else if (isClient) { %>
-    <a class="<%= on('overview') %>" href="/client">Overview</a>
-    <a class="<%= on('shipments') %>" href="/client/shipments">My shipments</a>
-    <a class="<%= on('docs') %>" href="/client/docs">Documents</a>
-    <a class="<%= on('wallet') %>" href="/client/wallet">Wallet</a>
-  <% } else { %>
-    <% if (user.role !== 'courier') { %><a class="<%= on('overview') %>" href="/admin">Overview</a><% } %>
-    <% if (user.role !== 'admin') { %><a class="<%= on('update') %>" href="/admin/update">Update portal</a><% } %>
-    <% if (user.role !== 'courier') { %><a class="<%= on('requests') %>" href="/admin/requests">Requests<% if (locals.openRequests) { %> <span class="n"><%= locals.openRequests %></span><% } %></a><% } %>
-    <a class="<%= on('shipments') %>" href="/admin/shipments">Shipments</a>
-    <a class="<%= on('watches') %>" href="/admin/watches">Watches</a>
-    <% if (user.role === 'admin') { %>
-    <a class="<%= on('clients') %>" href="/admin/clients">Clients</a>
-    <a class="<%= on('costs') %>" href="/admin/costs">Costs</a>
-    <a class="<%= on('users') %>" href="/admin/users">Users</a>
+<div class="frame app">
+<div class="glow" aria-hidden="true"></div>
+
+<header class="topbar">
+  <a class="brand" href="/" aria-label="<%= settings.company_name %> Logistic Board home">
+    <span class="logo"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 6h8l5 6-5 6H3l5-6z"/><path d="M13 6h3l5 6-5 6h-3l5-6z" opacity=".55"/></svg></span>
+    <span class="brand-name"><%= settings.company_name %></span>
+  </a>
+  <a class="me" href="/account" aria-label="My account" title="My account">
+    <span class="av av-lg <%= isClient ? 'av-coral' : isCourier ? 'av-amber' : 'av-teal' %>"><%= initials(user.name) %></span>
+    <span><span class="me-name"><%= user.name %></span><span class="me-role"><%= isClient ? 'Client ' + user.number : ROLE_LABEL[user.role] + ' ' + user.number %> · <%= deviceCount %> device<%= deviceCount === 1 ? '' : 's' %></span></span>
+  </a>
+  <% if (bar && !user.must_change) { bar.forEach((b) => { %>
+  <a class="stat" href="<%= b.href %>"><span class="stat-k"><%= b.label %><% if (b.note) { %><span class="<%= b.tone === 'bad' ? 'stat-bad' : 'stat-good' %>"><%= b.note %></span><% } %></span><span class="stat-v"><%= b.value %></span></a>
+  <% }) } %>
+
+  <div class="topbar-end">
+    <% if (!user.must_change) { %>
+    <form class="search" method="get" action="<%= sr.action %>" role="search">
+      <label class="sr" for="q"><%= sr.placeholder %></label>
+      <% if (sr.tab) { %><input type="hidden" name="tab" value="<%= sr.tab %>"><% } %>
+      <span class="search-ico"><%- icon('search', 18) %></span>
+      <input id="q" name="q" class="in" type="search" value="<%= locals.q || '' %>" placeholder="<%= sr.placeholder %>">
+      <button type="button" class="kbd" data-jump title="Jump anywhere" aria-label="Open quick jump">Ctrl K</button>
+    </form>
+    <% if (!isClient && !isCourier) { const n = locals.alerts || 0; %>
+    <a class="bell" href="/admin/shipments?tab=attention" aria-label="<%= n ? n + ' shipments need attention' : 'Nothing needs attention' %>" title="<%= n ? n + ' need attention' : 'Nothing needs attention' %>"><%- icon('bell', 18, 2) %><% if (n) { %><i></i><% } %></a>
     <% } %>
-    <% if (user.role !== 'courier') { %><a class="<%= on('reports') %>" href="/admin/reports">Reports</a><% } %>
-  <% } %>
-  </nav>
-  <% if (!user.must_change) { %>
-  <form class="search" method="get" action="<%= sr.action %>" role="search">
-    <label class="sr" for="q"><%= sr.placeholder %></label>
-    <% if (sr.tab) { %><input type="hidden" name="tab" value="<%= sr.tab %>"><% } %>
-    <input id="q" name="q" class="in" type="search" value="<%= locals.q || '' %>" placeholder="<%= sr.placeholder %>">
-    <button aria-label="Search"><%- icon('search', 20) %></button>
-  </form>
-  <% } %>
+    <button type="button" class="bell theme-toggle" data-theme-toggle aria-label="Switch between light and dark" title="Light or dark">
+      <svg class="i-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>
+      <svg class="i-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    </button>
+    <% if (main) { %><a class="btn btn-primary" data-main href="<%= main.href %>"><%= main.label %><%- icon('plus', 18, 2.4) %></a><% } %>
+    <% } %>
+  </div>
 </header>
+
+<div class="body">
+<nav class="side nav" aria-label="Main">
+  <div class="side-role"><%= isClient ? 'Client portal' : isCourier ? 'Courier' : user.role === 'admin' ? 'Admin' : 'Staff' %></div>
+  <% if (user.must_change) { %>
+    <%- link('account', '/account', 'user', 'My account') %>
+  <% } else if (isClient) { %>
+    <%- link('overview', '/client', 'grid', 'Overview') %>
+    <%- link('shipments', '/client/shipments', 'truck', 'My shipments') %>
+    <%- link('docs', '/client/docs', 'doc', 'Documents') %>
+    <%- link('wallet', '/client/wallet', 'wallet', 'Wallet') %>
+  <% } else { %>
+    <% if (!isCourier) { %><%- link('overview', '/admin', 'grid', 'Overview') %><% } %>
+    <% if (user.role !== 'admin') { %><%- link('update', '/admin/update', 'pin', 'Update portal') %><% } %>
+    <% if (!isCourier) { %><%- link('requests', '/admin/requests', 'download', 'Requests', locals.openRequests) %><% } %>
+    <%- link('shipments', '/admin/shipments', 'truck', 'Shipments') %>
+    <%- link('watches', '/admin/watches', 'watch', 'Watches') %>
+    <% if (user.role === 'admin') { %>
+    <%- link('clients', '/admin/clients', 'users', 'Clients') %>
+    <%- link('costs', '/admin/costs', 'cost', 'Costs') %>
+    <%- link('users', '/admin/users', 'user', 'Users') %>
+    <% } %>
+    <% if (!isCourier) { %><%- link('reports', '/admin/reports', 'clock', 'Reports') %><% } %>
+  <% } %>
+  <div class="side-foot">
+    <% if (user.role === 'admin') { %><%- link('update', '/admin/update', 'pin', 'Courier update portal') %><% } %>
+    <%- link('account', '/account', 'user', 'My account') %>
+    <form method="post" action="/logout"><button class="side-out"><%- icon('logout', 18, 2) %><span>Sign out</span></button></form>
+  </div>
+</nav>
+
+<section class="left">
 <% if (flash) { %><div class="flash <%= flash.type === 'err' ? 'flash-err' : '' %>" role="status"><%= flash.text %></div><% } %>

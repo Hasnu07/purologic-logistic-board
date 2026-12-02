@@ -62,6 +62,16 @@ r.use((req, res, next) => {
   res.locals.alerts = req.user.role === 'courier' ? 0 : db.prepare(
     "SELECT COUNT(*) n FROM shipments WHERE status NOT IN ('Delivered','Returned to sender') AND (status = 'Customs hold' OR cost IS NULL)").get().n;
   res.locals.openRequests = req.user.role === 'courier' ? 0 : db.prepare("SELECT COUNT(*) n FROM requests WHERE status = 'open'").get().n;
+  // Two figures beside the name in the top bar: what is open, and what is waiting on someone.
+  const active = db.prepare("SELECT COUNT(*) n FROM shipments WHERE status NOT IN ('Delivered','Returned to sender')").get().n;
+  const today = db.prepare('SELECT COUNT(*) n FROM shipments WHERE created_at >= ?').get(dayStart().toISOString()).n;
+  const waiting = db.prepare('SELECT COUNT(*) n FROM shipments WHERE status = ?').get(F.AWAIT_CONF).n;
+  res.locals.bar = [
+    { label: 'Active', note: today ? '+' + today + ' today' : '', value: active + ' shipment' + (active === 1 ? '' : 's'), href: '/admin/shipments?tab=active' },
+    req.user.role === 'courier'
+      ? { label: 'With the client', value: waiting + ' to confirm', href: '/admin/shipments?tab=active' }
+      : { label: 'Needs you', note: res.locals.alerts ? String(res.locals.alerts) : '', tone: 'bad', value: res.locals.alerts ? 'Attention' : 'All clear', href: '/admin/shipments?tab=attention' }
+  ];
   next();
 });
 
@@ -94,7 +104,7 @@ r.get('/', (req, res) => {
       avg: transit.length ? F.dur(sum(transit, (x) => x) / transit.length) : '—',
       oldest, oldestDur: oldest ? F.dur(Date.now() - ms(oldest.collected_at)) : ''
     },
-    spark: B.spark(all), cal: B.calendar(all, requests, req.query.m), todayItems: B.today(null, requests, '/admin')
+    spark: B.spark(all), billed6: B.months(all), cal: B.calendar(all, requests, req.query.m), todayItems: B.today(null, requests, '/admin')
   });
 });
 
@@ -305,9 +315,17 @@ r.post('/shipments/:id/events', docUpload.array('files', 6), (req, res, next) =>
   if (!sh) { files.forEach((f) => removeFile(f.filename)); return next(); }
   const status = s(req.body.status);
   const fromPortal = s(req.body.back) === 'update';
+  const fromCard = s(req.body.back) === 'overview';
+  // Pressed twice, or sent again after a slow page: the very same update inside two minutes is not added again.
+  const last = db.prepare('SELECT status, location, note, created_at FROM events WHERE shipment_id = ? ORDER BY created_at DESC, id DESC LIMIT 1').get(sh.id);
+  const repeat = last && last.status === status && last.location === s(req.body.location) && last.note === s(req.body.note)
+    && Date.now() - new Date(last.created_at).getTime() < 120000;
   if (!F.STATUSES.includes(status)) {
     files.forEach((f) => removeFile(f.filename));
     res.flash('Choose a status.', 'err');
+  } else if (repeat) {
+    files.forEach((f) => removeFile(f.filename));
+    res.flash(`${sh.shipment_no} was already set to ${status} a moment ago. Nothing was added twice.`);
   } else {
     const eventId = D.addEvent(sh.id, { status, location: s(req.body.location), note: s(req.body.note), signed_by: s(req.body.signed_by) }, req.user.name);
     // Anything attached is kept with this update and listed with the shipment's documents.
@@ -318,7 +336,7 @@ r.post('/shipments/:id/events', docUpload.array('files', 6), (req, res, next) =>
     const n = files.length;
     res.flash(`Update posted: ${sh.shipment_no} is now ${status}${n ? `, with ${n} file${n === 1 ? '' : 's'} attached` : ''}. The client can see it.`);
   }
-  res.redirect(fromPortal ? '/admin/update' : `/admin/shipments/${sh.id}`);
+  res.redirect(fromPortal ? '/admin/update' : fromCard ? '/admin' : `/admin/shipments/${sh.id}`);
 });
 r.post('/shipments/:id/events/undo', editor, (req, res, next) => {
   const sh = getShipment(req);
