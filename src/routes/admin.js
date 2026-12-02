@@ -50,7 +50,9 @@ const getShipment = (req) => db.prepare('SELECT * FROM shipments WHERE id = ?').
 
 // What needs attention, in words, for the cards on the right of several screens.
 function attentionCards(rows) {
-  return rows.filter(F.needsAttention).map((x) => (x.status === 'Customs hold'
+  return rows.filter(F.needsAttention).map((x) => (x.status === F.DECLINED
+    ? { tone: 'note-coral', title: `${x.shipment_no} was declined by the client`, sub: `${x.watch_label}. Read their reason on the shipment, put it right and ask again.`, link: `/admin/shipments/${x.id}`, action: 'Open the shipment' }
+    : x.status === 'Customs hold'
     ? { tone: 'note-coral', title: `${x.shipment_no} on customs hold`, sub: `${x.watch_label}${x.destination ? ', ' + x.destination : ''}.`, link: `/admin/shipments/${x.id}`, action: 'Post an update' }
     : { tone: 'note-amber', title: `${x.shipment_no} has no shipment cost`, sub: `${x.watch_label}, ${x.status.toLowerCase()} since ${F.fmtDay(x.collected_at)}. The client cannot see a total yet.`, link: `/admin/costs#s${x.id}`, action: 'Enter the cost' }));
 }
@@ -167,11 +169,11 @@ function readWatchBlocks(body) {
     if (body['watch_' + i] === undefined) continue;
     const brand = F.BRANDS.includes(body['brand_' + i]) ? body['brand_' + i] : '';
     const std = list(body['acc_' + i]);
-    const accessories = F.accessoriesFor(brand).map((label) => ({ label, ok: std.includes(label) }));
+    const accessories = F.accessoriesFor(brand).map((label) => ({ label, ok: std.includes(label), checked: std.includes(label) }));
     // Anything ticked that is not on the brand's list is kept too, so changing brand loses nothing.
-    for (const extra of std) if (!accessories.some((a) => a.label === extra)) accessories.push({ label: extra, ok: true });
+    for (const extra of std) if (!accessories.some((a) => a.label === extra)) accessories.push({ label: extra, ok: true, checked: true });
     for (const extra of s(body['acc_other_' + i]).split(',').map((x) => x.trim()).filter(Boolean)) {
-      if (!accessories.some((a) => a.label === extra)) accessories.push({ label: extra, ok: true });
+      if (!accessories.some((a) => a.label === extra)) accessories.push({ label: extra, ok: true, checked: true });
     }
     out.push({
       id: Number(body['watch_id_' + i]) || 0, brand,
@@ -250,6 +252,13 @@ r.post('/shipments', editor, (req, res) => {
         db.prepare('INSERT INTO photos(shipment_id, watch_id, label, filename, mime, created_at) VALUES(?,?,?,?,?,?)')
           .run(id, on ? on.id : null, 'Sent by the client', p.filename, p.mime, D.now());
       }
+      // What the client said they were sending is kept beside each accessory, for us to check against.
+      made.forEach((w, i) => {
+        const sending = rq.watch_items[i] && rq.watch_items[i].sending;
+        if (!Array.isArray(sending)) return;
+        db.prepare('UPDATE watches SET accessories = ? WHERE id = ?')
+          .run(JSON.stringify(w.accessories.map((a) => ({ ...a, sent: sending.includes(a.label) }))), w.id);
+      });
       db.prepare('DELETE FROM request_photos WHERE request_id = ?').run(rq.id);
       db.prepare("UPDATE requests SET status = 'done' WHERE id = ?").run(rq.id);
     }
@@ -333,12 +342,30 @@ r.post('/shipments/:id/photos', editor, photoUpload.array('photos', 12), (req, r
   const files = req.files || [];
   if (!sh) { files.forEach((f) => removeFile(f.filename)); return next(); }
   const onWatch = D.watchesOf(sh.id).find((w) => w.id === Number(req.body.watch_id));
+  // A picture of one accessory: only for a label that is really on that watch's list.
+  const accessory = onWatch && onWatch.accessories.some((a) => a.label === s(req.body.accessory)) ? s(req.body.accessory) : '';
   for (const f of files) {
-    db.prepare('INSERT INTO photos(shipment_id, watch_id, label, filename, mime, created_at) VALUES(?,?,?,?,?,?)')
-      .run(sh.id, onWatch ? onWatch.id : null, s(req.body.label), f.filename, f.mimetype, D.now());
+    db.prepare('INSERT INTO photos(shipment_id, watch_id, accessory, label, filename, mime, created_at) VALUES(?,?,?,?,?,?,?)')
+      .run(sh.id, onWatch ? onWatch.id : null, accessory, s(req.body.label) || accessory, f.filename, f.mimetype, D.now());
   }
   res.flash(files.length ? 'Picture added.' : 'No picture added. Use JPG, PNG or WebP images.', files.length ? 'ok' : 'err');
   res.redirect(`/admin/shipments/${sh.id}${onWatch ? '#watch-' + onWatch.id : ''}`);
+});
+// The check-in: each accessory of a watch is marked received, not received, or left open.
+r.post('/watches/:id/check', editor, (req, res, next) => {
+  const w = db.prepare('SELECT * FROM watches WHERE id = ?').get(Number(req.params.id));
+  if (!w) return next();
+  const acc = D.parseAcc(w.accessories).map((a, n) => {
+    const v = req.body.all === 'yes' ? 'yes' : s(req.body['a_' + n]);
+    return ['yes', 'no', 'open'].includes(v) ? { ...a, ok: v === 'yes', checked: v !== 'open' } : a;
+  });
+  D.tx(() => {
+    db.prepare('UPDATE watches SET accessories = ? WHERE id = ?').run(JSON.stringify(acc), w.id);
+    D.syncShipmentWatches(w.shipment_id);
+  });
+  const open = acc.filter((a) => F.accState(a) === 'open').length;
+  res.flash(`Check saved for ${w.watch_no}: ${acc.filter((a) => a.ok).length} received, ${acc.filter((a) => F.accState(a) === 'no').length} not received${open ? ', ' + open + ' still to check' : ''}.`);
+  res.redirect(`/admin/shipments/${w.shipment_id}#watch-${w.id}`);
 });
 r.post('/photos/:id/delete', editor, (req, res, next) => {
   const p = db.prepare('SELECT * FROM photos WHERE id = ?').get(Number(req.params.id));
@@ -507,8 +534,9 @@ r.get('/reports', editor, (req, res) => {
   const STAGES = [
     ['Accepted to received', [F.ACCEPTED]],
     ['Received to inspection', [F.RECEIVED, 'Collected']],
-    ['Inspection', [F.INSPECTING]],
-    ['Packing the shipment', [F.PACKING, 'Packed']],
+    ['Inspection', [F.INSPECTING, F.DECLINED]],
+    ['Waiting for the client to confirm', [F.AWAIT_CONF]],
+    ['Packing the shipment', [F.CONFIRMED, F.PACKING, 'Packed']],
     ['On the way to the address', [F.IN_ROUTE, 'Handed to courier', 'In transit', 'Customs hold', 'Out for delivery']]
   ];
   const total = {}, count = {};

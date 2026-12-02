@@ -151,6 +151,8 @@ addColumn('watches', 'condition_note', "TEXT NOT NULL DEFAULT ''");
 addColumn('requests', 'brand', "TEXT NOT NULL DEFAULT ''");
 // A document can be attached to one tracking update. If that update is removed, the document stays on the shipment.
 addColumn('docs', 'event_id', 'INTEGER REFERENCES events(id) ON DELETE SET NULL');
+// A picture can show one accessory of a watch (its box, its card), named by the accessory's label.
+addColumn('photos', 'accessory', "TEXT NOT NULL DEFAULT ''");
 db.exec(`CREATE TABLE IF NOT EXISTS request_photos (
   id INTEGER PRIMARY KEY,
   request_id INTEGER NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
@@ -249,10 +251,19 @@ function insertWatch(shipmentId, w, pos) {
 }
 
 function updateWatch(id, w, pos) {
+  // The form only knows ticked or not. Keep what the client said they sent, and whether we had already checked the item.
+  const old = db.prepare('SELECT accessories FROM watches WHERE id = ?').get(id);
+  const prev = new Map(parseAcc(old && old.accessories).map((a) => [a.label, a]));
+  const accessories = (w.accessories || []).map((a) => {
+    const p = prev.get(a.label);
+    const out = { label: a.label, ok: !!a.ok, checked: !!a.ok || !!(p && (p.checked || p.ok)) };
+    if (p && p.sent !== undefined) out.sent = p.sent;
+    return out;
+  });
   db.prepare(`UPDATE watches SET brand=?, watch=?, reference=?, serial=?, watch_date=?, value=?, insurance=?, accessories=?,
       condition=?, condition_note=?, pos=? WHERE id=?`)
     .run(w.brand || '', w.watch, w.reference || '', w.serial || '', w.watch_date || '', w.value ?? null, w.insurance || '',
-      JSON.stringify(w.accessories || []), w.condition || '', w.condition_note || '', pos, id);
+      JSON.stringify(accessories), w.condition || '', w.condition_note || '', pos, id);
 }
 
 // Keeps the shipment row in step with its watches: first watch on the row, declared value the total.

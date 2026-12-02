@@ -198,6 +198,26 @@ td .in{height:40px;min-width:90px}
 .acc li{display:flex;align-items:center;gap:12px;font-size:16px}
 .acc-mark{width:26px;height:26px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--teal-soft2);color:var(--accent);flex:none}
 .acc-no{background:var(--coral-soft);color:var(--coral-ink)}
+.acc-open{background:var(--tint);color:var(--muted);box-shadow:inset 0 0 0 1.5px var(--field)}
+.acc-rows{gap:0}
+.acc-row{display:block!important;padding:12px 0;border-top:1px solid var(--line)}.acc-row:first-child{border-top:0;padding-top:0}
+.acc-head{display:flex;align-items:center;gap:12px}
+.seg{display:inline-flex;gap:6px;flex:none}
+.seg label{cursor:pointer}.seg input{position:absolute;opacity:0}
+.seg label>span{display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;border:1.5px solid var(--field);color:var(--muted);font-weight:800;font-size:15px;transition:background-color .15s,color .15s,border-color .15s,transform .15s}
+.seg label:hover>span{border-color:var(--accent);transform:scale(1.06)}
+.seg input:checked+span{background:var(--teal);border-color:var(--teal);color:#fff}
+.seg input:checked+span.seg-no{background:var(--coral);border-color:var(--coral);color:var(--on-fill)}
+.seg input:checked+span.seg-open{background:var(--tint);border-color:var(--muted);color:var(--ink)}
+.seg input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+.acc-pics{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 0 38px}
+.acc-pic{position:relative;width:56px;height:56px;border-radius:12px;overflow:hidden;background:var(--teal-soft);flex:none}
+.acc-pic img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .2s}.acc-pic a:hover img{transform:scale(1.08)}
+.acc-pic form{position:absolute;top:2px;right:2px}
+.acc-pic button{width:20px;height:20px;border-radius:50%;border:0;background:rgba(18,48,46,.78);color:#fff;font-size:14px;line-height:1;cursor:pointer;padding:0}
+.acc-add .btn{min-height:36px;padding:0 14px;position:relative}
+.confirm-panel{border:1.5px solid var(--amber);background:var(--amber-soft)}
+.confirm-panel h2{font-size:20px}
 .track{display:flex;flex-direction:column;gap:12px}
 .track .slot{display:flex;gap:14px;align-items:flex-start}
 .track .time{width:52px;flex:none;font-size:14px;font-weight:600;color:var(--muted);padding-top:16px}

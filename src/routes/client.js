@@ -53,7 +53,7 @@ r.get('/', (req, res) => {
   // The shipment closest to arriving gets the big tile.
   const nearest = active.slice().sort((a, b) => F.stepOf(b.status) - F.stepOf(a.status))[0];
   res.render('client/dashboard', {
-    title: 'Overview', nav: 'overview', active, delivered, costed, total: sum(costed, (x) => x.cost), nearest,
+    title: 'Overview', nav: 'overview', toConfirm: active.filter((x) => x.status === F.AWAIT_CONF), active, delivered, costed, total: sum(costed, (x) => x.cost), nearest,
     newest: active.slice().sort((a, b) => b.collected_at.localeCompare(a.collected_at))[0],
     docs: docsFor(req.user.id).slice(0, 4), wallet: D.wallet(req.user.id), owed: owedBy(req.user.id), spark: B.spark(all),
     cal: B.calendar(all, requests, req.query.m), todayItems: B.today(req.user.id, requests, '/client')
@@ -82,7 +82,7 @@ r.get('/shipments/new', (req, res) => {
     v: {
       kind: 'collection', address: u.address, contact_name: u.name, note: '',
       d_name: u.name, d_line1: '', d_line2: '', d_post: '', d_city: u.city || '', d_country: '', d_phone: u.phone || '',
-      watches: [{ brand: '', watch: '', reference: '', serial: '', watch_date: '', value: '' }]
+      watches: [{ brand: '', watch: '', reference: '', serial: '', watch_date: '', value: '', sending: [] }]
     }
   });
 });
@@ -98,6 +98,9 @@ function readRequestForm(body) {
       serial: s(body['serial_' + i]).slice(0, 80), watch_date: s(body['watch_date_' + i]).slice(0, 60),
       value: money(body['value_' + i])
     };
+    // What the client says is in the box with this watch, from the brand's own list.
+    const ticked = [].concat(body['sending_' + i] || []).map(s);
+    w.sending = F.accessoriesFor(w.brand).filter((a) => ticked.includes(a));
     if (w.watch || w.reference || w.serial || w.watch_date || (w.value !== null && !Number.isNaN(w.value))) watches.push(w);
   }
   return {
@@ -163,6 +166,31 @@ r.post('/requests/:id/cancel', (req, res) => {
   db.prepare("UPDATE requests SET status = 'dismissed' WHERE id = ? AND client_id = ? AND status = 'open'").run(Number(req.params.id), req.user.id);
   res.flash('Request cancelled.');
   res.redirect('/client/shipments?tab=requests');
+});
+
+// The client's answer to "Awaiting confirmation": accept what we found, or decline with a reason.
+const awaitingAnswer = (req) => {
+  const sh = db.prepare('SELECT * FROM shipments WHERE id = ? AND client_id = ?').get(Number(req.params.id), req.user.id);
+  return sh && sh.status === F.AWAIT_CONF ? sh : null;
+};
+r.post('/shipments/:id/confirm', (req, res, next) => {
+  const sh = awaitingAnswer(req);
+  if (!sh) return next();
+  D.addEvent(sh.id, { status: F.CONFIRMED, note: '' }, req.user.name);
+  res.flash('Thank you. You confirmed what we received, and we will pack the shipment now.');
+  res.redirect(`/client/shipments/${sh.id}`);
+});
+r.post('/shipments/:id/decline', (req, res, next) => {
+  const sh = awaitingAnswer(req);
+  if (!sh) return next();
+  const reason = s(req.body.reason).slice(0, 300);
+  if (reason.length < 3) {
+    res.flash('Tell us what is missing or wrong, so we can put it right.', 'err');
+    return res.redirect(`/client/shipments/${sh.id}#confirm`);
+  }
+  D.addEvent(sh.id, { status: F.DECLINED, note: reason }, req.user.name);
+  res.flash('We have your reason and will look into it. You will be asked to confirm again.');
+  res.redirect(`/client/shipments/${sh.id}`);
 });
 
 r.get('/shipments/:id', (req, res, next) => {

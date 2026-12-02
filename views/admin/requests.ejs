@@ -50,7 +50,7 @@
       <% q.watch_items.forEach((w, i) => { const pic = q.photos.find((p) => p.pos === i); %>
       <tr>
         <td class="muted"><%= i + 1 %></td>
-        <td class="b"><%= w.watch %></td>
+        <td><span class="b"><%= [w.brand, w.watch].filter(Boolean).join(' ') %></span><% if (Array.isArray(w.sending)) { %><span class="small muted" style="display:block;white-space:normal;max-width:320px">Sending: <%= w.sending.length ? w.sending.join(', ') : 'nothing listed' %></span><% } %></td>
         <td><%= w.reference || '—' %></td>
         <td class="muted"><%= w.serial || '—' %></td>
         <td class="muted"><%= w.watch_date || '—' %></td>

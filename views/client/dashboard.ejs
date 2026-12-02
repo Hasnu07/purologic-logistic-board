@@ -5,6 +5,12 @@
   <a class="btn btn-primary" href="/client/shipments#request"><%- icon('plus', 18, 2.2) %>Request a collection</a>
 </div>
 
+<% toConfirm.forEach((s) => { %>
+<a class="note note-amber" href="/client/shipments/<%= s.id %>#confirm">
+  <span class="grow"><span class="t" style="display:block"><%= s.shipment_no %> is waiting for your confirmation</span><span class="s" style="display:block">We have checked <%= s.watch_label %>. See what we received and accept or decline.</span></span>
+  <span class="btn btn-sm">Review</span>
+</a>
+<% }) %>
 <div class="tiles">
   <div class="t2 stack" style="gap:20px">
     <div class="tiles">

@@ -9,7 +9,8 @@
   const showInspection = staffView || seesInspection(sh.status);
   // With several watches, each watch shows its own pictures on its own card; the top tile keeps the ones of the box as a whole.
   const ids = new Set(watches.map((w) => w.id));
-  const topPhotos = many ? photos.filter((p) => !ids.has(p.watch_id)) : photos;
+  // Pictures of one accessory are shown beside that accessory, not with the watch pictures.
+  const topPhotos = (many ? photos.filter((p) => !ids.has(p.watch_id)) : photos).filter((p) => !p.accessory);
 %>
 <nav class="crumbs" aria-label="Breadcrumb"><a href="<%= home %>"><%= staffView ? 'Shipments' : 'My shipments' %></a><%- icon('right', 16, 2.2) %><span><%= sh.shipment_no %></span></nav>
 
@@ -27,7 +28,7 @@
 <div class="tiles">
   <section class="tile t1 stack" style="flex-basis:260px">
     <div class="row between"><h3 style="font-size:20px"><%= many ? 'Shipment pictures' : 'Pictures' %></h3><span class="small muted"><%= showInspection ? topPhotos.length + ' on file' : 'After inspection' %></span></div>
-    <% if (!showInspection) { %><p class="small muted">We are checking the watches now. The pictures we take appear here once the shipment is packed.</p><% } else if (!topPhotos.length) { %><p class="small muted"><%= many ? 'Pictures of the box or the whole shipment go here. Each watch has its own pictures on its card below.' : 'No pictures have been added yet.' %></p><% } else { %>
+    <% if (!showInspection) { %><p class="small muted">We are checking the watches now. The pictures we take appear here when we ask you to confirm them.</p><% } else if (!topPhotos.length) { %><p class="small muted"><%= many ? 'Pictures of the box or the whole shipment go here. Each watch has its own pictures on its card below.' : 'No pictures have been added yet.' %></p><% } else { %>
     <div class="photos">
       <% topPhotos.forEach((p) => { %><%- include('partials/photo', { p, canEdit }) %><% }) %>
     </div>
@@ -73,7 +74,7 @@
   </dl>
 </section>
 
-<% watches.forEach((w, i) => { const mine = photos.filter((p) => p.watch_id === w.id); %>
+<% watches.forEach((w, i) => { const mine = photos.filter((p) => p.watch_id === w.id && !p.accessory); %>
 <div class="tiles" id="watch-<%= w.id %>">
   <section class="tile t2 stack" style="padding:30px;gap:22px">
     <div class="row between" style="align-items:baseline;flex-wrap:nowrap">
@@ -97,7 +98,7 @@
     <% if (many) { %>
     <div class="watch-pics stack">
       <div class="row between"><h3 style="font-size:18px">Pictures of this watch</h3><span class="small muted"><%= showInspection ? mine.length + ' on file' : 'After inspection' %></span></div>
-      <% if (!showInspection) { %><p class="small muted">The pictures we take of this watch appear here once the shipment is packed.</p>
+      <% if (!showInspection) { %><p class="small muted">The pictures we take of this watch appear here when we ask you to confirm them.</p>
       <% } else if (!mine.length) { %><p class="small muted">No pictures of this watch yet.</p>
       <% } else { %><div class="photos photos-wide"><% mine.forEach((p) => { %><%- include('partials/photo', { p, canEdit }) %><% }) %></div><% } %>
       <% if (canEdit) { %>
@@ -111,15 +112,7 @@
     </div>
     <% } %>
   </section>
-  <section class="tile t1 stack" style="padding:30px;flex-basis:260px;gap:18px">
-    <h2>What we received</h2>
-    <% if (!showInspection) { %>
-    <p class="small muted">We are still checking this watch. Everything we received is listed here once the shipment is packed.</p>
-    <% } else if (!w.accessories.length) { %><p class="small muted">None recorded.</p><% } else { %>
-    <% if (w.brand) { %><p class="small muted" style="margin-top:-8px"><%= w.brand %> list</p><% } %>
-    <ul class="acc"><% w.accessories.forEach((a) => { %><li><span class="acc-mark <%= a.ok ? '' : 'acc-no' %>"><%- icon(a.ok ? 'tick' : 'cross', 13, 3) %></span><span><%= a.label %><% if (!a.ok) { %> <span class="muted small">not included</span><% } %></span></li><% }) %></ul>
-    <% } %>
-  </section>
+  <%- include('partials/accessories', { w, sh, photos, staffView, canEdit, showInspection }) %>
 </div>
 <% }) %>
 
@@ -168,6 +161,20 @@
   </div>
   <% }) %>
 </div>
+<% if (!staffView && sh.status === AWAIT_CONF) { %>
+<div class="panel confirm-panel" id="confirm">
+  <div><h2>Please confirm what we received</h2><p class="hint">We have checked your shipment. Look through the pictures and the list for each watch. If everything is as you sent it, accept. If something is missing or wrong, decline and tell us what.</p></div>
+  <form method="post" action="/client/shipments/<%= sh.id %>/confirm"><button class="btn btn-primary btn-wide">Accept, everything is right</button></form>
+  <form method="post" action="/client/shipments/<%= sh.id %>/decline" class="stack" style="gap:10px">
+    <label class="lb" for="dec-reason">Or decline, and tell us why</label>
+    <textarea id="dec-reason" name="reason" class="in" rows="2" minlength="3" maxlength="300" required placeholder="Missing clasp link, wrong warranty card"></textarea>
+    <div><button class="btn btn-danger">Decline</button></div>
+  </form>
+</div>
+<% } %>
+<% if (staffView && sh.status === DECLINED) { %>
+<div class="note note-coral" style="display:block"><div class="t">The client declined</div><div class="s" style="font-size:14px;color:var(--ink);margin-top:4px">“<%= events[0].note %>”. Put it right, then post Awaiting confirmation to ask again.</div></div>
+<% } %>
 <% if (canEdit && events.length > 1) { %>
 <form method="post" action="/admin/shipments/<%= sh.id %>/events/undo" data-confirm="Remove the latest tracking update? The shipment goes back to the status before it." data-yes="Yes, remove it"><button class="linkish small">Remove the latest update (posted by mistake)</button></form>
 <% } %>

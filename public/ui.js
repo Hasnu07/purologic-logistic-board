@@ -127,6 +127,14 @@
 
   // ---- chosen files are shown before they are sent, and can be dropped onto the field ----
   $$('input[type="file"]').forEach(function (input) {
+    // A one-tap "add picture" button sends as soon as the files are chosen.
+    if (input.hasAttribute('data-autosubmit')) {
+      input.addEventListener('change', function () {
+        if (!input.files.length) return;
+        if (input.form.requestSubmit) input.form.requestSubmit(); else input.form.submit();
+      });
+      return;
+    }
     var list = document.createElement('div'); list.className = 'picked'; list.hidden = true;
     input.insertAdjacentElement('afterend', list);
     var render = function () {
