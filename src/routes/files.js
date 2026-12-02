@@ -1,4 +1,6 @@
 // Photos and documents are private: staff can open any, a client only those of their own shipments.
+// They are never served from the browser's own copy without asking first (no-cache): a picture's number can be
+// handed to a new picture after the old one is removed, and whoever is signed in must be checked every time.
 const express = require('express');
 const path = require('path');
 const D = require('../db');
@@ -12,7 +14,7 @@ function send(table) {
   return (req, res, next) => {
     const row = db.prepare(`SELECT f.*, s.client_id FROM ${table} f JOIN shipments s ON s.id = f.shipment_id WHERE f.id = ?`).get(req.params.id);
     if (!row || (req.user.role === 'client' && row.client_id !== req.user.id)) return next();
-    const headers = { 'Content-Type': row.mime, 'Cache-Control': 'private, max-age=3600' };
+    const headers = { 'Content-Type': row.mime, 'Cache-Control': 'private, no-cache' };
     if (table === 'docs') {
       const ext = path.extname(row.filename);
       const safe = row.name.replace(/[^\w .()-]+/g, '_');
@@ -28,7 +30,7 @@ r.get('/doc/:id', send('docs'));
 r.get('/reqphoto/:id', (req, res, next) => {
   const row = db.prepare('SELECT p.*, q.client_id FROM request_photos p JOIN requests q ON q.id = p.request_id WHERE p.id = ?').get(req.params.id);
   if (!row || (req.user.role === 'client' && row.client_id !== req.user.id)) return next();
-  res.sendFile(row.filename, { root: D.UPLOADS, headers: { 'Content-Type': row.mime, 'Cache-Control': 'private, max-age=3600' } },
+  res.sendFile(row.filename, { root: D.UPLOADS, headers: { 'Content-Type': row.mime, 'Cache-Control': 'private, no-cache' } },
     (err) => { if (err && !res.headersSent) next(); });
 });
 
