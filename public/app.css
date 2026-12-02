@@ -276,3 +276,18 @@ body.sheet-body{background:var(--mint)}
 /* Deleting a shipment is permanent, so the panel that does it is marked out. */
 .danger-zone{border:1px solid #e3b4b4;background:#fdf6f6}
 .danger-zone h2{font-size:20px}
+
+/* A section that starts closed: the arrow opens it. Used for the numbers on the overview. */
+.fold{border:1px solid var(--line);border-radius:24px;background:#fff}
+.fold > summary{display:flex;align-items:center;gap:12px;padding:18px 22px;cursor:pointer;font-weight:700;font-size:17px;list-style:none;border-radius:24px}
+.fold > summary::-webkit-details-marker{display:none}
+.fold > summary::marker{content:''}
+.fold > summary:hover{background:var(--teal-soft)}
+.fold > summary:focus-visible{outline:2px solid var(--teal);outline-offset:-2px}
+.fold .fold-arrow{display:inline-flex;color:var(--teal);transition:transform .18s ease}
+.fold[open] .fold-arrow{transform:rotate(180deg)}
+.fold[open] > summary{border-bottom:1px solid var(--line);border-radius:24px 24px 0 0}
+.fold .fold-peek{font-weight:600;white-space:nowrap}
+.fold[open] .fold-peek{display:none}
+.fold-body{padding:20px 20px 22px}
+@media (max-width:520px){.fold-peek{display:none}.fold > summary{padding:16px 18px}}

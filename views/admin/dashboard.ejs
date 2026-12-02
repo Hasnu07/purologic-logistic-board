@@ -11,6 +11,13 @@
   <% }) %>
 </div>
 
+<details class="fold" data-fold="admin-kpis">
+  <summary>
+    <span class="fold-arrow"><%- icon('down', 20, 2.4) %></span>
+    <span class="grow">The numbers</span>
+    <span class="small muted fold-peek"><%= kpi.active %> active<%= kpi.attention ? ' \u00b7 ' + kpi.attention + ' need attention' : '' %></span>
+  </summary>
+  <div class="fold-body">
 <div class="tiles">
   <div class="t2 stack" style="gap:20px">
     <div class="tiles">
@@ -67,6 +74,8 @@
     </div>
   </div>
 </div>
+  </div>
+</details>
 
 <% if (requests.length) { %>
 <div class="tile stack">
@@ -98,4 +107,5 @@
 
 <%- include('../partials/mid') %>
 <%- include('../partials/calendar') %>
+<script src="/static/fold.js" defer></script>
 <%- include('../partials/bottom') %>
