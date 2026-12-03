@@ -50,9 +50,15 @@ const getShipment = (req) => db.prepare('SELECT * FROM shipments WHERE id = ?').
 
 // What needs attention, in words, for the cards on the right of several screens.
 function attentionCards(rows) {
-  return rows.filter(F.needsAttention).map((x) => (x.status === 'Customs hold'
-    ? { tone: 'note-coral', title: `${x.shipment_no} on customs hold`, sub: `${x.watch_label}${x.destination ? ', ' + x.destination : ''}.`, link: `/admin/shipments/${x.id}`, action: 'Post an update' }
-    : { tone: 'note-amber', title: `${x.shipment_no} has no shipment cost`, sub: `${x.watch_label}, ${x.status.toLowerCase()} since ${F.fmtDay(x.collected_at)}. The client cannot see a total yet.`, link: `/admin/costs#s${x.id}`, action: 'Enter the cost' }));
+  return rows.filter(F.needsAttention).map((x) => {
+    if (x.status === 'Customs hold') {
+      return { tone: 'note-coral', title: `${x.shipment_no} on customs hold`, sub: `${x.watch_label}${x.destination ? ', ' + x.destination : ''}.`, link: `/admin/shipments/${x.id}`, action: 'Post an update' };
+    }
+    if (x.quote_status === F.QUOTE_SENT) {
+      return { tone: 'note-amber', title: `${x.shipment_no} is waiting for the client`, sub: `${F.money(x.cost, 'USD')} sent for approval. Nothing moves past the inspection until they answer.`, link: `/admin/shipments/${x.id}#money`, action: 'Open the costs' };
+    }
+    return { tone: 'note-amber', title: `${x.shipment_no} has no shipment cost`, sub: `${x.watch_label}, ${x.status.toLowerCase()} since ${F.fmtDay(x.collected_at)}. The client cannot see a total yet.`, link: `/admin/shipments/${x.id}#money`, action: 'Enter the costs' };
+  });
 }
 
 // The bell in the header shows a dot when something needs attention.
@@ -81,11 +87,24 @@ r.get('/', (req, res) => {
   const holds = active.filter((x) => x.status === 'Customs hold').length;
   const noCost = active.filter((x) => x.cost === null).length;
   const shown = tab === 'active' ? active : tab === 'delivered' ? delivered : all;
+  // What the shipments cost us, and what is left of what we charged. Admins only.
+  let purse = null;
+  if (req.user.role === 'admin') {
+    const board = D.moneyBoard();
+    const charged = sum(board.filter((x) => x.billable), (x) => x.cost);
+    const spentAll = sum(board, (x) => x.spent);
+    const totals = D.clientTotals();
+    let owed = 0;
+    for (const [id, c] of totals.charged) owed += Math.max(0, c - (totals.paid.get(id) || 0));
+    purse = { charged, spent: spentAll, profit: charged - spentAll, owed,
+      margin: charged > 0 ? (charged - spentAll) / charged : null,
+      spentMonth: sum(board.filter((x) => new Date(x.collected_at) >= month), (x) => x.spent) };
+  }
   res.render('admin/dashboard', {
-    title: 'Overview', nav: 'overview', tab, rows: shown.slice(0, 6), totalShown: shown.length, requests,
+    title: 'Overview', nav: 'overview', tab, rows: shown.slice(0, 6), totalShown: shown.length, requests, purse,
     listTitle: tab === 'active' ? 'Active shipments' : tab === 'delivered' ? 'Delivered' : 'All shipments',
     kpi: {
-      billed: sum(all.filter((x) => x.cost !== null && new Date(x.collected_at) >= month), (x) => x.cost),
+      billed: sum(all.filter((x) => F.isBillable(x) && new Date(x.collected_at) >= month), (x) => x.cost),
       month: monthName(), attention: active.filter(F.needsAttention).length, holds, noCost,
       moving: moving.length, routes, active: active.length,
       deliveredMonth: delivered.filter((x) => new Date(x.delivered_at) >= month).length,
@@ -294,9 +313,17 @@ r.post('/shipments/:id/events', docUpload.array('files', 6), (req, res, next) =>
   if (!sh) { files.forEach((f) => removeFile(f.filename)); return next(); }
   const status = s(req.body.status);
   const fromPortal = s(req.body.back) === 'update';
+  const approved = sh.quote_status === F.QUOTE_OK;
+  // Packing and everything after it wait on the client approving what the shipment will cost.
+  const blocked = F.STATUSES.includes(status) && F.needsApproval(status) && !F.needsApproval(sh.status) && !approved;
   if (!F.STATUSES.includes(status)) {
     files.forEach((f) => removeFile(f.filename));
     res.flash('Choose a status.', 'err');
+  } else if (blocked) {
+    files.forEach((f) => removeFile(f.filename));
+    res.flash(sh.quote_status === F.QUOTE_SENT
+      ? `${sh.shipment_no} is waiting for the client to approve the costs. It cannot move to ${status} yet.`
+      : `Add the costs for ${sh.shipment_no} and send them to the client. ${status} comes after they approve.`, 'err');
   } else {
     const eventId = D.addEvent(sh.id, { status, location: s(req.body.location), note: s(req.body.note), signed_by: s(req.body.signed_by) }, req.user.name);
     // Anything attached is kept with this update and listed with the shipment's documents.
@@ -367,6 +394,123 @@ r.post('/docs/:id/delete', editor, (req, res, next) => {
   res.redirect(`/admin/shipments/${d.shipment_id}#docs`);
 });
 
+// ---------- money: what we charge the client, and what the shipment costs us ----------
+// Costs are put on during the inspection: a line per watch, plus anything that covers the whole box.
+r.post('/shipments/:id/charges', admin, (req, res, next) => {
+  const sh = getShipment(req);
+  if (!sh) return next();
+  const amount = num(req.body.amount);
+  const label = s(req.body.label).slice(0, 120);
+  const back = `/admin/shipments/${sh.id}#money`;
+  if (amount === null || Number.isNaN(amount)) {
+    res.flash('Enter the amount for this cost.', 'err');
+    return res.redirect(back);
+  }
+  if (!label) { res.flash('Say what this cost is for.', 'err'); return res.redirect(back); }
+  const w = D.watchesOf(sh.id).find((x) => x.id === Number(req.body.watch_id));
+  if (sh.quote_status === F.QUOTE_OK) {
+    res.flash('The client has already approved these costs. Reopen them first if they have to change.', 'err');
+    return res.redirect(back);
+  }
+  D.tx(() => {
+    db.prepare('INSERT INTO charges(shipment_id, watch_id, label, amount, by_name, created_at) VALUES(?,?,?,?,?,?)')
+      .run(sh.id, w ? w.id : null, label, amount, req.user.name, D.now());
+    D.syncShipmentCost(sh.id);
+    // Editing the costs puts a quote that was out with the client back in our hands.
+    if (sh.quote_status === F.QUOTE_SENT || sh.quote_status === F.QUOTE_NO) {
+      db.prepare("UPDATE shipments SET quote_status = 'none', quote_sent_at = NULL WHERE id = ?").run(sh.id);
+    }
+  });
+  res.flash(`${label}, ${F.money(amount, res.locals.cur)}, added to ${w ? w.watch_no : sh.shipment_no}.`);
+  res.redirect(back);
+});
+
+r.post('/charges/:id/delete', admin, (req, res, next) => {
+  const c = db.prepare('SELECT * FROM charges WHERE id = ?').get(Number(req.params.id));
+  if (!c) return next();
+  const sh = db.prepare('SELECT quote_status FROM shipments WHERE id = ?').get(c.shipment_id);
+  if (sh && sh.quote_status === F.QUOTE_OK) {
+    res.flash('The client has already approved these costs. Reopen them first if they have to change.', 'err');
+    return res.redirect(`/admin/shipments/${c.shipment_id}#money`);
+  }
+  D.tx(() => {
+    db.prepare('DELETE FROM charges WHERE id = ?').run(c.id);
+    D.syncShipmentCost(c.shipment_id);
+    if (sh && (sh.quote_status === F.QUOTE_SENT || sh.quote_status === F.QUOTE_NO)) {
+      db.prepare("UPDATE shipments SET quote_status = 'none', quote_sent_at = NULL WHERE id = ?").run(c.shipment_id);
+    }
+  });
+  res.flash('Cost line removed.');
+  res.redirect(`/admin/shipments/${c.shipment_id}#money`);
+});
+
+// Sends the costs to the client. Nothing past the inspection moves until they answer.
+r.post('/shipments/:id/quote/send', admin, (req, res, next) => {
+  const sh = getShipment(req);
+  if (!sh) return next();
+  const back = `/admin/shipments/${sh.id}#money`;
+  const m = D.shipmentMoney(sh.id);
+  if (!m.lines) { res.flash('Add at least one cost before sending it to the client.', 'err'); return res.redirect(back); }
+  db.prepare("UPDATE shipments SET quote_status = 'sent', quote_sent_at = ?, quote_decided_at = NULL, quote_note = ?, quote_by = '' WHERE id = ?")
+    .run(D.now(), s(req.body.note).slice(0, 300), sh.id);
+  res.flash(`Costs sent to the client: ${F.money(m.charged, res.locals.cur)} for ${sh.shipment_no}. Nothing moves on until they approve it.`);
+  res.redirect(back);
+});
+
+// The client may approve by phone or on WhatsApp; an admin can record that for them.
+r.post('/shipments/:id/quote/accept', admin, (req, res, next) => {
+  const sh = getShipment(req);
+  if (!sh) return next();
+  const m = D.shipmentMoney(sh.id);
+  const back = `/admin/shipments/${sh.id}#money`;
+  if (!m.lines) { res.flash('There is nothing to approve yet.', 'err'); return res.redirect(back); }
+  db.prepare("UPDATE shipments SET quote_status = 'accepted', quote_decided_at = ?, quote_by = ? WHERE id = ?")
+    .run(D.now(), `${req.user.name}, for the client`, sh.id);
+  D.addEvent(sh.id, { status: sh.status, note: `Costs approved for the client by ${req.user.name}: ${F.money(m.charged, res.locals.cur)}.` }, req.user.name);
+  res.flash(`Approved on the client's behalf. ${sh.shipment_no} can move on.`);
+  res.redirect(back);
+});
+
+// Puts the costs back in our hands so they can be changed and sent again.
+r.post('/shipments/:id/quote/reopen', admin, (req, res, next) => {
+  const sh = getShipment(req);
+  if (!sh) return next();
+  db.prepare("UPDATE shipments SET quote_status = 'none', quote_sent_at = NULL, quote_decided_at = NULL, quote_by = '' WHERE id = ?").run(sh.id);
+  res.flash('Costs reopened. Change them and send them again.');
+  res.redirect(`/admin/shipments/${sh.id}#money`);
+});
+
+// What the shipment cost us: the courier invoice, anything extra, and commissions we paid.
+// These never reach the client; they are what the profit is worked out from.
+r.post('/shipments/:id/expenses', admin, docUpload.single('invoice'), (req, res, next) => {
+  const sh = getShipment(req);
+  if (!sh) { if (req.file) removeFile(req.file.filename); return next(); }
+  const back = `/admin/shipments/${sh.id}#spend`;
+  const amount = num(req.body.amount);
+  const label = s(req.body.label).slice(0, 140);
+  if (amount === null || Number.isNaN(amount) || !label) {
+    if (req.file) removeFile(req.file.filename);
+    res.flash('Say what the cost is for and how much it was.', 'err');
+    return res.redirect(back);
+  }
+  const kind = F.EXPENSE_KINDS.includes(req.body.kind) ? req.body.kind : 'Other';
+  db.prepare(`INSERT INTO expenses(shipment_id, kind, label, payee, amount, note, filename, mime, size, by_name, created_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(
+    sh.id, kind, label, s(req.body.payee).slice(0, 120), amount, s(req.body.note).slice(0, 300),
+    req.file ? req.file.filename : '', req.file ? req.file.mimetype : '', req.file ? req.file.size : 0, req.user.name, D.now());
+  res.flash(`${label}, ${F.money(amount, res.locals.cur)}, recorded against ${sh.shipment_no}${req.file ? ', with the invoice attached' : ''}.`);
+  res.redirect(back);
+});
+
+r.post('/expenses/:id/delete', admin, (req, res, next) => {
+  const e = db.prepare('SELECT * FROM expenses WHERE id = ?').get(Number(req.params.id));
+  if (!e) return next();
+  db.prepare('DELETE FROM expenses WHERE id = ?').run(e.id);
+  if (e.filename) removeFile(e.filename);
+  res.flash('Cost removed.');
+  res.redirect(`/admin/shipments/${e.shipment_id}#spend`);
+});
+
 // ---------- deleting a shipment (admin only) ----------
 // What a delete takes with it, so the page can say it plainly before anything happens.
 function deleteTally(shipmentId) {
@@ -391,7 +535,8 @@ r.post('/shipments/:id/delete', admin, (req, res, next) => {
   // Read the filenames first: the rows go with the shipment.
   const files = [
     ...db.prepare('SELECT filename FROM photos WHERE shipment_id = ?').all(sh.id),
-    ...db.prepare('SELECT filename FROM docs WHERE shipment_id = ?').all(sh.id)
+    ...db.prepare('SELECT filename FROM docs WHERE shipment_id = ?').all(sh.id),
+    ...db.prepare("SELECT filename FROM expenses WHERE shipment_id = ? AND filename <> ''").all(sh.id)
   ].map((f) => f.filename);
   // watches, events, photos and docs all hang off the shipment and go with it.
   D.tx(() => db.prepare('DELETE FROM shipments WHERE id = ?').run(sh.id));
@@ -440,7 +585,7 @@ function clientRows() {
       ...u, wallet: D.wallet(u.id),
       active: mine.filter((x) => !F.isClosed(x.status)).length,
       delivered: mine.filter((x) => x.status === 'Delivered').length,
-      spent: sum(mine.filter((x) => x.cost !== null), (x) => x.cost),
+      spent: sum(mine.filter(F.isBillable), (x) => x.cost),
       state: u.status === 'suspended' ? 'Suspended' : u.last_login ? 'Active' : 'Invited'
     };
   });
@@ -464,33 +609,101 @@ r.get('/clients', admin, (req, res) => {
 
 // ---------- costs (admin) ----------
 r.get('/costs', admin, (req, res) => {
-  const all = D.listShipments();
+  const board = D.moneyBoard();
   const month = monthStart();
-  const billed = all.filter((x) => x.cost !== null && new Date(x.collected_at) >= month);
-  const billedSum = sum(billed, (x) => x.cost);
-  const walletSum = sum(billed.filter((x) => x.paid_from === 'Wallet'), (x) => x.cost);
+  const inMonth = (x) => new Date(x.collected_at) >= month;
+  const billable = board.filter((x) => x.billable);
+  const charged = sum(billable, (x) => x.cost);
+  const spent = sum(board, (x) => x.spent);
+  const totals = D.clientTotals();
+  const clients = db.prepare("SELECT * FROM users WHERE role = 'client' ORDER BY name").all().map((u) => {
+    const c = totals.charged.get(u.id) || 0, sp = totals.spent.get(u.id) || 0, pd = totals.paid.get(u.id) || 0;
+    return { ...u, charged: c, spent: sp, profit: c - sp, paid: pd, balance: c - pd, shipments: board.filter((x) => x.client_id === u.id).length };
+  }).filter((u) => u.shipments || u.charged || u.paid);
+  const payments = db.prepare(`SELECT p.*, u.name AS client_name, u.number AS client_no, s.shipment_no
+    FROM payments p JOIN users u ON u.id = p.client_id LEFT JOIN shipments s ON s.id = p.shipment_id
+    ORDER BY p.received_at DESC, p.id DESC LIMIT 12`).all();
   const pick = Number(req.query.s) || null;
+  const all = D.listShipments();
+  const monthBilled = billable.filter(inMonth);
+  const monthBilledSum = sum(monthBilled, (x) => x.cost);
   res.render('admin/costs', {
-    title: 'Shipment costs', nav: 'costs', month: monthName(), billed: billed.slice(0, 10), billedCount: billed.length, billedSum, walletSum,
-    waiting: all.filter((x) => x.cost === null), pick,
-    avg: billed.length ? billedSum / billed.length : null,
-    options: all.filter((x) => !F.isClosed(x.status) || x.cost === null || x.id === pick).sort((a, b) => (a.cost === null ? 0 : 1) - (b.cost === null ? 0 : 1))
+    title: 'Money', nav: 'costs', month: monthName(), pick,
+    board: board.filter((x) => x.cost !== null || x.spent > 0).slice(0, 14), boardCount: board.filter((x) => x.cost !== null || x.spent > 0).length,
+    clients, payments,
+    waiting: board.filter((x) => x.cost === null),
+    pendingQuotes: board.filter((x) => x.quote_status === F.QUOTE_SENT),
+    kpi: {
+      charged, spent, profit: charged - spent, margin: charged > 0 ? (charged - spent) / charged : null,
+      monthBilled: monthBilledSum, monthCount: monthBilled.length,
+      spentMonth: sum(board.filter(inMonth), (x) => x.spent),
+      paid: sum(clients, (x) => x.paid), owed: sum(clients, (x) => Math.max(0, x.balance)),
+      avg: billable.length ? charged / billable.length : null,
+      walletSum: sum(monthBilled.filter((x) => x.paid_from === 'Wallet'), (x) => x.cost)
+    },
+    clientList: db.prepare("SELECT id, name, number FROM users WHERE role = 'client' ORDER BY name").all(),
+    options: all.filter((x) => !F.isClosed(x.status) || x.cost === null || x.id === pick)
+      .sort((a, b) => (a.cost === null ? 0 : 1) - (b.cost === null ? 0 : 1))
   });
 });
+
 r.post('/cost', admin, (req, res) => {
   const sh = db.prepare('SELECT * FROM shipments WHERE id = ?').get(Number(req.body.shipment_id));
   const cost = num(req.body.cost);
-  const back = s(req.body.back) === 'shipment' && sh ? `/admin/shipments/${sh.id}` : '/admin/costs';
+  const back = s(req.body.back) === 'shipment' && sh ? `/admin/shipments/${sh.id}#money` : '/admin/costs';
   if (!sh || cost === null || Number.isNaN(cost)) {
     res.flash('Choose a shipment and enter a valid cost.', 'err');
     return res.redirect(back);
   }
-  // The quick-entry rows send only the amount, so courier and AWB stay as they were unless given.
+  if (sh.quote_status === F.QUOTE_OK) {
+    res.flash(`${sh.shipment_no} has costs the client already approved. Reopen them on the shipment to change them.`, 'err');
+    return res.redirect(back);
+  }
+  // The quick rows send only the amount, so courier and AWB stay as they were unless given.
   const keep = (field) => (req.body[field] === undefined ? sh[field] : s(req.body[field]));
   const paid = F.PAID_FROM.includes(req.body.paid_from) ? req.body.paid_from : sh.paid_from;
-  db.prepare('UPDATE shipments SET cost = ?, courier = ?, awb = ?, paid_from = ? WHERE id = ?').run(cost, keep('courier'), keep('awb'), paid, sh.id);
-  res.flash(`Cost saved: ${sh.shipment_no}, ${F.money(cost, res.locals.cur)}.`);
+  // One flat cost is kept as a single charge line, so the shipment's cost is always the sum of its lines.
+  D.tx(() => {
+    db.prepare("DELETE FROM charges WHERE shipment_id = ? AND watch_id IS NULL AND label = 'Shipping'").run(sh.id);
+    db.prepare('INSERT INTO charges(shipment_id, watch_id, label, amount, by_name, created_at) VALUES(?,NULL,?,?,?,?)')
+      .run(sh.id, 'Shipping', cost, req.user.name, D.now());
+    D.syncShipmentCost(sh.id);
+    db.prepare('UPDATE shipments SET courier = ?, awb = ?, paid_from = ? WHERE id = ?').run(keep('courier'), keep('awb'), paid, sh.id);
+  });
+  const total = D.shipmentMoney(sh.id).charged;
+  res.flash(`Cost saved: ${sh.shipment_no}, ${F.money(total, res.locals.cur)}.`);
   res.redirect(back);
+});
+
+// ---------- payments received from a client ----------
+r.post('/clients/:id/payment', admin, (req, res, next) => {
+  const u = D.getUser(Number(req.params.id));
+  if (!u || u.role !== 'client') return next();
+  const back = `/admin/clients?tab=all#c${u.id}`;
+  const amount = num(req.body.amount);
+  if (amount === null || Number.isNaN(amount) || amount === 0) {
+    res.flash('Enter the amount received.', 'err');
+    return res.redirect(s(req.body.back) || back);
+  }
+  const method = F.PAY_METHODS.includes(req.body.method) ? req.body.method : 'Other';
+  const when = s(req.body.received_at) ? new Date(s(req.body.received_at)) : new Date();
+  const ship = Number(req.body.shipment_id) || null;
+  const against = ship && db.prepare('SELECT id FROM shipments WHERE id = ? AND client_id = ?').get(ship, u.id) ? ship : null;
+  db.prepare(`INSERT INTO payments(client_id, shipment_id, amount, method, reference, note, received_at, by_name, created_at)
+    VALUES(?,?,?,?,?,?,?,?,?)`).run(u.id, against, amount, method, s(req.body.reference).slice(0, 80), s(req.body.note).slice(0, 300),
+    Number.isNaN(when.getTime()) ? D.now() : when.toISOString(), req.user.name, D.now());
+  const left = D.accountFor(u.id);
+  res.flash(`${F.money(amount, res.locals.cur)} from ${u.name} recorded, paid by ${method.toLowerCase()}. `
+    + (left.owed > 0 ? `${F.money(left.owed, res.locals.cur)} still owing.` : 'Their account is settled.'));
+  res.redirect(s(req.body.back) || back);
+});
+
+r.post('/payments/:id/delete', admin, (req, res, next) => {
+  const pay = db.prepare('SELECT * FROM payments WHERE id = ?').get(Number(req.params.id));
+  if (!pay) return next();
+  db.prepare('DELETE FROM payments WHERE id = ?').run(pay.id);
+  res.flash('Payment removed.');
+  res.redirect(s(req.body.back) || '/admin/costs');
 });
 
 // ---------- reports ----------
@@ -549,7 +762,7 @@ r.get('/reports', editor, (req, res) => {
     kpi: {
       avg: delivered.length ? F.dur(avgOf(delivered.map((x) => x.took))) : '—', deliveredCount: delivered.length, fastest,
       longest: open.slice().sort((a, b) => b.open - a.open)[0], total: rows.length,
-      billed: sum(rows.filter((x) => x.cost !== null), (x) => x.cost), holds: rows.filter((x) => held.has(x.id)).length
+      billed: sum(rows.filter(F.isBillable), (x) => x.cost), holds: rows.filter((x) => held.has(x.id)).length
     },
     couriers: Object.entries(byCourier).map(([name, c]) => ({ name, n: c.n, avg: avgOf(c.took), holds: c.holds, cost: avgOf(c.costs) })).sort((a, b) => b.n - a.n),
     slowest: open.sort((a, b) => b.stuck - a.stuck).slice(0, 3)

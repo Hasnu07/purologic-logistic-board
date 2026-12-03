@@ -462,3 +462,22 @@ dialog.ask[open]{animation:rise .2s ease-out}
 .fold[open] .fold-peek{display:none}
 .fold-body{padding:20px 20px 22px}
 @media (max-width:520px){.fold-peek{display:none}.fold > summary{padding:16px 18px}}
+
+/* Shipment costs: one block per watch, with the lines that make up its total. */
+.charge-w{border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;background:var(--tint)}
+.charge-line{display:flex;align-items:center;gap:12px;font-size:14px;padding:6px 0;border-top:1px dashed var(--line)}
+.charge-line:first-of-type{border-top:0}
+.charge-line form{margin:0}
+.charge-total{border-top:2px solid var(--ink);padding-top:14px;margin-top:4px;font-size:19px;font-weight:700;align-items:baseline}
+.charge-total b{font-size:26px}
+@media (max-width:560px){
+  .charge-total{font-size:16px}
+  .charge-total b{font-size:21px}
+}
+/* "These costs are not right": a quiet way out of approving, inside the amber note. */
+.say-no{border-top:1px dashed currentColor;padding-top:10px;margin-top:2px}
+.say-no>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px;font-size:14px;font-weight:600;opacity:.75}
+.say-no>summary::-webkit-details-marker{display:none}
+.say-no>summary:hover{opacity:1}
+.say-no[open]>summary .fold-arrow{transform:rotate(180deg)}
+.say-no .fold-arrow{display:inline-flex;transition:transform .2s var(--ease, ease)}

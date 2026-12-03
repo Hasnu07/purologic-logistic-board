@@ -18,6 +18,8 @@ app.use((req, res, next) => {
 app.get('/healthz', (req, res) => res.type('text').send('ok')); // used by the host to check the app is up
 app.use('/static', express.static(path.join(__dirname, 'public')));
 app.use(express.urlencoded({ extended: false }));
+// A form with no fields at all sends no body; every route can still read req.body.
+app.use((req, res, next) => { if (!req.body) req.body = {}; next(); });
 
 // Forms may only be submitted from this site's own pages.
 app.use((req, res, next) => {

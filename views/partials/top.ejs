@@ -20,6 +20,7 @@
     <a class="<%= on('overview') %>" href="/client">Overview</a>
     <a class="<%= on('shipments') %>" href="/client/shipments">My shipments</a>
     <a class="<%= on('docs') %>" href="/client/docs">Documents</a>
+    <a class="<%= on('account') %>" href="/client/account">Costs<% if (locals.toApproveCount) { %> <span class="n"><%= locals.toApproveCount %></span><% } %></a>
     <a class="<%= on('wallet') %>" href="/client/wallet">Wallet</a>
   <% } else { %>
     <% if (user.role !== 'courier') { %><a class="<%= on('overview') %>" href="/admin">Overview</a><% } %>

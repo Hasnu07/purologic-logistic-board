@@ -37,6 +37,18 @@ module.exports = function seed() {
     return hit ? name.slice(hit[0].length).trim() : name;
   };
   const acc = (brand, ...missing) => F.accessoriesFor(brand).map((label) => ({ label, ok: !missing.includes(label) }));
+  // A cost line the client is charged for, and the approval they give before we pack.
+  const charge = (shipmentId, watchId, label, amount) => {
+    db.prepare('INSERT INTO charges(shipment_id, watch_id, label, amount, by_name, created_at) VALUES(?,?,?,?,?,?)')
+      .run(shipmentId, watchId, label, amount, 'Admin (owner)', D.now());
+    D.syncShipmentCost(shipmentId);
+  };
+  const approve = (shipmentId, by, at) => db.prepare("UPDATE shipments SET quote_status = 'accepted', quote_sent_at = ?, quote_decided_at = ?, quote_by = ? WHERE id = ?").run(at, at, by, shipmentId);
+  // What a shipment cost us: the courier's invoice, the extras, and what we paid the people who moved it.
+  const spend = (shipmentId, kind, label, payee, amount) => db.prepare(
+    `INSERT INTO expenses(shipment_id, kind, label, payee, amount, note, by_name, created_at) VALUES(?,?,?,?,?,'','Admin (owner)',?)`)
+    .run(shipmentId, kind, label, payee, amount, D.now());
+
   // [client, watch, reference, serial, date, value, from, to, collectedHoursAgo, cost, paid, courier, awb, steps...]
   const ship = (client, watch, reference, serial, watch_date, value, origin, destination, collected, cost, paid, steps, extra = {}) => {
     const id = D.createShipment({
@@ -49,7 +61,14 @@ module.exports = function seed() {
     for (const [status, hoursAgo, location, note, signed_by] of steps) {
       D.addEvent(id, { status, location, note: note || '', signed_by: signed_by || '' }, staff.name, ago(hoursAgo));
     }
-    if (cost !== null) db.prepare('UPDATE shipments SET cost = ?, paid_from = ?, courier = ?, awb = ? WHERE id = ?').run(cost, paid, extra.courier || 'Ferrari Group', extra.awb || '', id);
+    db.prepare('UPDATE shipments SET paid_from = ?, courier = ?, awb = ? WHERE id = ?').run(paid, extra.courier || 'Ferrari Group', extra.awb || '', id);
+    // The cost is put on the watch during the inspection and approved by the client before packing.
+    if (cost !== null) {
+      const w = D.watchesOf(id)[0];
+      charge(id, w.id, 'Freight and handling', Math.round(cost * 0.75));
+      charge(id, w.id, 'Insurance', cost - Math.round(cost * 0.75));
+      approve(id, client.name, ago(collected - 1));
+    }
     return id;
   };
 
@@ -86,9 +105,42 @@ module.exports = function seed() {
   D.addEvent(box, { status: 'Inspecting', location: 'Dubai office \u00b7 inspection bench', note: 'Checking the three watches in.' }, staff.name, ago(24));
   D.addEvent(box, { status: 'Packing/Creating shipment', location: 'Dubai office \u00b7 safe room', note: 'All three packed in one case.' }, staff.name, ago(22));
   D.addEvent(box, { status: 'In route to delivery address', location: 'Dubai office' }, staff.name, ago(18));
-  db.prepare('UPDATE shipments SET cost = ?, paid_from = ?, courier = ?, awb = ? WHERE id = ?')
-    .run(420, 'Card', 'Malca-Amit', 'MA 4410 9930', box);
+  db.prepare('UPDATE shipments SET paid_from = ?, courier = ?, awb = ? WHERE id = ?')
+    .run('Card', 'Malca-Amit', 'MA 4410 9930', box);
+  // Three watches in one box: a cost on each, plus what covers the whole shipment.
+  const boxWatches = D.watchesOf(box);
+  charge(box, boxWatches[0].id, 'Freight and handling', 180);
+  charge(box, boxWatches[1].id, 'Freight and handling', 120);
+  charge(box, boxWatches[2].id, 'Freight and handling', 90);
+  charge(box, null, 'Insurance for the whole case', 70);
+  approve(box, 'J. Weber', ago(23));
+  spend(box, 'Courier invoice', 'Ferrari invoice 44812', 'Ferrari Group', 290);
+  spend(box, 'Commission', 'Commission paid to Lawrence', 'Lawrence', 40);
+  spend(box, 'Commission', 'Commission paid to Nicola', 'Nicola', 25);
 
   const top = db.prepare('INSERT INTO topups(client_id, amount, note, by_name, created_at) VALUES(?,?,?,?,?)');
   top.run(alvarez.id, 800, 'Bank transfer', 'Admin (owner)', ago(300));
+
+  // S. Khan's shipment is still being inspected: the costs have gone out and we are waiting on them.
+  const khanShip = db.prepare('SELECT s.id FROM shipments s WHERE s.client_id = ? ORDER BY s.id LIMIT 1').get(khan.id);
+  if (khanShip) {
+    const w = D.watchesOf(khanShip.id)[0];
+    charge(khanShip.id, w.id, 'Freight and handling', 140);
+    charge(khanShip.id, w.id, 'Insurance', 35);
+    db.prepare("UPDATE shipments SET quote_status = 'sent', quote_sent_at = ?, quote_note = ? WHERE id = ?")
+      .run(ago(6), 'Insurance is charged at 0.5% of the declared value.', khanShip.id);
+    D.addEvent(khanShip.id, { status: 'Inspecting', location: 'Dubai office \u00b7 inspection bench', note: 'Costs sent to the client for approval.' }, 'Admin (owner)', ago(6));
+  }
+
+  // What the delivered shipments cost us, and what the clients have paid.
+  for (const row of db.prepare("SELECT id FROM shipments WHERE cost IS NOT NULL AND quote_status = 'accepted'").all()) {
+    const sh = db.prepare('SELECT * FROM shipments WHERE id = ?').get(row.id);
+    if (sh.id === box) continue;
+    spend(sh.id, 'Courier invoice', (sh.courier || 'Courier') + ' invoice', sh.courier || '', Math.round(sh.cost * 0.62));
+    if (sh.cost >= 200) spend(sh.id, 'Commission', 'Commission paid to Lawrence', 'Lawrence', 25);
+  }
+  const pay = db.prepare(`INSERT INTO payments(client_id, shipment_id, amount, method, reference, note, received_at, by_name, created_at)
+    VALUES(?,?,?,?,?,?,?,?,?)`);
+  pay.run(costa.id, null, 480, 'Bank transfer', 'EMI 99201', '', ago(96), 'Admin (owner)', D.now());
+  pay.run(weber.id, null, 300, 'Card', 'Terminal 4482', 'Part payment', ago(20), 'Admin (owner)', D.now());
 };

@@ -151,6 +151,55 @@ addColumn('watches', 'condition_note', "TEXT NOT NULL DEFAULT ''");
 addColumn('requests', 'brand', "TEXT NOT NULL DEFAULT ''");
 // A document can be attached to one tracking update. If that update is removed, the document stays on the shipment.
 addColumn('docs', 'event_id', 'INTEGER REFERENCES events(id) ON DELETE SET NULL');
+// Money. Three separate things, kept apart on purpose:
+//   charges  - what we bill the client, per watch or for the whole box. The client sees these.
+//   expenses - what the shipment cost us (courier invoice, commissions). Admin only, never shown to a client.
+//   payments - what the client has actually sent us, and how.
+db.exec(`CREATE TABLE IF NOT EXISTS charges (
+  id INTEGER PRIMARY KEY,
+  shipment_id INTEGER NOT NULL REFERENCES shipments(id) ON DELETE CASCADE,
+  watch_id INTEGER REFERENCES watches(id) ON DELETE CASCADE,
+  label TEXT NOT NULL DEFAULT '',
+  amount REAL NOT NULL,
+  by_name TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS charges_shipment ON charges(shipment_id);
+CREATE TABLE IF NOT EXISTS expenses (
+  id INTEGER PRIMARY KEY,
+  shipment_id INTEGER NOT NULL REFERENCES shipments(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL DEFAULT '',
+  label TEXT NOT NULL DEFAULT '',
+  payee TEXT NOT NULL DEFAULT '',
+  amount REAL NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  filename TEXT NOT NULL DEFAULT '',
+  mime TEXT NOT NULL DEFAULT '',
+  size INTEGER NOT NULL DEFAULT 0,
+  by_name TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS expenses_shipment ON expenses(shipment_id);
+CREATE TABLE IF NOT EXISTS payments (
+  id INTEGER PRIMARY KEY,
+  client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  shipment_id INTEGER REFERENCES shipments(id) ON DELETE SET NULL,
+  amount REAL NOT NULL,
+  method TEXT NOT NULL DEFAULT '',
+  reference TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  received_at TEXT NOT NULL,
+  by_name TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS payments_client ON payments(client_id);`);
+// The approval the client gives on the costs, before we pack the shipment.
+addColumn('shipments', 'quote_status', "TEXT NOT NULL DEFAULT 'none'");
+addColumn('shipments', 'quote_sent_at', 'TEXT');
+addColumn('shipments', 'quote_decided_at', 'TEXT');
+addColumn('shipments', 'quote_note', "TEXT NOT NULL DEFAULT ''");
+addColumn('shipments', 'quote_by', "TEXT NOT NULL DEFAULT ''");
+
 db.exec(`CREATE TABLE IF NOT EXISTS request_photos (
   id INTEGER PRIMARY KEY,
   request_id INTEGER NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
@@ -161,10 +210,23 @@ db.exec(`CREATE TABLE IF NOT EXISTS request_photos (
 );
 CREATE INDEX IF NOT EXISTS request_photos_req ON request_photos(request_id, pos);`);
 
+// A cost entered before charges existed becomes the shipment's one charge line, so that
+// `shipments.cost` can be the sum of its charges everywhere without any screen changing meaning.
+db.exec(`INSERT INTO charges(shipment_id, watch_id, label, amount, by_name, created_at)
+  SELECT s.id, NULL, 'Shipping', s.cost, '', s.created_at FROM shipments s
+  WHERE s.cost IS NOT NULL AND NOT EXISTS (SELECT 1 FROM charges c WHERE c.shipment_id = s.id)`);
+
 // Every shipment made before watches had their own table keeps its watch, as the first one on the shipment.
 db.exec(`INSERT INTO watches(shipment_id, watch_no, watch, reference, serial, watch_date, value, insurance, accessories, pos, created_at)
   SELECT s.id, s.watch_no, s.watch, s.reference, s.serial, s.watch_date, s.value, s.insurance, s.accessories, 0, s.created_at
   FROM shipments s WHERE NOT EXISTS (SELECT 1 FROM watches w WHERE w.shipment_id = s.id)`);
+
+// Shipments that were already packed or on their way when approvals arrived are not sent back
+// for one: only what is still at the inspection goes through the new flow.
+db.exec(`UPDATE shipments SET quote_status = 'accepted', quote_decided_at = COALESCE(quote_decided_at, created_at),
+  quote_by = CASE WHEN quote_by = '' THEN 'Approved before this was asked for' ELSE quote_by END
+  WHERE quote_status = 'none' AND status IN ('Packing/Creating shipment', 'In route to delivery address', 'Delivered',
+    'Packed', 'Handed to courier', 'In transit', 'Customs hold', 'Out for delivery', 'Returned to sender')`);
 
 const now = () => new Date().toISOString();
 
@@ -436,16 +498,112 @@ function shipmentDetail(id) {
   const watches = watchesOf(id);
   const byWatch = new Map(watches.map((w) => [w.id, w]));
   const docs = db.prepare('SELECT * FROM docs WHERE shipment_id = ? ORDER BY id DESC').all(id);
+  const bill = shipmentMoney(id, { watches, expenses: true });
   // Files attached to a tracking update are shown on that update.
   events.forEach((e) => { e.files = docs.filter((d) => d.event_id === e.id).reverse(); });
   return {
-    sh, events, watches, accessories: watches.length ? watches[0].accessories : parseAcc(sh.accessories),
+    sh, events, watches, bill, accessories: watches.length ? watches[0].accessories : parseAcc(sh.accessories),
     totalValue: watches.some((w) => w.value !== null) ? watches.reduce((a, w) => a + (w.value || 0), 0) : null,
     elapsed: F.dur(end - new Date(sh.collected_at).getTime()),
     photos: db.prepare('SELECT * FROM photos WHERE shipment_id = ? ORDER BY id').all(id)
       .map((p) => ({ ...p, watch_no: p.watch_id && byWatch.has(p.watch_id) ? byWatch.get(p.watch_id).watch_no : '' })),
     docs
   };
+}
+
+// ---- money: charges to the client, expenses to us, payments received ----
+
+// Charge lines on a shipment, the per-watch ones first in watch order, then the ones for the whole box.
+function chargesOf(shipmentId) {
+  return db.prepare(`SELECT c.*, w.watch_no, w.watch, w.brand, w.pos FROM charges c
+    LEFT JOIN watches w ON w.id = c.watch_id
+    WHERE c.shipment_id = ? ORDER BY (c.watch_id IS NULL), w.pos, w.id, c.id`).all(shipmentId);
+}
+const expensesOf = (shipmentId) => db.prepare('SELECT * FROM expenses WHERE shipment_id = ? ORDER BY id').all(shipmentId);
+
+// `shipments.cost` is always the sum of the charge lines. Every older screen reads that column,
+// so keeping it in step means nothing else has to change.
+function syncShipmentCost(shipmentId) {
+  const t = db.prepare('SELECT COUNT(*) n, COALESCE(SUM(amount), 0) total FROM charges WHERE shipment_id = ?').get(shipmentId);
+  db.prepare('UPDATE shipments SET cost = ? WHERE id = ?').run(t.n ? t.total : null, shipmentId);
+  return t.n ? t.total : null;
+}
+
+// The whole money picture for one shipment. Expenses are left out unless asked for: they are ours alone.
+function shipmentMoney(shipmentId, { watches = null, expenses = false } = {}) {
+  const charges = chargesOf(shipmentId);
+  const ws = watches || watchesOf(shipmentId);
+  const perWatch = ws.map((w) => {
+    const lines = charges.filter((c) => c.watch_id === w.id);
+    return { ...w, lines, total: lines.reduce((a, c) => a + c.amount, 0) };
+  });
+  const general = charges.filter((c) => !c.watch_id);
+  const charged = charges.reduce((a, c) => a + c.amount, 0);
+  const out = {
+    charges, perWatch, general, charged, lines: charges.length,
+    generalTotal: general.reduce((a, c) => a + c.amount, 0),
+    watchTotal: perWatch.reduce((a, w) => a + w.total, 0)
+  };
+  if (!expenses) return out;
+  const rows = expensesOf(shipmentId);
+  const spent = rows.reduce((a, e) => a + e.amount, 0);
+  const byKind = {};
+  for (const e of rows) byKind[e.kind || 'Other'] = (byKind[e.kind || 'Other'] || 0) + e.amount;
+  return { ...out, expenses: rows, spent, profit: charged - spent, margin: charged > 0 ? (charged - spent) / charged : null, byKind };
+}
+
+const sumRows = (rows, f) => rows.reduce((a, x) => a + f(x), 0);
+
+// One client's account: what they have been billed, what they have sent us, and what is left.
+// Wallet top ups count as money received, so the two ledgers never double count.
+function accountFor(clientId) {
+  const ships = listShipments({ clientId });
+  const billable = ships.filter(F.isBillable);
+  const billed = sumRows(billable, (x) => x.cost);
+  const awaiting = ships.filter((x) => x.quote_status === 'sent');
+  const payments = db.prepare('SELECT p.*, s.shipment_no FROM payments p LEFT JOIN shipments s ON s.id = p.shipment_id WHERE p.client_id = ? ORDER BY p.received_at DESC, p.id DESC').all(clientId);
+  const topups = db.prepare('SELECT * FROM topups WHERE client_id = ? ORDER BY created_at DESC, id DESC').all(clientId);
+  const paid = sumRows(payments, (x) => x.amount) + sumRows(topups, (x) => x.amount);
+  return {
+    shipments: ships, billable, billed, payments, topups, paid,
+    balance: billed - paid,
+    owed: Math.max(0, billed - paid),
+    credit: Math.max(0, paid - billed),
+    awaiting, awaitingTotal: sumRows(awaiting, (x) => x.cost || 0),
+    watchCount: sumRows(ships, (x) => x.watch_count || 1)
+  };
+}
+
+// Every shipment a client has, with its charge lines, for the costs screen in their portal.
+const breakdownFor = (clientId) => listShipments({ clientId })
+  .map((s) => ({ ...s, ...shipmentMoney(s.id), billable: F.isBillable(s) }));
+
+// Totals per client for the admin money screen: charged, spent, paid, and what is left.
+function clientTotals() {
+  const charged = new Map(), spent = new Map(), paid = new Map();
+  const add = (m, k, v) => m.set(k, (m.get(k) || 0) + v);
+  for (const r of db.prepare(`SELECT s.client_id cid, s.cost, s.quote_status FROM shipments s WHERE s.cost IS NOT NULL`).all()) {
+    if (F.isBillable(r)) add(charged, r.cid, r.cost);
+  }
+  for (const r of db.prepare(`SELECT s.client_id cid, SUM(e.amount) t FROM expenses e JOIN shipments s ON s.id = e.shipment_id GROUP BY s.client_id`).all()) add(spent, r.cid, r.t);
+  for (const r of db.prepare('SELECT client_id cid, SUM(amount) t FROM payments GROUP BY client_id').all()) add(paid, r.cid, r.t);
+  for (const r of db.prepare('SELECT client_id cid, SUM(amount) t FROM topups GROUP BY client_id').all()) add(paid, r.cid, r.t);
+  return { charged, spent, paid };
+}
+
+// Every shipment with both sides of its money, for the admin money screen.
+function moneyBoard() {
+  const spent = new Map();
+  for (const r of db.prepare('SELECT shipment_id sid, SUM(amount) t, COUNT(*) n FROM expenses GROUP BY shipment_id').all()) spent.set(r.sid, r);
+  return listShipments().map((s) => {
+    const e = spent.get(s.id);
+    const charged = F.isBillable(s) ? s.cost : (s.cost || 0);
+    return {
+      ...s, charged: s.cost, billable: F.isBillable(s),
+      spent: e ? e.t : 0, expenseCount: e ? e.n : 0,
+      profit: (s.cost || 0) - (e ? e.t : 0), counted: charged
+    };
+  });
 }
 
 // ---- wallet: top-ups minus shipping costs marked "Wallet". Costs on shipments still moving count as pending. ----
@@ -468,5 +626,6 @@ module.exports = {
   getSettings, setSetting, DEFAULTS, nextNumber, numbering,
   createUser, getUser, userCount,
   createShipment, addEvent, undoLastEvent, listShipments, listWatches, openRequests, requestsFor, getRequest, shipmentDetail, wallet,
-  saveShipmentWatches, syncShipmentWatches, watchesOf, parseAcc, label, EMPTY_WATCH
+  saveShipmentWatches, syncShipmentWatches, watchesOf, parseAcc, label, EMPTY_WATCH,
+  chargesOf, expensesOf, syncShipmentCost, shipmentMoney, accountFor, breakdownFor, clientTotals, moneyBoard
 };

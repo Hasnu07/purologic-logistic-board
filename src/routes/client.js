@@ -12,6 +12,11 @@ const B = require('../board');
 
 const r = express.Router();
 r.use(A.requireRole('client'));
+// The Costs tab carries a number while a shipment is waiting for the client to approve its cost.
+r.use((req, res, next) => {
+  res.locals.toApproveCount = db.prepare("SELECT COUNT(*) n FROM shipments WHERE client_id = ? AND quote_status = 'sent'").get(req.user.id).n;
+  next();
+});
 const s = (v) => (typeof v === 'string' ? v.trim() : '');
 const money = (v) => {
   const t = s(v).replace(/,/g, '');
@@ -33,11 +38,8 @@ const photoUpload = multer({
 const removeFile = (filename) => fs.unlink(path.join(D.UPLOADS, path.basename(filename)), () => {});
 const sum = (rows, f) => rows.reduce((a, x) => a + f(x), 0);
 
-// What the client still has to pay us: every shipping charge their wallet has not covered.
-const owedBy = (clientId) => {
-  const w = D.wallet(clientId);
-  return w.available < 0 ? -w.available : 0;
-};
+// What the client still has to pay us: everything billed, less everything they have sent us.
+const owedBy = (clientId) => D.accountFor(clientId).owed;
 
 const docsFor = (clientId) => db.prepare(`SELECT d.*, s.shipment_no, s.watch, s.id AS sid,
     (SELECT COUNT(*) FROM watches w WHERE w.shipment_id = s.id) AS watch_count
@@ -48,14 +50,17 @@ r.get('/', (req, res) => {
   const all = D.listShipments({ clientId: req.user.id });
   const active = all.filter((x) => !F.isClosed(x.status));
   const delivered = all.filter((x) => x.status === 'Delivered');
-  const costed = all.filter((x) => x.cost !== null);
+  // Only what the client has approved, or what we billed straight away, counts as spent.
+  const costed = all.filter(F.isBillable);
   const requests = D.openRequests(req.user.id);
   // The shipment closest to arriving gets the big tile.
   const nearest = active.slice().sort((a, b) => F.stepOf(b.status) - F.stepOf(a.status))[0];
+  const account = D.accountFor(req.user.id);
   res.render('client/dashboard', {
-    title: 'Overview', nav: 'overview', active, delivered, costed, total: sum(costed, (x) => x.cost), nearest,
+    title: 'Overview', nav: 'overview', active, delivered, costed, total: sum(costed, (x) => x.cost), nearest, account,
+    toApprove: all.filter((x) => x.quote_status === F.QUOTE_SENT),
     newest: active.slice().sort((a, b) => b.collected_at.localeCompare(a.collected_at))[0],
-    docs: docsFor(req.user.id).slice(0, 4), wallet: D.wallet(req.user.id), owed: owedBy(req.user.id), spark: B.spark(all),
+    docs: docsFor(req.user.id).slice(0, 4), wallet: D.wallet(req.user.id), owed: account.owed, spark: B.spark(all),
     cal: B.calendar(all, requests, req.query.m), todayItems: B.today(req.user.id, requests, '/client')
   });
 });
@@ -168,7 +173,63 @@ r.post('/requests/:id/cancel', (req, res) => {
 r.get('/shipments/:id', (req, res, next) => {
   const d = D.shipmentDetail(Number(req.params.id));
   if (!d || d.sh.client_id !== req.user.id) return next();
-  res.render('shipment', { title: d.sh.watch_label, nav: 'shipments', ...d, staffView: false });
+  // What the shipment cost us is ours alone: the client's copy is rebuilt without it.
+  res.render('shipment', { title: d.sh.watch_label, nav: 'shipments', ...d, staffView: false,
+    bill: D.shipmentMoney(d.sh.id, { watches: d.watches }) });
+});
+
+// ---- approving the costs ----
+// Nothing moves past the inspection until the client has answered this.
+function decide(req, res, next, accept) {
+  const sh = db.prepare('SELECT * FROM shipments WHERE id = ? AND client_id = ?').get(Number(req.params.id), req.user.id);
+  if (!sh) return next();
+  const back = `/client/shipments/${sh.id}#money`;
+  if (sh.quote_status !== F.QUOTE_SENT) {
+    res.flash('There is nothing waiting for your approval on this shipment.', 'err');
+    return res.redirect(back);
+  }
+  const m = D.shipmentMoney(sh.id);
+  const note = s(req.body.note).slice(0, 300);
+  db.prepare('UPDATE shipments SET quote_status = ?, quote_decided_at = ?, quote_by = ?, quote_note = ? WHERE id = ?')
+    .run(accept ? F.QUOTE_OK : F.QUOTE_NO, D.now(), req.user.name, accept ? sh.quote_note : note, sh.id);
+  D.addEvent(sh.id, {
+    status: sh.status,
+    note: accept
+      ? `Costs approved by the client: ${F.money(m.charged, res.locals.cur)}.`
+      : `The client did not approve the costs${note ? ': ' + note : '.'}`
+  }, req.user.name);
+  res.flash(accept
+    ? `Thank you. ${F.money(m.charged, res.locals.cur)} approved for ${sh.shipment_no}. We will pack it and send it on.`
+    : `We have been told you do not approve the costs for ${sh.shipment_no}. We will come back to you.`);
+  res.redirect(back);
+}
+r.post('/shipments/:id/approve', (req, res, next) => decide(req, res, next, true));
+r.post('/shipments/:id/decline', (req, res, next) => decide(req, res, next, false));
+
+// ---- costs and payments ----
+r.get('/account', (req, res) => {
+  const account = D.accountFor(req.user.id);
+  const rows = D.breakdownFor(req.user.id);
+  const billedRows = rows.filter((x) => x.billable);
+  // Every watch on its own line, so a client can see what each one cost to move.
+  const watchLines = [];
+  for (const s0 of rows) {
+    for (const w of s0.perWatch) {
+      watchLines.push({ shipment_no: s0.shipment_no, sid: s0.id, collected_at: s0.collected_at, status: s0.status,
+        watch_no: w.watch_no, watch: [w.brand, w.watch].filter(Boolean).join(' '), total: w.total, lines: w.lines,
+        quote_status: s0.quote_status });
+    }
+  }
+  const ledger = [
+    ...account.topups.map((t) => ({ at: t.created_at, what: 'Wallet top up' + (t.note ? ', ' + t.note : ''), method: 'Wallet top up', ref: '', amount: t.amount })),
+    ...account.payments.map((p) => ({ at: p.received_at, what: 'Payment received' + (p.note ? ', ' + p.note : ''), method: p.method, ref: p.reference || p.shipment_no || '', amount: p.amount }))
+  ].sort((a, b) => b.at.localeCompare(a.at));
+  res.render('client/account', {
+    title: 'Costs and payments', nav: 'account', account, rows, billedRows, watchLines, ledger,
+    awaiting: rows.filter((x) => x.quote_status === F.QUOTE_SENT),
+    wallet: D.wallet(req.user.id),
+    byMethod: Object.entries(ledger.reduce((m, l) => { m[l.method] = (m[l.method] || 0) + l.amount; return m; }, {})).sort((a, b) => b[1] - a[1])
+  });
 });
 
 r.get('/docs', (req, res) => {
@@ -195,7 +256,7 @@ r.get('/wallet', (req, res) => {
   lines.sort((a, b) => a.at.localeCompare(b.at));
   let running = 0;
   for (const l of lines) { running += l.amount; l.balance = running; }
-  const costed = all.filter((x) => x.cost !== null);
+  const costed = all.filter(F.isBillable);
   res.render('client/wallet', { title: 'Shipment wallet', nav: 'wallet', lines: lines.reverse(), wallet: D.wallet(req.user.id), spent: sum(costed, (x) => x.cost), count: costed.length });
 });
 

@@ -5,6 +5,19 @@
   <a class="btn btn-primary" href="/client/shipments#request"><%- icon('plus', 18, 2.2) %>Request a collection</a>
 </div>
 
+<% if (toApprove.length) { %>
+<section class="tile stack" style="padding:24px 26px;gap:14px;border:2px solid var(--amber, #e9b949)">
+  <div><h2>Waiting for your approval</h2><p class="hint" style="margin-top:4px">We hold the shipment at the inspection until you have approved what it costs.</p></div>
+  <% toApprove.forEach((x) => { %>
+  <div class="note note-amber row between" style="gap:14px">
+    <div><span class="t"><%= x.shipment_no %>, <%= money(x.cost, cur) %></span>
+      <div class="s"><%= x.watch_label %><%= x.quote_sent_at ? ', sent to you ' + fmtDate(x.quote_sent_at) : '' %>.</div></div>
+    <a class="btn btn-sm btn-primary" href="/client/shipments/<%= x.id %>#money">See the costs</a>
+  </div>
+  <% }) %>
+</section>
+<% } %>
+
 <div class="tiles">
   <div class="t2 stack" style="gap:20px">
     <div class="tiles">
@@ -19,7 +32,7 @@
         <div class="t-note"><%= owed > 0
           ? 'Shipping charges not covered by your wallet' + (wallet.pending ? ', including ' + money(wallet.pending, cur) + ' still on the move' : '')
           : (wallet.pending ? money(wallet.pending, cur) + ' pending for ' + wallet.pendingItems.map((p) => p.shipment_no).join(', ') : 'No pending charges') %></div>
-        <a class="btn btn-dark btn-sm" href="/client/wallet" style="margin-top:8px">Open wallet</a>
+        <a class="btn btn-dark btn-sm" href="/client/account" style="margin-top:8px">Costs and payments</a>
       </div>
     </div>
     <div class="tile tile-teal row" style="flex:1;padding:26px 28px;gap:18px">
@@ -53,7 +66,7 @@
       <div class="dash"></div>
       <div class="row between"><div><div class="tiny muted b">Average cost per watch</div><div style="font-size:22px;font-weight:700"><%= costed.length ? money(total / costed.length, cur) : '—' %></div></div><span class="dot dot-amber"></span></div>
       <div class="dash"></div>
-      <div class="row between"><div><div class="tiny muted b">Wallet situation</div><div style="font-size:19px;font-weight:700"><%= owed > 0 ? 'Payment due' : 'Good standing' %></div></div><span class="dot dot-coral"></span></div>
+      <div class="row between"><div><div class="tiny muted b">Paid to us, all time</div><div style="font-size:22px;font-weight:700"><%= money(account.paid, cur) %></div></div><span class="dot dot-coral"></span></div>
     </div>
     <div class="tile tile-teal stack" style="padding:20px 22px;gap:10px">
       <div class="b" style="font-size:16px">Last collected</div>
@@ -77,7 +90,7 @@
 
 <div class="tiles">
   <section class="tile t2 stack" style="padding:26px 20px">
-    <div class="row between" style="padding:0 6px"><h2>Shipment cost per watch</h2><span class="small muted b">Total spent <%= money(total, cur) %></span></div>
+    <div class="row between" style="padding:0 6px"><h2>Shipment cost per watch</h2><a class="b small" href="/client/account">All costs</a></div>
     <% if (!costed.length) { %><p class="small muted" style="padding:0 6px">Shipping costs appear here once we confirm them.</p><% } else { %>
     <div class="scroll"><table>
       <thead><tr><th>Watch no.</th><th>Watch</th><th>Shipment</th><th>Date</th><th>Cost</th></tr></thead>

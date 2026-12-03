@@ -123,6 +123,197 @@
 </div>
 <% }) %>
 
+
+<%
+  const q = sh.quote_status || 'none';
+  const quoted = bill.lines > 0;
+  const waitingOnClient = q === 'sent';
+  // A client sees the costs as soon as we send them, and whenever a total has been set.
+  const showMoney = staffView || quoted;
+  const locked = isAdmin && q === 'accepted';
+%>
+<% if (showMoney) { %>
+<section id="money" class="tile stack" style="padding:30px;gap:20px">
+  <div class="row between" style="align-items:baseline">
+    <div><h2>Shipment costs</h2><p class="hint" style="margin-top:4px"><%= staffView
+      ? 'Put a cost on each watch while you inspect it. The client approves the total before the shipment is packed.'
+      : 'What this shipment costs, watch by watch.' %></p></div>
+    <span class="<%= quoteChip(q) %>"><%= !staffView && q === 'sent' ? 'Waiting for your approval' : !staffView && q === 'accepted' ? 'Approved by you' : quoteLabel(q) %></span>
+  </div>
+
+  <% if (!quoted) { %>
+    <p class="small muted"><%= staffView ? 'No costs on this shipment yet. Add the first one below.'
+      : 'We are checking the watches now. The cost of each one, and the total for the shipment, appear here for your approval before we pack it.' %></p>
+  <% } else { %>
+
+  <div class="stack" style="gap:12px">
+    <% bill.perWatch.forEach((w) => { %>
+    <div class="charge-w">
+      <div class="row between" style="flex-wrap:nowrap;gap:12px;align-items:baseline">
+        <div class="grow" style="min-width:0"><span class="no"><%= w.watch_no %></span> <b><%= [w.brand, w.watch].filter(Boolean).join(' ') %></b></div>
+        <b class="nowrap" style="font-size:18px"><%= w.total ? money(w.total, cur) : '—' %></b>
+      </div>
+      <% if (!w.lines.length) { %><div class="small muted">No cost on this watch<%= staffView ? ' yet' : '' %>.</div><% } %>
+      <% w.lines.forEach((c) => { %>
+      <div class="charge-line">
+        <span class="grow"><%= c.label %></span>
+        <span class="b nowrap"><%= money(c.amount, cur) %></span>
+        <% if (isAdmin && !locked) { %><form method="post" action="/admin/charges/<%= c.id %>/delete" data-confirm="Remove <%= c.label %>?"><button class="linkish small" aria-label="Remove <%= c.label %>">Remove</button></form><% } %>
+      </div>
+      <% }) %>
+    </div>
+    <% }) %>
+
+    <% if (bill.general.length) { %>
+    <div class="charge-w">
+      <div class="row between" style="flex-wrap:nowrap;gap:12px;align-items:baseline">
+        <div class="grow"><b>For the whole shipment</b></div>
+        <b class="nowrap" style="font-size:18px"><%= money(bill.generalTotal, cur) %></b>
+      </div>
+      <% bill.general.forEach((c) => { %>
+      <div class="charge-line">
+        <span class="grow"><%= c.label %></span>
+        <span class="b nowrap"><%= money(c.amount, cur) %></span>
+        <% if (isAdmin && !locked) { %><form method="post" action="/admin/charges/<%= c.id %>/delete" data-confirm="Remove <%= c.label %>?"><button class="linkish small" aria-label="Remove <%= c.label %>">Remove</button></form><% } %>
+      </div>
+      <% }) %>
+    </div>
+    <% } %>
+
+    <div class="charge-total row between">
+      <span>Total cost of this shipment</span>
+      <b><%= money(bill.charged, cur) %></b>
+    </div>
+  </div>
+
+  <% } %>
+
+  <% if (!staffView && waitingOnClient) { %>
+  <div class="note note-amber stack" style="gap:14px">
+    <div><span class="t">Please approve these costs</span>
+      <div class="s">We will not pack and send the shipment until you have approved the <%= money(bill.charged, cur) %> above.</div></div>
+    <% if (sh.quote_note) { %><div class="ev-note"><%= sh.quote_note %></div><% } %>
+    <form class="row" method="post" action="/client/shipments/<%= sh.id %>/approve">
+      <button class="btn btn-primary">Approve <%= money(bill.charged, cur) %></button>
+    </form>
+    <details class="say-no">
+      <summary><span class="fold-arrow"><%- icon('down', 16, 2.4) %></span>These costs are not right</summary>
+      <div>
+        <form class="stack" method="post" action="/client/shipments/<%= sh.id %>/decline" style="gap:10px;margin-top:10px">
+          <div><label class="lb" for="dec-note">Tell us what is wrong, optional</label>
+            <textarea id="dec-note" name="note" class="in" rows="2" placeholder="The insurance was supposed to be included"></textarea></div>
+          <button class="btn btn-danger">Do not approve these costs</button>
+        </form>
+      </div>
+    </details>
+  </div>
+  <% } %>
+
+  <% if (!staffView && q === 'accepted') { %>
+  <p class="small muted">You approved these costs<%= sh.quote_decided_at ? ' on ' + fmtDT(sh.quote_decided_at) : '' %>. They are on your account under Costs and payments.</p>
+  <% } %>
+  <% if (!staffView && q === 'declined') { %>
+  <p class="small muted">You did not approve these costs<%= sh.quote_decided_at ? ' on ' + fmtDT(sh.quote_decided_at) : '' %>. We will be in touch before the shipment moves on.</p>
+  <% } %>
+
+  <% if (isAdmin) { %>
+    <% if (locked) { %>
+    <div class="note note-plain row between" style="gap:12px">
+      <div><span class="t">Approved by <%= sh.quote_by || sh.client_name %></span>
+        <div class="s"><%= money(bill.charged, cur) %><%= sh.quote_decided_at ? ', ' + fmtDT(sh.quote_decided_at) : '' %>. The shipment can move on.</div></div>
+      <form method="post" action="/admin/shipments/<%= sh.id %>/quote/reopen" data-confirm="Reopen these costs? The client will have to approve them again." data-yes="Yes, reopen"><button class="btn btn-sm">Reopen the costs</button></form>
+    </div>
+    <% } else { %>
+    <form class="panel" method="post" action="/admin/shipments/<%= sh.id %>/charges" style="margin:0">
+      <div><h3 style="font-size:18px">Add a cost</h3><p class="hint">What is this cost for, and which watch does it belong to?</p></div>
+      <div class="grid2">
+        <div><label class="lb" for="ch-watch">This cost is for</label>
+          <select id="ch-watch" name="watch_id" class="in">
+            <% watches.forEach((w) => { %><option value="<%= w.id %>"><%= w.watch_no %>, <%= [w.brand, w.watch].filter(Boolean).join(' ') %></option><% }) %>
+            <option value="">The whole shipment</option>
+          </select></div>
+        <div><label class="lb" for="ch-amt">Amount, <%= cur %></label>
+          <input id="ch-amt" name="amount" class="in" type="number" min="0" step="0.01" placeholder="0.00" required></div>
+      </div>
+      <div><label class="lb" for="ch-label">What is it for</label>
+        <input id="ch-label" name="label" class="in" list="charge-labels" placeholder="Freight, Dubai to London" required maxlength="120">
+        <datalist id="charge-labels"><option value="Freight"><option value="Insurance"><option value="Customs and duties"><option value="Packing"><option value="Collection"><option value="Handling"></datalist></div>
+      <div class="row"><button class="btn btn-primary">Add this cost</button>
+        <% if (quoted) { %><span class="small muted">Shipment total so far <%= money(bill.charged, cur) %></span><% } %></div>
+    </form>
+
+    <% if (quoted) { %>
+    <form class="row between" method="post" action="/admin/shipments/<%= sh.id %>/quote/send" style="gap:14px;align-items:flex-end;flex-wrap:wrap">
+      <div class="grow" style="min-width:220px"><label class="lb" for="q-note">Note for the client, optional</label>
+        <input id="q-note" name="note" class="in" value="<%= sh.quote_note %>" placeholder="Insurance at 0.4% of the declared value" maxlength="300"></div>
+      <button class="btn btn-primary"><%= waitingOnClient ? 'Send the costs again' : 'Send ' + money(bill.charged, cur) + ' for approval' %></button>
+    </form>
+    <div class="row between" style="gap:12px">
+      <p class="hint" style="margin:0"><%= waitingOnClient
+        ? 'Sent ' + fmtDT(sh.quote_sent_at) + '. ' + sh.client_name + ' has not answered yet. Packing waits for them.'
+        : q === 'declined' ? sh.client_name + ' did not approve these costs' + (sh.quote_note ? ': ' + sh.quote_note : '') + '. Change them and send them again.'
+        : 'Nothing moves past the inspection until the client approves the total.' %></p>
+      <form method="post" action="/admin/shipments/<%= sh.id %>/quote/accept" data-confirm="Record this as approved by <%= sh.client_name %>? Use this when they have told you by phone or on WhatsApp." data-yes="Yes, they approved"><button class="btn btn-sm">They approved it by phone</button></form>
+    </div>
+    <% } %>
+    <% } %>
+  <% } %>
+</section>
+<% } %>
+
+<% if (isAdmin) { %>
+<section id="spend" class="tile stack" style="padding:30px;gap:20px">
+  <div class="row between" style="align-items:baseline">
+    <div><h2>What this shipment cost us</h2><p class="hint" style="margin-top:4px">Courier invoices, extras and commissions. The client never sees any of this.</p></div>
+    <span class="chip"><%= bill.expenses.length %> line<%= bill.expenses.length === 1 ? '' : 's' %></span>
+  </div>
+  <% if (!bill.expenses.length) { %><p class="small muted">Nothing recorded yet. Add the Ferrari invoice and any commission below.</p><% } else { %>
+  <div class="scroll"><table>
+    <thead><tr><th>What for</th><th>Kind</th><th>Paid to</th><th>Invoice</th><th>Amount</th><th><span class="sr">Remove</span></th></tr></thead>
+    <tbody>
+    <% bill.expenses.forEach((e) => { %>
+    <tr>
+      <td><div class="b"><%= e.label %></div><% if (e.note) { %><div class="small muted"><%= e.note %></div><% } %><div class="tiny muted"><%= fmtDate(e.created_at) %><%= e.by_name ? ', ' + e.by_name : '' %></div></td>
+      <td><span class="chip"><%= e.kind %></span></td>
+      <td><%= e.payee || '—' %></td>
+      <td><% if (e.filename) { %><a class="btn btn-sm" href="/files/expense/<%= e.id %>" data-view="<%= e.label %>" data-kind="<%= e.mime === 'application/pdf' ? 'pdf' : 'image' %>" target="_blank" rel="noopener">Open</a><% } else { %><span class="muted small">None</span><% } %></td>
+      <td class="b nowrap"><%= money(e.amount, cur) %></td>
+      <td><form method="post" action="/admin/expenses/<%= e.id %>/delete" data-confirm="Remove <%= e.label %>, <%= money(e.amount, cur) %>?"><button class="linkish small">Remove</button></form></td>
+    </tr>
+    <% }) %>
+    </tbody>
+  </table></div>
+  <% } %>
+
+  <div class="tiles" style="gap:14px">
+    <div class="tile t1" style="padding:18px 20px"><div class="t-label">Charged to the client</div><div class="t-num" style="font-size:26px"><%= money(bill.charged, cur) %></div></div>
+    <div class="tile tile-amber t1" style="padding:18px 20px"><div class="t-label">What it cost us</div><div class="t-num" style="font-size:26px"><%= money(bill.spent, cur) %></div></div>
+    <div class="tile <%= bill.profit < 0 ? '' : 'tile-teal' %> t1" style="padding:18px 20px"><div class="t-label">Profit on this shipment</div><div class="t-num" style="font-size:26px"><%= money(bill.profit, cur) %></div><div class="t-note"><%= bill.margin === null ? 'nothing charged yet' : Math.round(bill.margin * 100) + '% margin' %></div></div>
+  </div>
+
+  <form class="panel" method="post" action="/admin/shipments/<%= sh.id %>/expenses" enctype="multipart/form-data" style="margin:0">
+    <div><h3 style="font-size:18px">Add a cost we paid</h3><p class="hint">What is this cost for? Attach the invoice if you have it.</p></div>
+    <div class="grid2">
+      <div><label class="lb" for="x-kind">Kind of cost</label>
+        <select id="x-kind" name="kind" class="in"><% EXPENSE_KINDS.forEach((k) => { %><option><%= k %></option><% }) %></select></div>
+      <div><label class="lb" for="x-amt">Amount, <%= cur %></label>
+        <input id="x-amt" name="amount" class="in" type="number" min="0" step="0.01" placeholder="0.00" required></div>
+    </div>
+    <div><label class="lb" for="x-label">What is this cost for</label>
+      <input id="x-label" name="label" class="in" list="spend-labels" placeholder="Ferrari invoice 44812" required maxlength="140">
+      <datalist id="spend-labels"><option value="Ferrari invoice"><option value="Supplementary charge"><option value="Commission"><option value="Customs and duties"><option value="Insurance"><option value="Storage"></datalist></div>
+    <div class="grid2">
+      <div><label class="lb" for="x-payee">Paid to, for a commission</label>
+        <input id="x-payee" name="payee" class="in" placeholder="Lawrence" maxlength="120"></div>
+      <div><label class="lb" for="x-file">Invoice, PDF or image</label>
+        <input id="x-file" name="invoice" class="in" type="file" accept="application/pdf,image/jpeg,image/png,image/webp"></div>
+    </div>
+    <div><label class="lb" for="x-note">Note, optional</label><input id="x-note" name="note" class="in" maxlength="300" placeholder="Agreed on the phone with Nicola"></div>
+    <button class="btn btn-primary btn-wide">Record this cost</button>
+  </form>
+</section>
+<% } %>
+
 <section id="docs" class="tile stack" style="padding:30px;gap:4px">
   <h2 style="margin-bottom:8px">Shipment documents</h2>
   <% if (!docs.length) { %><p class="small muted"><%= staffView ? 'No documents yet.' : 'Air waybill, insurance and customs papers appear here when we add them.' %></p><% } %>
@@ -188,15 +379,15 @@
 
 <% if (isAdmin) { %>
 <form class="panel" method="post" action="/admin/cost">
-  <h2>Shipment cost</h2>
+  <div><h2>Courier booking</h2><p class="hint">Who is carrying it, the tracking number, and how the client pays. The amounts live under Shipment costs above.</p></div>
   <input type="hidden" name="shipment_id" value="<%= sh.id %>"><input type="hidden" name="back" value="shipment">
   <div><label class="lb" for="c-courier">Courier</label><input id="c-courier" name="courier" class="in" list="couriers" value="<%= sh.courier %>"><datalist id="couriers"><% COURIERS.forEach((c) => { %><option value="<%= c %>"><% }) %></datalist></div>
   <div><label class="lb" for="c-awb">AWB or tracking no.</label><input id="c-awb" name="awb" class="in" value="<%= sh.awb %>"></div>
   <div class="grid2">
-    <div><label class="lb" for="c-cost">Cost, <%= cur %></label><input id="c-cost" name="cost" class="in" type="number" min="0" step="0.01" value="<%= sh.cost === null ? '' : sh.cost %>" required></div>
+    <div><label class="lb" for="c-cost">Cost, <%= cur %>, if you are entering one flat amount</label><input id="c-cost" name="cost" class="in" type="number" min="0" step="0.01" value="<%= bill.lines === 1 && bill.general.length === 1 ? bill.charged : '' %>" required></div>
     <div><label class="lb" for="c-paid">Paid from</label><select id="c-paid" name="paid_from" class="in"><% PAID_FROM.forEach((p) => { %><option <%= p === sh.paid_from ? 'selected' : '' %>><%= p %></option><% }) %></select></div>
   </div>
-  <div><button class="btn">Save cost</button></div>
+  <div><button class="btn">Save booking</button><p class="hint" style="margin-top:8px">A flat amount saved here replaces the line called Shipping. Per-watch costs are not touched.</p></div>
 </form>
 <% } %>
 

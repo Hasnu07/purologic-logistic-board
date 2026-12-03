@@ -26,7 +26,7 @@ const TONE = {
 const toneClass = (status) => ('note ' + (TONE[status] || '')).trim();
 const MOVING = [IN_ROUTE, 'Handed to courier', 'In transit', 'Customs hold', 'Out for delivery'];
 const isMoving = (status) => MOVING.includes(status);
-const needsAttention = (s) => !isClosed(s.status) && (s.status === 'Customs hold' || s.cost === null);
+const needsAttention = (s) => !isClosed(s.status) && (s.status === 'Customs hold' || s.cost === null || s.quote_status === 'sent');
 const STEP = {
   [RECEIVED]: 1, [INSPECTING]: 2, [PACKING]: 3, [IN_ROUTE]: 4, [DELIVERED]: 5,
   'Collected': 1, 'Packed': 3, 'Handed to courier': 4, 'In transit': 4, 'Customs hold': 4, 'Out for delivery': 4, 'Returned to sender': 5
@@ -40,6 +40,26 @@ const NEXT_STATUS = {
 };
 // The client sees what the inspection found once the watches are packed, not before.
 const seesInspection = (status) => stepOf(status) >= STEP[PACKING];
+
+// Nothing moves past the inspection until the client has approved what the shipment will cost.
+const needsApproval = (status) => stepOf(status) >= STEP[PACKING];
+// Where the costs stand: nothing quoted yet, waiting on the client, approved, or sent back to us.
+const QUOTE_NONE = 'none', QUOTE_SENT = 'sent', QUOTE_OK = 'accepted', QUOTE_NO = 'declined';
+const QUOTE_LABEL = {
+  [QUOTE_NONE]: 'Not quoted yet', [QUOTE_SENT]: 'Waiting for the client',
+  [QUOTE_OK]: 'Approved by the client', [QUOTE_NO]: 'Declined by the client'
+};
+const QUOTE_CHIP = { [QUOTE_NONE]: 'chip', [QUOTE_SENT]: 'chip chip-amber', [QUOTE_OK]: 'chip chip-teal', [QUOTE_NO]: 'chip chip-coral' };
+const quoteLabel = (q) => QUOTE_LABEL[q] || QUOTE_LABEL[QUOTE_NONE];
+const quoteChip = (q) => QUOTE_CHIP[q] || 'chip';
+// A shipment counts against the client's account once they have approved it, or when we entered
+// the cost straight away without a quote. A quote still out, or turned down, is not billed.
+const isBillable = (s) => s.cost !== null && s.cost !== undefined && (s.quote_status === QUOTE_OK || !s.quote_status || s.quote_status === QUOTE_NONE);
+
+// What a shipment costs us, broken down the way the invoices arrive.
+const EXPENSE_KINDS = ['Courier invoice', 'Supplementary charge', 'Commission', 'Customs and duties', 'Insurance', 'Other'];
+// How a client settled what they owe.
+const PAY_METHODS = ['Bank transfer', 'Card', 'Cash', 'Wallet top up', 'Cheque', 'Crypto', 'Other'];
 
 // What comes with a watch depends on the brand. Picking the brand picks the list.
 const STD_ACCESSORIES = ['Original box', 'Warranty card', 'Extra links', 'Hang tag', 'Travel pouch', 'Booklets'];
@@ -162,7 +182,8 @@ function code39(text, height = 56) {
 
 module.exports = {
   STATUSES, ALL_STATUSES, LEGACY_STATUSES, CLOSED, isClosed, chipClass, toneClass, isMoving, needsAttention, avClass, fmtDay, stepOf, NEXT_STATUS,
-  RECEIVED, INSPECTING, PACKING, IN_ROUTE, DELIVERED, seesInspection,
+  RECEIVED, INSPECTING, PACKING, IN_ROUTE, DELIVERED, seesInspection, STEP, needsApproval,
+  QUOTE_NONE, QUOTE_SENT, QUOTE_OK, QUOTE_NO, QUOTE_LABEL, quoteLabel, quoteChip, isBillable, EXPENSE_KINDS, PAY_METHODS,
   STD_ACCESSORIES, BRANDS, BRAND_ACCESSORIES, accessoriesFor, CONDITIONS, PAID_FROM, COURIERS, CURRENCIES, ROLE_LABEL,
   money, fmtDate, fmtTime, fmtDT, toLocalInput, dur, fileSize, initials, route, icon, code39
 };

@@ -32,4 +32,20 @@ r.get('/reqphoto/:id', (req, res, next) => {
     (err) => { if (err && !res.headersSent) next(); });
 });
 
+// An invoice behind one of our costs. Admin only: a client must never see what we paid.
+r.get('/expense/:id', (req, res, next) => {
+  if (req.user.role !== 'admin') return next();
+  const row = db.prepare('SELECT * FROM expenses WHERE id = ?').get(Number(req.params.id));
+  if (!row || !row.filename) return next();
+  const safe = (row.label || 'invoice').replace(/[^\w .()-]+/g, '_');
+  res.sendFile(row.filename, {
+    root: D.UPLOADS,
+    headers: {
+      'Content-Type': row.mime,
+      'Cache-Control': 'private, no-store',
+      'Content-Disposition': `${row.mime === 'application/pdf' ? 'inline' : 'attachment'}; filename="${safe}${path.extname(row.filename)}"`
+    }
+  }, (err) => { if (err && !res.headersSent) next(); });
+});
+
 module.exports = r;

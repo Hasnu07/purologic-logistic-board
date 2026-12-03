@@ -1,0 +1,100 @@
+<%- include('../partials/top') %>
+<div class="head">
+  <div><h1>Costs and payments</h1><p class="sub">Every shipment you have sent with us, what each watch cost to move, and what is still to pay.</p></div>
+  <a class="btn" href="/client/shipments"><%- icon('truck', 18, 2.2) %>My shipments</a>
+</div>
+
+<div class="tiles">
+  <div class="tile t1"><div class="t-label">Total cost of your shipments</div><div class="t-num"><%= money(account.billed, cur) %></div><div class="t-note"><%= account.billable.length %> shipment<%= account.billable.length === 1 ? '' : 's' %>, <%= account.watchCount %> watch<%= account.watchCount === 1 ? '' : 'es' %></div></div>
+  <div class="tile tile-teal t1"><div class="t-label">Paid so far</div><div class="t-num"><%= money(account.paid, cur) %></div><div class="t-note"><%= ledger.length ? ledger.length + ' payment' + (ledger.length === 1 ? '' : 's') + ' received' : 'nothing received yet' %></div></div>
+  <div class="tile <%= account.owed > 0 ? 'tile-amber' : '' %> t1"><div class="t-label"><%= account.owed > 0 ? 'Still to pay' : 'Balance' %></div><div class="t-num"><%= money(account.owed > 0 ? account.owed : account.credit, cur) %></div><div class="t-note"><%= account.owed > 0 ? 'owing on your account' : account.credit > 0 ? 'in your credit' : 'your account is settled' %></div></div>
+  <div class="tile t1"><div class="t-label">Average per watch</div><div class="t-num"><%= account.watchCount ? money(account.billed / account.watchCount, cur) : '—' %></div><div class="t-note">across everything we have shipped</div></div>
+</div>
+
+<% if (awaiting.length) { %>
+<section class="tile stack" style="padding:26px 28px;gap:14px">
+  <h2>Waiting for your approval</h2>
+  <p class="hint" style="margin-top:-6px">We do not pack a shipment until you have approved what it will cost.</p>
+  <% awaiting.forEach((x) => { %>
+  <div class="note note-amber row between" style="gap:14px">
+    <div><span class="t"><%= x.shipment_no %>, <%= money(x.charged, cur) %></span>
+      <div class="s"><%= x.watch_label %><%= x.quote_sent_at ? ', sent to you ' + fmtDate(x.quote_sent_at) : '' %>.</div></div>
+    <a class="btn btn-sm" href="/client/shipments/<%= x.id %>#money">See the costs</a>
+  </div>
+  <% }) %>
+</section>
+<% } %>
+
+<section class="tile stack" style="padding:26px 24px">
+  <div class="row between" style="padding:0 6px"><h2>Cost by shipment</h2><span class="small muted b">Total <%= money(account.billed, cur) %></span></div>
+  <% if (!rows.length) { %><p class="small muted" style="padding:0 6px">You have not sent a shipment with us yet.</p><% } else { %>
+  <div class="scroll"><table>
+    <thead><tr><th>Shipment</th><th>Watches</th><th>Sent</th><th>Status</th><th>Costs</th><th>Total</th></tr></thead>
+    <tbody>
+    <% rows.forEach((x) => { %>
+    <tr>
+      <td class="b"><a href="/client/shipments/<%= x.id %>#money" style="color:var(--ink)"><%= x.shipment_no %></a></td>
+      <td><%= x.watch_count %><div class="small muted"><%= x.watch_label %></div></td>
+      <td class="muted nowrap"><%= fmtDay(x.collected_at) %></td>
+      <td><span class="<%= chipClass(x.status) %>"><%= x.status %></span></td>
+      <td><% if (!x.lines) { %><span class="muted small">To be confirmed</span><% } else { %>
+        <% x.charges.forEach((c) => { %><div class="small"><%= c.label %><%= c.watch_no ? ', ' + c.watch_no : '' %> <b><%= money(c.amount, cur) %></b></div><% }) %>
+      <% } %></td>
+      <td class="b nowrap"><%= x.lines ? money(x.charged, cur) : '—' %><% if (x.quote_status === 'sent') { %><div class="tiny"><span class="chip chip-amber">Needs your approval</span></div><% } else if (x.quote_status === 'declined') { %><div class="tiny"><span class="chip chip-coral">Not approved</span></div><% } %></td>
+    </tr>
+    <% }) %>
+    </tbody>
+  </table></div>
+  <% } %>
+</section>
+
+<section class="tile stack" style="padding:26px 24px">
+  <div class="row between" style="padding:0 6px"><h2>Cost by watch</h2><span class="small muted b"><%= watchLines.length %> watch<%= watchLines.length === 1 ? '' : 'es' %> in total</span></div>
+  <% if (!watchLines.length) { %><p class="small muted" style="padding:0 6px">Each watch shows its own cost here once we have inspected it.</p><% } else { %>
+  <div class="scroll"><table>
+    <thead><tr><th>Watch no.</th><th>Watch</th><th>Shipment</th><th>Sent</th><th>What the cost covers</th><th>Cost</th></tr></thead>
+    <tbody>
+    <% watchLines.forEach((w) => { %>
+    <tr>
+      <td class="no"><a href="/client/shipments/<%= w.sid %>#money"><%= w.watch_no %></a></td>
+      <td><%= w.watch %></td>
+      <td class="muted"><%= w.shipment_no %></td>
+      <td class="muted nowrap"><%= fmtDay(w.collected_at) %></td>
+      <td><% if (!w.lines.length) { %><span class="muted small">Part of the shipment total</span><% } else { %>
+        <% w.lines.forEach((c) => { %><div class="small"><%= c.label %> <b><%= money(c.amount, cur) %></b></div><% }) %><% } %></td>
+      <td class="b nowrap"><%= w.total ? money(w.total, cur) : '—' %></td>
+    </tr>
+    <% }) %>
+    </tbody>
+  </table></div>
+  <% } %>
+</section>
+
+<div class="tiles">
+  <section class="tile t2 stack" style="padding:26px 24px">
+    <div class="row between" style="padding:0 6px"><h2>What you have paid</h2><span class="small muted b"><%= money(account.paid, cur) %> received</span></div>
+    <% if (!ledger.length) { %><p class="small muted" style="padding:0 6px">Payments we receive from you are listed here with the method you used.</p><% } else { %>
+    <div class="scroll"><table>
+      <thead><tr><th>Date</th><th>What it was</th><th>Method</th><th>Reference</th><th>Amount</th></tr></thead>
+      <tbody><% ledger.forEach((l) => { %>
+      <tr><td class="muted nowrap"><%= fmtDate(l.at) %></td><td><%= l.what %></td><td><span class="chip"><%= l.method %></span></td><td class="muted"><%= l.ref || '—' %></td><td class="b nowrap"><%= money(l.amount, cur) %></td></tr>
+      <% }) %></tbody>
+    </table></div>
+    <% } %>
+  </section>
+  <section class="tile t1 stack" style="padding:26px;flex-basis:260px;gap:14px">
+    <h2>How you have paid</h2>
+    <% if (!byMethod.length) { %><p class="small muted">Nothing received yet.</p><% } else { %>
+    <div class="stack" style="gap:12px">
+      <% byMethod.forEach(([name, total]) => { %>
+      <div><div class="row between small b"><span><%= name %></span><span class="nowrap"><%= money(total, cur) %></span></div>
+        <div class="bar"><i style="width:<%= account.paid ? Math.round((total / account.paid) * 100) : 0 %>%"></i></div></div>
+      <% }) %>
+    </div>
+    <% } %>
+    <div class="dash"></div>
+    <div class="row between"><div><div class="tiny muted b">Shipment wallet</div><div style="font-size:20px;font-weight:700"><%= money(wallet.balance, cur) %></div></div><a class="btn btn-sm" href="/client/wallet">Open</a></div>
+  </section>
+</div>
+
+<%- include('../partials/bottom') %>
