@@ -2,7 +2,11 @@
 <% const pct = (st) => Math.round((stepOf(st) / 5) * 100); %>
 <div class="head">
   <div><h1>Hello, <%= user.name %> <span class="live" data-live="60"><i></i>Live<span class="live-at"></span></span></h1><p class="sub">Client <%= user.number %><%= user.city ? ', ' + user.city : '' %>. <%= active.length ? (active.length === 1 ? 'One watch is' : active.length + ' watches are') + ' on the way.' : 'No watches are on the way right now.' %></p></div>
-  <a class="btn btn-primary" href="/client/shipments#request"><%- icon('plus', 18, 2.2) %>Request a collection</a>
+</div>
+
+<div class="hero-cta">
+  <a class="btn btn-primary btn-hero" href="/client/shipments/new"><%- icon('plus', 22, 2.4) %>Request a new shipment</a>
+  <p class="small muted">Tell us where to collect the watches, or send them in, and what is going in the box.</p>
 </div>
 
 <% toConfirm.forEach((s) => { %>
