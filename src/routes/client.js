@@ -12,9 +12,21 @@ const B = require('../board');
 
 const r = express.Router();
 r.use(A.requireRole('client'));
-// The Costs tab carries a number while a shipment is waiting for the client to approve its cost.
+// Two figures beside the name in the top bar: what is open, and what is waiting on the client.
 r.use((req, res, next) => {
-  res.locals.toApproveCount = db.prepare("SELECT COUNT(*) n FROM shipments WHERE client_id = ? AND quote_status = 'sent'").get(req.user.id).n;
+  const n = (sql, ...a) => db.prepare(sql).get(req.user.id, ...a).n;
+  const active = n("SELECT COUNT(*) n FROM shipments WHERE client_id = ? AND status NOT IN ('Delivered','Returned to sender')");
+  const confirm = n('SELECT COUNT(*) n FROM shipments WHERE client_id = ? AND status = ?', F.AWAIT_CONF);
+  // The Costs tab carries a number while a shipment is waiting for the client to approve what it costs.
+  const toApprove = n("SELECT COUNT(*) n FROM shipments WHERE client_id = ? AND quote_status = 'sent'");
+  res.locals.toApproveCount = toApprove;
+  const waiting = confirm + toApprove;
+  res.locals.bar = [
+    { label: 'Active', value: active + ' shipment' + (active === 1 ? '' : 's'), href: '/client/shipments' },
+    { label: 'Needs you', note: waiting ? String(waiting) : '', tone: 'bad',
+      value: confirm ? 'To confirm' : toApprove ? 'Costs to approve' : 'Nothing',
+      href: toApprove && !confirm ? '/client/account' : '/client/shipments' }
+  ];
   next();
 });
 const s = (v) => (typeof v === 'string' ? v.trim() : '');
@@ -57,7 +69,8 @@ r.get('/', (req, res) => {
   const nearest = active.slice().sort((a, b) => F.stepOf(b.status) - F.stepOf(a.status))[0];
   const account = D.accountFor(req.user.id);
   res.render('client/dashboard', {
-    title: 'Overview', nav: 'overview', active, delivered, costed, total: sum(costed, (x) => x.cost), nearest, account,
+    title: 'Overview', nav: 'overview', toConfirm: active.filter((x) => x.status === F.AWAIT_CONF), active, delivered, costed,
+    total: sum(costed, (x) => x.cost), nearest, account,
     toApprove: all.filter((x) => x.quote_status === F.QUOTE_SENT),
     newest: active.slice().sort((a, b) => b.collected_at.localeCompare(a.collected_at))[0],
     docs: docsFor(req.user.id).slice(0, 4), wallet: D.wallet(req.user.id), owed: account.owed, spark: B.spark(all),
@@ -87,7 +100,7 @@ r.get('/shipments/new', (req, res) => {
     v: {
       kind: 'collection', address: u.address, contact_name: u.name, note: '',
       d_name: u.name, d_line1: '', d_line2: '', d_post: '', d_city: u.city || '', d_country: '', d_phone: u.phone || '',
-      watches: [{ brand: '', watch: '', reference: '', serial: '', watch_date: '', value: '' }]
+      watches: [{ brand: '', watch: '', reference: '', serial: '', watch_date: '', value: '', sending: [] }]
     }
   });
 });
@@ -103,6 +116,9 @@ function readRequestForm(body) {
       serial: s(body['serial_' + i]).slice(0, 80), watch_date: s(body['watch_date_' + i]).slice(0, 60),
       value: money(body['value_' + i])
     };
+    // What the client says is in the box with this watch, from the brand's own list.
+    const ticked = [].concat(body['sending_' + i] || []).map(s);
+    w.sending = F.accessoriesFor(w.brand).filter((a) => ticked.includes(a));
     if (w.watch || w.reference || w.serial || w.watch_date || (w.value !== null && !Number.isNaN(w.value))) watches.push(w);
   }
   return {
@@ -170,6 +186,35 @@ r.post('/requests/:id/cancel', (req, res) => {
   res.redirect('/client/shipments?tab=requests');
 });
 
+// The client's answer to "Awaiting confirmation": accept what we found, or decline with a reason.
+const awaitingAnswer = (req) => {
+  const sh = db.prepare('SELECT * FROM shipments WHERE id = ? AND client_id = ?').get(Number(req.params.id), req.user.id);
+  return sh && sh.status === F.AWAIT_CONF ? sh : null;
+};
+r.post('/shipments/:id/confirm', (req, res, next) => {
+  const sh = awaitingAnswer(req);
+  if (!sh) return next();
+  D.addEvent(sh.id, { status: F.CONFIRMED, note: '' }, req.user.name);
+  // The costs are a separate answer. If one is still waiting, say so instead of promising to pack.
+  const waitingOnCosts = sh.quote_status === F.QUOTE_SENT;
+  res.flash(waitingOnCosts
+    ? 'Thank you. You confirmed what we received. One thing is left: approve what the shipment costs.'
+    : 'Thank you. You confirmed what we received, and we will pack the shipment now.');
+  res.redirect(`/client/shipments/${sh.id}${waitingOnCosts ? '#money' : ''}`);
+});
+r.post('/shipments/:id/decline', (req, res, next) => {
+  const sh = awaitingAnswer(req);
+  if (!sh) return next();
+  const reason = s(req.body.reason).slice(0, 300);
+  if (reason.length < 3) {
+    res.flash('Tell us what is missing or wrong, so we can put it right.', 'err');
+    return res.redirect(`/client/shipments/${sh.id}#confirm`);
+  }
+  D.addEvent(sh.id, { status: F.DECLINED, note: reason }, req.user.name);
+  res.flash('We have your reason and will look into it. You will be asked to confirm again.');
+  res.redirect(`/client/shipments/${sh.id}`);
+});
+
 r.get('/shipments/:id', (req, res, next) => {
   const d = D.shipmentDetail(Number(req.params.id));
   if (!d || d.sh.client_id !== req.user.id) return next();
@@ -203,8 +248,8 @@ function decide(req, res, next, accept) {
     : `We have been told you do not approve the costs for ${sh.shipment_no}. We will come back to you.`);
   res.redirect(back);
 }
-r.post('/shipments/:id/approve', (req, res, next) => decide(req, res, next, true));
-r.post('/shipments/:id/decline', (req, res, next) => decide(req, res, next, false));
+r.post('/shipments/:id/costs/approve', (req, res, next) => decide(req, res, next, true));
+r.post('/shipments/:id/costs/decline', (req, res, next) => decide(req, res, next, false));
 
 // ---- costs and payments ----
 r.get('/account', (req, res) => {

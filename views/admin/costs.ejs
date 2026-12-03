@@ -54,7 +54,7 @@
     <tbody>
     <% board.forEach((x) => { %>
     <tr>
-      <td class="b"><a href="/admin/shipments/<%= x.id %>#money" style="color:var(--ink)"><%= x.shipment_no %></a><div class="tiny muted"><%= fmtDay(x.collected_at) %></div></td>
+      <td class="b"><a href="/admin/shipments/<%= x.id %>#money" style="color:var(--ink)"><%= x.shipment_no %></a><div class="tiny muted"><%= fmtReceived(x, fmtDay) %></div></td>
       <td><%= x.client_no %><div class="small muted"><%= x.client_name %></div></td>
       <td><%= x.watch_count %><div class="small muted"><%= x.watch_label %></div></td>
       <td><span class="<%= quoteChip(x.quote_status) %>"><%= quoteLabel(x.quote_status) %></span></td>

@@ -1,7 +1,7 @@
 <%- include('../partials/top') %>
 <% const canEdit = user.role !== 'courier'; const showCost = canEdit; const link = (t) => '/admin/shipments?tab=' + t + (qs ? '&' + qs : ''); %>
 <div class="head">
-  <div><h1>Shipments</h1><p class="sub">Every shipment with its collected date and time, status, courier and cost.</p></div>
+  <div><h1>Shipments <span class="live" data-live="90"><i></i>Live<span class="live-at"></span></span></h1><p class="sub">Every shipment with its collected date and time, status, courier and cost.</p></div>
   <% if (canEdit) { %><a class="btn btn-primary" href="/admin/shipments/new"><%- icon('plus', 18, 2.2) %>New shipment</a><% } %>
 </div>
 
@@ -32,7 +32,7 @@
       <td class="no"><%= r.watch_no_label %></td>
       <td><%= r.watch_label %></td>
       <td><span class="b"><%= r.client_no %></span> <span class="muted"><%= r.client_name %></span></td>
-      <td><%= fmtDT(r.collected_at) %></td>
+      <td><%= fmtReceived(r) %></td>
       <td><span class="<%= chipClass(r.status) %>"><%= r.status %></span></td>
       <% if (showCost) { %><td class="b"><%= r.cost === null ? 'No cost yet' : money(r.cost, cur) %></td><% } %>
       <td><a class="rb rb-line rb-sm" href="/admin/shipments/<%= r.id %>" aria-label="Open <%= r.shipment_no %>"><%- icon('arrow', 16, 2.2) %></a></td>

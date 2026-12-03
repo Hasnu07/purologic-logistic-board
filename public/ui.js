@@ -4,17 +4,87 @@
   var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
 
   // ---- light / dark: the choice is kept on this device ----
+  var root = document.documentElement;
+  function setTheme(light) {
+    root.classList.add('theming');
+    setTimeout(function () { root.classList.remove('theming'); }, 450);
+    root.classList.toggle('light', light);
+    try { localStorage.setItem('theme', light ? 'light' : 'dark'); } catch (e) {}
+    $$('[data-theme-toggle]').forEach(function (b) { b.setAttribute('aria-pressed', light ? 'true' : 'false'); });
+  }
   $$('[data-theme-toggle]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      var dark = !document.body.classList.contains('dark');
-      document.body.classList.add('theming');
-      setTimeout(function () { document.body.classList.remove('theming'); }, 450);
-      document.body.classList.toggle('dark', dark);
-      try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch (e) {}
-      b.setAttribute('aria-pressed', dark ? 'true' : 'false');
-    });
-    b.setAttribute('aria-pressed', document.body.classList.contains('dark') ? 'true' : 'false');
+    b.setAttribute('aria-pressed', root.classList.contains('light') ? 'true' : 'false');
+    b.addEventListener('click', function () { setTheme(!root.classList.contains('light')); });
   });
+
+  // ---- a soft light follows the pointer across a tile ----
+  document.addEventListener('pointermove', function (e) {
+    var t = e.target.closest && e.target.closest('.tile');
+    if (!t) return;
+    var r = t.getBoundingClientRect();
+    t.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+    t.style.setProperty('--my', (e.clientY - r.top) + 'px');
+  }, { passive: true });
+
+  // ---- quick jump: Ctrl+K (or the button in the search box) opens a box that goes anywhere ----
+  (function () {
+    var side = $$('.side a');
+    if (!side.length) return;
+    var q = document.getElementById('q');
+    var items = side.map(function (a) { return { text: a.textContent.trim(), hint: 'Go to', href: a.getAttribute('href') }; });
+    var main = document.querySelector('[data-main]');
+    if (main) items.unshift({ text: main.textContent.trim(), hint: 'Start', href: main.getAttribute('href') });
+    items.push({ text: 'Switch between light and dark', hint: 'Look', run: function () { setTheme(!root.classList.contains('light')); } });
+    var out = document.querySelector('.side-out');
+    if (out) items.push({ text: 'Sign out', hint: 'Account', run: function () { out.form.submit(); } });
+    var box, input, list, shown = [], at = 0;
+    function build() {
+      box = document.createElement('div'); box.className = 'jump'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Quick jump');
+      box.innerHTML = '<div class="jump-box"><input type="text" placeholder="Go to a page, or type to search" aria-label="Go to a page, or type to search" autocomplete="off"><ul role="listbox"></ul><div class="jump-foot"><span>↑ ↓ to move</span><span>Enter to open</span><span>Esc to close</span></div></div>';
+      document.body.appendChild(box);
+      input = box.querySelector('input'); list = box.querySelector('ul');
+      box.addEventListener('click', function (e) {
+        var li = e.target.closest('li[data-i]');
+        if (li) { at = Number(li.getAttribute('data-i')); go(); } else if (e.target === box) close();
+      });
+      input.addEventListener('input', function () { at = 0; draw(); });
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowDown') { e.preventDefault(); at = Math.min(shown.length - 1, at + 1); draw(); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); at = Math.max(0, at - 1); draw(); }
+        else if (e.key === 'Enter') { e.preventDefault(); go(); }
+        else if (e.key === 'Escape') { e.preventDefault(); close(); }
+      });
+    }
+    function draw() {
+      var words = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      shown = items.filter(function (it) { var t = it.text.toLowerCase(); return words.every(function (w) { return t.indexOf(w) !== -1; }); });
+      // Whatever was typed can also be sent to the page's own search.
+      if (q && input.value.trim()) shown.push({ text: 'Search for “' + input.value.trim() + '”', hint: q.getAttribute('placeholder') || 'Search', search: input.value.trim() });
+      list.textContent = '';
+      if (!shown.length) { var e = document.createElement('li'); e.className = 'jump-empty'; e.textContent = 'Nothing matches.'; list.appendChild(e); return; }
+      at = Math.min(at, shown.length - 1);
+      shown.forEach(function (it, i) {
+        var li = document.createElement('li'); li.setAttribute('data-i', i); li.setAttribute('role', 'option'); if (i === at) li.className = 'on';
+        li.appendChild(document.createTextNode(it.text));
+        var s = document.createElement('small'); s.textContent = it.hint; li.appendChild(s);
+        list.appendChild(li);
+      });
+      var cur = list.querySelector('.on'); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' });
+    }
+    function go() {
+      var it = shown[at]; if (!it) return;
+      close();
+      if (it.search) { q.value = it.search; q.form.submit(); }
+      else if (it.run) it.run();
+      else location.href = it.href;
+    }
+    function open() { if (!box) build(); input.value = ''; at = 0; draw(); box.classList.add('on'); input.focus(); }
+    function close() { if (box) box.classList.remove('on'); }
+    document.addEventListener('keydown', function (e) {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); if (box && box.classList.contains('on')) close(); else open(); }
+    });
+    $$('[data-jump]').forEach(function (b) { b.addEventListener('click', open); });
+  })();
 
   // ---- headline figures count up to their value ----
   if (!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
@@ -38,6 +108,26 @@
       setTimeout(function () { el.textContent = final; }, 1600);
     });
   }
+
+  // ---- live pages: the list refreshes by itself while nobody is typing or reading a dialog ----
+  $$('[data-live]').slice(0, 1).forEach(function (el) {
+    var every = Math.max(30, parseInt(el.getAttribute('data-live'), 10) || 60) * 1000;
+    var at = el.querySelector('.live-at');
+    var stamp = new Date();
+    if (at) at.textContent = ' · ' + stamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    el.title = 'This page refreshes itself every ' + Math.round(every / 1000) + ' seconds';
+    var busy = function () {
+      var a = document.activeElement;
+      if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;
+      if (document.querySelector('dialog[open], .viewer.on, .jump.on, .busy')) return true;
+      return $$('input, textarea').some(function (f) { return f.type !== 'hidden' && f.type !== 'search' && f.type !== 'checkbox' && f.type !== 'radio' && f.value !== f.defaultValue; });
+    };
+    setInterval(function () {
+      if (document.visibilityState !== 'visible' || busy()) return;
+      try { sessionStorage.setItem('quiet', '1'); } catch (e) {}
+      location.reload();
+    }, every);
+  });
 
   // ---- toast ----
   var toastEl;
@@ -127,6 +217,14 @@
 
   // ---- chosen files are shown before they are sent, and can be dropped onto the field ----
   $$('input[type="file"]').forEach(function (input) {
+    // A one-tap "add picture" button sends as soon as the files are chosen.
+    if (input.hasAttribute('data-autosubmit')) {
+      input.addEventListener('change', function () {
+        if (!input.files.length) return;
+        if (input.form.requestSubmit) input.form.requestSubmit(); else input.form.submit();
+      });
+      return;
+    }
     var list = document.createElement('div'); list.className = 'picked'; list.hidden = true;
     input.insertAdjacentElement('afterend', list);
     var render = function () {

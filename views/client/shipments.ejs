@@ -20,7 +20,7 @@
       <td class="no"><%= r.watch_no_label %></td>
       <td class="b"><%= r.watch_label %></td>
       <td><%= r.shipment_no %></td>
-      <td><%= fmtDT(r.collected_at) %></td>
+      <td><%= fmtReceived(r) %></td>
       <td><span class="<%= chipClass(r.status) %>"><%= r.status %></span></td>
       <td class="b"><%= r.cost === null ? 'To confirm' : money(r.cost, cur) %></td>
       <td class="muted"><%= r.delivered_at ? fmtDT(r.delivered_at) + (r.signed_by ? ', ' + r.signed_by : '') : '—' %></td>

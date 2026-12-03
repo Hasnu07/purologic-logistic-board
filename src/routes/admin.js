@@ -51,11 +51,14 @@ const getShipment = (req) => db.prepare('SELECT * FROM shipments WHERE id = ?').
 // What needs attention, in words, for the cards on the right of several screens.
 function attentionCards(rows) {
   return rows.filter(F.needsAttention).map((x) => {
+    if (x.status === F.DECLINED) {
+      return { tone: 'note-coral', title: `${x.shipment_no} was declined by the client`, sub: `${x.watch_label}. Read their reason on the shipment, put it right and ask again.`, link: `/admin/shipments/${x.id}`, action: 'Open the shipment' };
+    }
     if (x.status === 'Customs hold') {
       return { tone: 'note-coral', title: `${x.shipment_no} on customs hold`, sub: `${x.watch_label}${x.destination ? ', ' + x.destination : ''}.`, link: `/admin/shipments/${x.id}`, action: 'Post an update' };
     }
     if (x.quote_status === F.QUOTE_SENT) {
-      return { tone: 'note-amber', title: `${x.shipment_no} is waiting for the client`, sub: `${F.money(x.cost, 'USD')} sent for approval. Nothing moves past the inspection until they answer.`, link: `/admin/shipments/${x.id}#money`, action: 'Open the costs' };
+      return { tone: 'note-amber', title: `${x.shipment_no} is waiting for the client`, sub: `The costs have gone to them for approval. Nothing moves past the inspection until they answer.`, link: `/admin/shipments/${x.id}#money`, action: 'Open the costs' };
     }
     return { tone: 'note-amber', title: `${x.shipment_no} has no shipment cost`, sub: `${x.watch_label}, ${x.status.toLowerCase()} since ${F.fmtDay(x.collected_at)}. The client cannot see a total yet.`, link: `/admin/shipments/${x.id}#money`, action: 'Enter the costs' };
   });
@@ -66,6 +69,16 @@ r.use((req, res, next) => {
   res.locals.alerts = req.user.role === 'courier' ? 0 : db.prepare(
     "SELECT COUNT(*) n FROM shipments WHERE status NOT IN ('Delivered','Returned to sender') AND (status = 'Customs hold' OR cost IS NULL)").get().n;
   res.locals.openRequests = req.user.role === 'courier' ? 0 : db.prepare("SELECT COUNT(*) n FROM requests WHERE status = 'open'").get().n;
+  // Two figures beside the name in the top bar: what is open, and what is waiting on someone.
+  const active = db.prepare("SELECT COUNT(*) n FROM shipments WHERE status NOT IN ('Delivered','Returned to sender')").get().n;
+  const today = db.prepare('SELECT COUNT(*) n FROM shipments WHERE created_at >= ?').get(dayStart().toISOString()).n;
+  const waiting = db.prepare('SELECT COUNT(*) n FROM shipments WHERE status = ?').get(F.AWAIT_CONF).n;
+  res.locals.bar = [
+    { label: 'Active', note: today ? '+' + today + ' today' : '', value: active + ' shipment' + (active === 1 ? '' : 's'), href: '/admin/shipments?tab=active' },
+    req.user.role === 'courier'
+      ? { label: 'With the client', value: waiting + ' to confirm', href: '/admin/shipments?tab=active' }
+      : { label: 'Needs you', note: res.locals.alerts ? String(res.locals.alerts) : '', tone: 'bad', value: res.locals.alerts ? 'Attention' : 'All clear', href: '/admin/shipments?tab=attention' }
+  ];
   next();
 });
 
@@ -111,7 +124,7 @@ r.get('/', (req, res) => {
       avg: transit.length ? F.dur(sum(transit, (x) => x) / transit.length) : '—',
       oldest, oldestDur: oldest ? F.dur(Date.now() - ms(oldest.collected_at)) : ''
     },
-    spark: B.spark(all), cal: B.calendar(all, requests, req.query.m), todayItems: B.today(null, requests, '/admin')
+    spark: B.spark(all), billed6: B.months(all), cal: B.calendar(all, requests, req.query.m), todayItems: B.today(null, requests, '/admin')
   });
 });
 
@@ -141,7 +154,7 @@ r.get('/shipments', (req, res) => {
     title: 'Shipments', nav: 'shipments', ...f, qs,
     couriers: [...new Set(all.map((x) => x.courier).filter(Boolean))].sort(),
     routes: [...new Set(all.map((x) => F.route(x)).filter((x) => x !== '—'))].sort(),
-    collectedToday: all.filter((x) => new Date(x.collected_at) >= dayStart()).length,
+    collectedToday: all.filter((x) => !F.isAwaiting(x.status) && new Date(x.collected_at) >= dayStart()).length,
     outForDelivery: active.filter((x) => x.status === F.IN_ROUTE || x.status === 'Out for delivery').length,
     cards: attentionCards(active).slice(0, 3)
   });
@@ -186,11 +199,11 @@ function readWatchBlocks(body) {
     if (body['watch_' + i] === undefined) continue;
     const brand = F.BRANDS.includes(body['brand_' + i]) ? body['brand_' + i] : '';
     const std = list(body['acc_' + i]);
-    const accessories = F.accessoriesFor(brand).map((label) => ({ label, ok: std.includes(label) }));
+    const accessories = F.accessoriesFor(brand).map((label) => ({ label, ok: std.includes(label), checked: std.includes(label) }));
     // Anything ticked that is not on the brand's list is kept too, so changing brand loses nothing.
-    for (const extra of std) if (!accessories.some((a) => a.label === extra)) accessories.push({ label: extra, ok: true });
+    for (const extra of std) if (!accessories.some((a) => a.label === extra)) accessories.push({ label: extra, ok: true, checked: true });
     for (const extra of s(body['acc_other_' + i]).split(',').map((x) => x.trim()).filter(Boolean)) {
-      if (!accessories.some((a) => a.label === extra)) accessories.push({ label: extra, ok: true });
+      if (!accessories.some((a) => a.label === extra)) accessories.push({ label: extra, ok: true, checked: true });
     }
     out.push({
       id: Number(body['watch_id_' + i]) || 0, brand,
@@ -215,7 +228,8 @@ function readShipmentForm(body) {
     collected_at: Number.isNaN(collected.getTime()) ? D.now() : collected.toISOString(),
     collected_from: s(body.collected_from), eta_note: s(body.eta_note),
     courier: s(body.courier), awb: s(body.awb), cost: num(body.cost),
-    paid_from: F.PAID_FROM.includes(body.paid_from) ? body.paid_from : '', request_id: Number(body.request_id) || 0
+    paid_from: F.PAID_FROM.includes(body.paid_from) ? body.paid_from : '', request_id: Number(body.request_id) || 0,
+    awaiting: body.awaiting === '1'
   };
 }
 function validateShipment(v) {
@@ -238,7 +252,7 @@ r.get('/shipments/new', editor, (req, res) => {
   if (rq) {
     const full = D.getRequest(rq.id);
     Object.assign(v, {
-      client_id: full.client_id, collected_at: full.preferred_at, request_id: full.id,
+      client_id: full.client_id, collected_at: full.preferred_at, request_id: full.id, awaiting: true,
       collected_from: full.kind === 'dropoff' ? 'Sent in by the client' : (full.address || '').split('\n')[0],
       destination: full.d_city || '',
       addr_name: full.d_name, addr_lines: full.delivery_lines.join('\n'), addr_phone: full.d_phone, addr_note: full.note,
@@ -268,11 +282,19 @@ r.post('/shipments', editor, (req, res) => {
         db.prepare('INSERT INTO photos(shipment_id, watch_id, label, filename, mime, created_at) VALUES(?,?,?,?,?,?)')
           .run(id, on ? on.id : null, 'Sent by the client', p.filename, p.mime, D.now());
       }
+      // What the client said they were sending is kept beside each accessory, for us to check against.
+      made.forEach((w, i) => {
+        const sending = rq.watch_items[i] && rq.watch_items[i].sending;
+        if (!Array.isArray(sending)) return;
+        db.prepare('UPDATE watches SET accessories = ? WHERE id = ?')
+          .run(JSON.stringify(w.accessories.map((a) => ({ ...a, sent: sending.includes(a.label) }))), w.id);
+      });
       db.prepare('DELETE FROM request_photos WHERE request_id = ?').run(rq.id);
       db.prepare("UPDATE requests SET status = 'done' WHERE id = ?").run(rq.id);
     }
   }
-  res.flash(`Shipment created with ${v.watches.length} watch${v.watches.length === 1 ? '' : 'es'}. The numbers have been issued.`);
+  res.flash(`Shipment created with ${v.watches.length} watch${v.watches.length === 1 ? '' : 'es'}. The numbers have been issued.`
+    + (v.awaiting ? ' It shows as Request accepted until you post Received.' : ''));
   res.redirect(`/admin/shipments/${id}`);
 });
 
@@ -313,12 +335,19 @@ r.post('/shipments/:id/events', docUpload.array('files', 6), (req, res, next) =>
   if (!sh) { files.forEach((f) => removeFile(f.filename)); return next(); }
   const status = s(req.body.status);
   const fromPortal = s(req.body.back) === 'update';
-  const approved = sh.quote_status === F.QUOTE_OK;
+  const fromCard = s(req.body.back) === 'overview';
+  // Pressed twice, or sent again after a slow page: the very same update inside two minutes is not added again.
+  const last = db.prepare('SELECT status, location, note, created_at FROM events WHERE shipment_id = ? ORDER BY created_at DESC, id DESC LIMIT 1').get(sh.id);
+  const repeat = last && last.status === status && last.location === s(req.body.location) && last.note === s(req.body.note)
+    && Date.now() - new Date(last.created_at).getTime() < 120000;
   // Packing and everything after it wait on the client approving what the shipment will cost.
-  const blocked = F.STATUSES.includes(status) && F.needsApproval(status) && !F.needsApproval(sh.status) && !approved;
+  const blocked = F.STATUSES.includes(status) && F.needsApproval(status) && !F.needsApproval(sh.status) && sh.quote_status !== F.QUOTE_OK;
   if (!F.STATUSES.includes(status)) {
     files.forEach((f) => removeFile(f.filename));
     res.flash('Choose a status.', 'err');
+  } else if (repeat) {
+    files.forEach((f) => removeFile(f.filename));
+    res.flash(`${sh.shipment_no} was already set to ${status} a moment ago. Nothing was added twice.`);
   } else if (blocked) {
     files.forEach((f) => removeFile(f.filename));
     res.flash(sh.quote_status === F.QUOTE_SENT
@@ -334,7 +363,7 @@ r.post('/shipments/:id/events', docUpload.array('files', 6), (req, res, next) =>
     const n = files.length;
     res.flash(`Update posted: ${sh.shipment_no} is now ${status}${n ? `, with ${n} file${n === 1 ? '' : 's'} attached` : ''}. The client can see it.`);
   }
-  res.redirect(fromPortal ? '/admin/update' : `/admin/shipments/${sh.id}`);
+  res.redirect(fromPortal ? '/admin/update' : fromCard ? '/admin' : `/admin/shipments/${sh.id}`);
 });
 r.post('/shipments/:id/events/undo', editor, (req, res, next) => {
   const sh = getShipment(req);
@@ -358,12 +387,41 @@ r.post('/shipments/:id/photos', editor, photoUpload.array('photos', 12), (req, r
   const files = req.files || [];
   if (!sh) { files.forEach((f) => removeFile(f.filename)); return next(); }
   const onWatch = D.watchesOf(sh.id).find((w) => w.id === Number(req.body.watch_id));
+  // A picture of one accessory: only for a label that is really on that watch's list.
+  const tag = s(req.body.accessory);
+  const accessory = onWatch && (tag === F.INSPECTION_TAG || onWatch.accessories.some((a) => a.label === tag)) ? tag : '';
   for (const f of files) {
-    db.prepare('INSERT INTO photos(shipment_id, watch_id, label, filename, mime, created_at) VALUES(?,?,?,?,?,?)')
-      .run(sh.id, onWatch ? onWatch.id : null, s(req.body.label), f.filename, f.mimetype, D.now());
+    db.prepare('INSERT INTO photos(shipment_id, watch_id, accessory, label, filename, mime, created_at) VALUES(?,?,?,?,?,?,?)')
+      .run(sh.id, onWatch ? onWatch.id : null, accessory, s(req.body.label).slice(0, 80) || (accessory === F.INSPECTION_TAG ? '' : accessory), f.filename, f.mimetype, D.now());
   }
   res.flash(files.length ? 'Picture added.' : 'No picture added. Use JPG, PNG or WebP images.', files.length ? 'ok' : 'err');
   res.redirect(`/admin/shipments/${sh.id}${onWatch ? '#watch-' + onWatch.id : ''}`);
+});
+// The inspection of one watch: condition, notes and what was checked. Staff only.
+r.post('/watches/:id/inspection', editor, (req, res, next) => {
+  const w = db.prepare('SELECT * FROM watches WHERE id = ?').get(Number(req.params.id));
+  if (!w) return next();
+  const condition = F.CONDITIONS.includes(req.body.condition) ? req.body.condition : '';
+  db.prepare('UPDATE watches SET condition = ?, condition_note = ?, check_note = ? WHERE id = ?')
+    .run(condition, s(req.body.condition_note).slice(0, 300), s(req.body.check_note).slice(0, 1000), w.id);
+  res.flash(`Inspection saved for ${w.watch_no}. The client sees it when you ask them to confirm.`);
+  res.redirect(`/admin/shipments/${w.shipment_id}#inspection-${w.id}`);
+});
+// The check-in: each accessory of a watch is marked received, not received, or left open.
+r.post('/watches/:id/check', editor, (req, res, next) => {
+  const w = db.prepare('SELECT * FROM watches WHERE id = ?').get(Number(req.params.id));
+  if (!w) return next();
+  const acc = D.parseAcc(w.accessories).map((a, n) => {
+    const v = req.body.all === 'yes' ? 'yes' : s(req.body['a_' + n]);
+    return ['yes', 'no', 'open'].includes(v) ? { ...a, ok: v === 'yes', checked: v !== 'open' } : a;
+  });
+  D.tx(() => {
+    db.prepare('UPDATE watches SET accessories = ? WHERE id = ?').run(JSON.stringify(acc), w.id);
+    D.syncShipmentWatches(w.shipment_id);
+  });
+  const open = acc.filter((a) => F.accState(a) === 'open').length;
+  res.flash(`Check saved for ${w.watch_no}: ${acc.filter((a) => a.ok).length} received, ${acc.filter((a) => F.accState(a) === 'no').length} not received${open ? ', ' + open + ' still to check' : ''}.`);
+  res.redirect(`/admin/shipments/${w.shipment_id}#watch-${w.id}`);
 });
 r.post('/photos/:id/delete', editor, (req, res, next) => {
   const p = db.prepare('SELECT * FROM photos WHERE id = ?').get(Number(req.params.id));
@@ -558,7 +616,7 @@ r.get('/watches', (req, res) => {
   const q = s(req.query.q);
   const rows = D.listWatches({ q });
   const tabs = {
-    all: rows, withus: rows.filter((x) => !F.isMoving(x.status) && !F.isClosed(x.status)),
+    all: rows, withus: rows.filter((x) => !F.isMoving(x.status) && !F.isClosed(x.status) && !F.isAwaiting(x.status)),
     transit: rows.filter((x) => F.isMoving(x.status)), delivered: rows.filter((x) => F.isClosed(x.status))
   };
   const tab = tabs[req.query.tab] ? req.query.tab : 'all';
@@ -716,9 +774,10 @@ r.get('/reports', editor, (req, res) => {
   const events = db.prepare('SELECT shipment_id, status, created_at FROM events ORDER BY shipment_id, created_at, id').all().filter((e) => ids.has(e.shipment_id));
 
   const STAGES = [
-    ['Received to inspection', [F.RECEIVED, 'Collected']],
-    ['Inspection', [F.INSPECTING]],
-    ['Packing the shipment', [F.PACKING, 'Packed']],
+    ['Accepted to received', [F.ACCEPTED]],
+    ['Receiving and inspection', [F.RECEIVED, F.OLD_RECEIVED, 'Collected', F.INSPECTING, F.DECLINED]],
+    ['Waiting for the client to confirm', [F.AWAIT_CONF]],
+    ['Packing the shipment', [F.CONFIRMED, F.PACKING, 'Packed']],
     ['On the way to the address', [F.IN_ROUTE, 'Handed to courier', 'In transit', 'Customs hold', 'Out for delivery']]
   ];
   const total = {}, count = {};

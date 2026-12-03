@@ -2,8 +2,11 @@
 <% const canEdit = user.role !== 'courier'; const next = requests[0]; %>
 <div class="head">
   <h1>Shipments overview</h1>
+  <span class="live" data-live="60"><i></i>Live<span class="live-at"></span></span>
   <% if (canEdit) { %><a class="more" href="/admin/shipments/new">New shipment<%- icon('down', 18, 2.2) %></a><% } %>
 </div>
+
+<%- include('../partials/billed', { billed6 }) %>
 
 <div class="tabs">
   <% [['active', 'Active'], ['delivered', 'Delivered'], ['history', 'History']].forEach(([key, label]) => { %>
@@ -43,7 +46,7 @@
       <% if (kpi.oldest) { %>
       <div style="flex:1 1 220px;min-width:0">
         <div style="font-size:26px;font-weight:700;line-height:1.15">Longest open: <%= kpi.oldestDur %></div>
-        <div class="muted" style="font-size:14px;margin-top:6px"><%= kpi.oldest.shipment_no %>, <%= kpi.oldest.watch_label %> is <%= kpi.oldest.status.toLowerCase() %>, collected <%= fmtDay(kpi.oldest.collected_at) %>.</div>
+        <div class="muted" style="font-size:14px;margin-top:6px"><%= kpi.oldest.shipment_no %>, <%= kpi.oldest.watch_label %> is <%= kpi.oldest.status.toLowerCase() %>, <%= isAwaiting(kpi.oldest.status) ? 'accepted' : 'received' %> <%= fmtDay(kpi.oldest.collected_at) %>.</div>
       </div>
       <a class="btn btn-ghost" href="/admin/shipments/<%= kpi.oldest.id %>">Post update</a>
       <% } else { %>

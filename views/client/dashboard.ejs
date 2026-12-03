@@ -1,23 +1,22 @@
 <%- include('../partials/top') %>
 <% const pct = (st) => Math.round((stepOf(st) / 5) * 100); %>
 <div class="head">
-  <div><h1>Hello, <%= user.name %></h1><p class="sub">Client <%= user.number %><%= user.city ? ', ' + user.city : '' %>. <%= active.length ? (active.length === 1 ? 'One watch is' : active.length + ' watches are') + ' on the way.' : 'No watches are on the way right now.' %></p></div>
+  <div><h1>Hello, <%= user.name %> <span class="live" data-live="60"><i></i>Live<span class="live-at"></span></span></h1><p class="sub">Client <%= user.number %><%= user.city ? ', ' + user.city : '' %>. <%= active.length ? (active.length === 1 ? 'One watch is' : active.length + ' watches are') + ' on the way.' : 'No watches are on the way right now.' %></p></div>
   <a class="btn btn-primary" href="/client/shipments#request"><%- icon('plus', 18, 2.2) %>Request a collection</a>
 </div>
 
-<% if (toApprove.length) { %>
-<section class="tile stack" style="padding:24px 26px;gap:14px;border:2px solid var(--amber, #e9b949)">
-  <div><h2>Waiting for your approval</h2><p class="hint" style="margin-top:4px">We hold the shipment at the inspection until you have approved what it costs.</p></div>
-  <% toApprove.forEach((x) => { %>
-  <div class="note note-amber row between" style="gap:14px">
-    <div><span class="t"><%= x.shipment_no %>, <%= money(x.cost, cur) %></span>
-      <div class="s"><%= x.watch_label %><%= x.quote_sent_at ? ', sent to you ' + fmtDate(x.quote_sent_at) : '' %>.</div></div>
-    <a class="btn btn-sm btn-primary" href="/client/shipments/<%= x.id %>#money">See the costs</a>
-  </div>
-  <% }) %>
-</section>
-<% } %>
-
+<% toConfirm.forEach((s) => { %>
+<a class="note note-amber" href="/client/shipments/<%= s.id %>#confirm">
+  <span class="grow"><span class="t" style="display:block"><%= s.shipment_no %> is waiting for your confirmation</span><span class="s" style="display:block">We have checked <%= s.watch_label %>. See what we received and accept or decline.</span></span>
+  <span class="btn btn-sm">Review</span>
+</a>
+<% }) %>
+<% toApprove.forEach((x) => { %>
+<a class="note note-amber" href="/client/shipments/<%= x.id %>#money">
+  <span class="grow"><span class="t" style="display:block"><%= x.shipment_no %>: please approve <%= money(x.cost, cur) %></span><span class="s" style="display:block">We hold <%= x.watch_label %> at the inspection until you have approved what the shipment costs.</span></span>
+  <span class="btn btn-sm">See the costs</span>
+</a>
+<% }) %>
 <div class="tiles">
   <div class="t2 stack" style="gap:20px">
     <div class="tiles">
@@ -95,7 +94,7 @@
     <div class="scroll"><table>
       <thead><tr><th>Watch no.</th><th>Watch</th><th>Shipment</th><th>Date</th><th>Cost</th></tr></thead>
       <tbody><% costed.slice(0, 5).forEach((c) => { %>
-      <tr><td class="no"><a href="/client/shipments/<%= c.id %>"><%= c.watch_no_label %></a></td><td><%= c.watch_label %></td><td><%= c.shipment_no %></td><td class="muted"><%= fmtDay(c.collected_at) %></td><td class="b"><%= money(c.cost, cur) %></td></tr>
+      <tr><td class="no"><a href="/client/shipments/<%= c.id %>"><%= c.watch_no_label %></a></td><td><%= c.watch_label %></td><td><%= c.shipment_no %></td><td class="muted"><%= fmtReceived(c, fmtDay) %></td><td class="b"><%= money(c.cost, cur) %></td></tr>
       <% }) %></tbody>
     </table></div>
     <% } %>

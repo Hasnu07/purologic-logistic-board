@@ -31,8 +31,27 @@
       : '—';
   }
 
+  // The "what are you sending" ticks follow the brand, keeping anything already ticked that the new list also has.
+  function sending(select) {
+    var block = select.closest('[data-block]');
+    var box = block && block.querySelector('[data-sending]');
+    var MAP = window.__BRAND_ACC || {};
+    if (!box) return;
+    var ticked = {};
+    box.querySelectorAll('input').forEach(function (c) { if (c.checked) ticked[c.value] = true; });
+    box.textContent = '';
+    (MAP[select.value] || MAP[''] || []).forEach(function (label) {
+      var l = document.createElement('label');
+      var c = document.createElement('input');
+      c.type = 'checkbox'; c.name = 'sending_' + (block.dataset.i || '0'); c.value = label; c.checked = !!ticked[label];
+      l.appendChild(c); l.appendChild(document.createTextNode(label));
+      box.appendChild(l);
+    });
+  }
+
   form.addEventListener('change', function (e) {
     if (e.target.matches('[data-kind]')) showKind();
+    if (e.target.matches('[data-brand]')) sending(e.target);
     total();
   });
   form.addEventListener('input', total);

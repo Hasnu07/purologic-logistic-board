@@ -129,7 +129,7 @@ module.exports = function seed() {
     charge(khanShip.id, w.id, 'Insurance', 35);
     db.prepare("UPDATE shipments SET quote_status = 'sent', quote_sent_at = ?, quote_note = ? WHERE id = ?")
       .run(ago(6), 'Insurance is charged at 0.5% of the declared value.', khanShip.id);
-    D.addEvent(khanShip.id, { status: 'Inspecting', location: 'Dubai office \u00b7 inspection bench', note: 'Costs sent to the client for approval.' }, 'Admin (owner)', ago(6));
+    D.addEvent(khanShip.id, { status: F.RECEIVED, location: 'Dubai office \u00b7 inspection bench', note: 'Costs sent to the client for approval.' }, 'Admin (owner)', ago(6));
   }
 
   // What the delivered shipments cost us, and what the clients have paid.

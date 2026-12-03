@@ -76,6 +76,7 @@
 
   <section class="tile stack">
     <div class="row" style="flex-wrap:nowrap;align-items:flex-start"><span class="stepn">3</span><div><h3>Received</h3><p class="hint">Where and when the watches reached us. This is the date and time the client sees.</p></div></div>
+    <% if (!sh) { %><label class="check"><input type="checkbox" name="awaiting" value="1" <%= v.awaiting ? 'checked' : '' %>>The watches are not with us yet. Start as “Request accepted”; post Received when they arrive.</label><% } %>
     <div class="grid2">
       <div><label class="lb" for="f-coll">Received date and time</label><input id="f-coll" name="collected_at" class="in" type="datetime-local" value="<%= toLocalInput(v.collected_at) %>" required></div>
       <% if (!sh) { %><div><label class="lb" for="f-from">Received at</label><input id="f-from" name="collected_from" class="in" value="<%= val('collected_from') %>" placeholder="Client, Dubai Marina"></div><% } %>
