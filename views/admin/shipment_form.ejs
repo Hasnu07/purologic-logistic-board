@@ -54,11 +54,17 @@
           <div><label class="lb" for="f-date_<%= i %>">Watch date</label><input id="f-date_<%= i %>" name="watch_date_<%= i %>" class="in" value="<%= wval(w, 'watch_date') %>" placeholder="Year or card date"></div>
         </div>
         <div class="grid2">
-          <div><label class="lb" for="f-value_<%= i %>">Declared value, <%= cur %></label><input id="f-value_<%= i %>" name="value_<%= i %>" class="in" type="number" min="0" step="0.01" value="<%= wval(w, 'value') %>" placeholder="0.00"></div>
+          <div><label class="lb" for="f-value_<%= i %>">Declared value, <%= cur %></label><input id="f-value_<%= i %>" name="value_<%= i %>" class="in" type="number" min="0" step="0.01" value="<%= wval(w, 'value') %>" placeholder="0.00"><p class="hint" style="margin-top:6px">What the client declared. They see this one.</p></div>
+          <div><label class="lb" for="f-adminvalue_<%= i %>">We declare, <%= cur %></label><input id="f-adminvalue_<%= i %>" name="admin_value_<%= i %>" class="in" type="number" min="0" step="0.01" value="<%= wval(w, 'admin_value') %>" placeholder="0.00"><p class="hint" style="margin-top:6px">The value we declare for the shipment. Ours alone, and what the costs and commission are worked out from.</p></div>
           <div><label class="lb" for="f-ins_<%= i %>">Insurance</label><input id="f-ins_<%= i %>" name="insurance_<%= i %>" class="in" value="<%= wval(w, 'insurance') %>" placeholder="Insured to 15,000"></div>
         </div>
         <div><span class="lb">What came with this watch<span class="hint" style="font-weight:400"> &middot; the list follows the brand</span></span>
-          <div class="checks" data-acc><% listFor(w).forEach((a) => { %><label><input type="checkbox" name="acc_<%= i %>" value="<%= a %>" <%= hasAcc(w, a) ? 'checked' : '' %>><%= a %></label><% }) %></div></div>
+          <div class="checks" data-acc><% listFor(w).forEach((a) => { %><label><input type="checkbox" name="acc_<%= i %>" value="<%= a %>" <%= hasAcc(w, a) ? 'checked' : '' %>><%= a %></label><% }) %></div>
+          <% if (Array.isArray(w.sending)) { %>
+          <p class="hint" style="margin-top:8px">The client says they are sending:
+            <strong style="color:var(--ink)"><%= w.sending.length ? w.sending.join(', ') : 'nothing listed' %></strong>.
+            Those are ticked for you &mdash; untick anything that does not arrive.</p>
+          <% } %></div>
         <div><label class="lb" for="f-other_<%= i %>">Anything else, separated by commas</label><input id="f-other_<%= i %>" name="acc_other_<%= i %>" class="in" value="<%= otherAcc(w) %>" placeholder="Bezel protector, service papers"></div>
         <div class="grid2">
           <div><label class="lb" for="f-cond_<%= i %>">Condition</label>

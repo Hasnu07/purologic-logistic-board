@@ -197,6 +197,14 @@ CREATE TABLE IF NOT EXISTS payments (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS payments_client ON payments(client_id);`);
+// Two declared values. `value` is what the client declared and is all they ever see.
+// `admin_value` is what we declare for the shipment itself, and is ours alone.
+addColumn('watches', 'admin_value', 'REAL');
+// What the client is charged for this watch. Set by us, usually not what the shipment cost us.
+addColumn('watches', 'price', 'REAL');
+// One more line on the price, covering the whole box rather than any one watch.
+addColumn('shipments', 'price_extra', 'REAL');
+addColumn('shipments', 'price_extra_label', "TEXT NOT NULL DEFAULT ''");
 // The approval the client gives on the costs, before we pack the shipment.
 addColumn('shipments', 'quote_status', "TEXT NOT NULL DEFAULT 'none'");
 addColumn('shipments', 'quote_sent_at', 'TEXT');
@@ -232,6 +240,14 @@ db.exec(`UPDATE shipments SET quote_status = 'accepted', quote_decided_at = COAL
   WHERE quote_status = 'none' AND status IN ('Packing/Creating shipment', 'In route to delivery address', 'Delivered',
     'Packed', 'Handed to courier', 'In transit', 'Customs hold', 'Out for delivery', 'Returned to sender')`);
 
+// Before the price was separate from our costs, a charge line was both. Each one becomes the
+// client's price for its watch (or for the box), so nothing a client already approved changes.
+db.exec(`UPDATE watches SET price = (SELECT SUM(c.amount) FROM charges c WHERE c.watch_id = watches.id)
+  WHERE price IS NULL AND EXISTS (SELECT 1 FROM charges c WHERE c.watch_id = watches.id);
+UPDATE shipments SET price_extra = (SELECT SUM(c.amount) FROM charges c WHERE c.shipment_id = shipments.id AND c.watch_id IS NULL)
+  WHERE price_extra IS NULL AND EXISTS (SELECT 1 FROM charges c WHERE c.shipment_id = shipments.id AND c.watch_id IS NULL);
+UPDATE shipments SET price_extra_label = 'For the whole shipment' WHERE price_extra IS NOT NULL AND price_extra_label = '';`);
+
 const now = () => new Date().toISOString();
 
 function tx(fn) {
@@ -248,6 +264,8 @@ function tx(fn) {
 
 // ---- settings ----
 const DEFAULTS = {
+  // The names offered when putting a cost on a shipment. Editable on the Money screen.
+  cost_labels: 'Freight, Insurance, Customs and duties, Packing, Collection, Handling',
   company_name: 'PuroLogic',
   prefix_client: 'CL-',
   prefix_watch: 'WT-',
@@ -324,10 +342,10 @@ function updateWatch(id, w, pos) {
     if (p && p.sent !== undefined) out.sent = p.sent;
     return out;
   });
-  db.prepare(`UPDATE watches SET brand=?, watch=?, reference=?, serial=?, watch_date=?, value=?, insurance=?, accessories=?,
+  db.prepare(`UPDATE watches SET brand=?, watch=?, reference=?, serial=?, watch_date=?, value=?, admin_value=?, insurance=?, accessories=?,
       condition=?, condition_note=?, pos=? WHERE id=?`)
-    .run(w.brand || '', w.watch, w.reference || '', w.serial || '', w.watch_date || '', w.value ?? null, w.insurance || '',
-      JSON.stringify(accessories), w.condition || '', w.condition_note || '', pos, id);
+    .run(w.brand || '', w.watch, w.reference || '', w.serial || '', w.watch_date || '', w.value ?? null, w.admin_value ?? null,
+      w.insurance || '', JSON.stringify(accessories), w.condition || '', w.condition_note || '', pos, id);
 }
 
 // Keeps the shipment row in step with its watches: first watch on the row, declared value the total.
@@ -362,7 +380,7 @@ function createShipment(d, byName, at) {
     // A caller may still pass a single watch as flat fields; it becomes the shipment's one watch.
     const watches = (d.watches && d.watches.length ? d.watches : [{
       brand: d.brand, watch: d.watch, reference: d.reference, serial: d.serial, watch_date: d.watch_date,
-      value: d.value, insurance: d.insurance, accessories: d.accessories || [],
+      value: d.value, admin_value: d.admin_value, insurance: d.insurance, accessories: d.accessories || [],
       condition: d.condition, condition_note: d.condition_note
     }]);
     const info = db.prepare(`INSERT INTO shipments
@@ -522,6 +540,8 @@ function shipmentDetail(id) {
   return {
     sh, events, watches, bill, accessories: watches.length ? watches[0].accessories : parseAcc(sh.accessories),
     totalValue: watches.some((w) => w.value !== null) ? watches.reduce((a, w) => a + (w.value || 0), 0) : null,
+    // What we declare for the shipment ourselves. Admin only, and never the client's figure.
+    adminValue: watches.some((w) => w.admin_value !== null) ? watches.reduce((a, w) => a + (w.admin_value || 0), 0) : null,
     elapsed: F.dur(end - new Date(sh.collected_at).getTime()),
     photos: db.prepare('SELECT * FROM photos WHERE shipment_id = ? ORDER BY id').all(id)
       .map((p) => ({ ...p, watch_no: p.watch_id && byWatch.has(p.watch_id) ? byWatch.get(p.watch_id).watch_no : '' })),
@@ -542,32 +562,51 @@ const expensesOf = (shipmentId) => db.prepare('SELECT * FROM expenses WHERE ship
 // `shipments.cost` is always the sum of the charge lines. Every older screen reads that column,
 // so keeping it in step means nothing else has to change.
 function syncShipmentCost(shipmentId) {
-  const t = db.prepare('SELECT COUNT(*) n, COALESCE(SUM(amount), 0) total FROM charges WHERE shipment_id = ?').get(shipmentId);
-  db.prepare('UPDATE shipments SET cost = ? WHERE id = ?').run(t.n ? t.total : null, shipmentId);
-  return t.n ? t.total : null;
+  const w = db.prepare('SELECT COUNT(price) n, COALESCE(SUM(price), 0) total FROM watches WHERE shipment_id = ?').get(shipmentId);
+  const sh = db.prepare('SELECT price_extra FROM shipments WHERE id = ?').get(shipmentId);
+  const extra = sh && sh.price_extra !== null ? sh.price_extra : null;
+  const any = w.n > 0 || extra !== null;
+  const total = w.total + (extra || 0);
+  db.prepare('UPDATE shipments SET cost = ? WHERE id = ?').run(any ? total : null, shipmentId);
+  return any ? total : null;
 }
 
-// The whole money picture for one shipment. Expenses are left out unless asked for: they are ours alone.
+// The whole money picture for one shipment. Two sides that are deliberately not the same number:
+//   our cost  - what the shipment costs us, line by line and watch by watch. Ours alone.
+//   the price - what the client is charged. We set it, it is usually less than the full cost,
+//               and it is the only figure a client ever sees.
+// Expenses (the courier's invoice, commissions) are left out unless asked for.
 function shipmentMoney(shipmentId, { watches = null, expenses = false } = {}) {
   const charges = chargesOf(shipmentId);
   const ws = watches || watchesOf(shipmentId);
+  const sh = db.prepare('SELECT price_extra, price_extra_label FROM shipments WHERE id = ?').get(shipmentId) || {};
   const perWatch = ws.map((w) => {
     const lines = charges.filter((c) => c.watch_id === w.id);
-    return { ...w, lines, total: lines.reduce((a, c) => a + c.amount, 0) };
+    return { ...w, lines, cost: lines.reduce((a, c) => a + c.amount, 0), price: w.price };
   });
   const general = charges.filter((c) => !c.watch_id);
-  const charged = charges.reduce((a, c) => a + c.amount, 0);
+  const ourCost = charges.reduce((a, c) => a + c.amount, 0);
+  const extra = sh.price_extra === null || sh.price_extra === undefined ? null : sh.price_extra;
+  const priced = perWatch.filter((w) => w.price !== null && w.price !== undefined);
+  const charged = priced.reduce((a, w) => a + w.price, 0) + (extra || 0);
+  const hasPrice = priced.length > 0 || extra !== null;
   const out = {
-    charges, perWatch, general, charged, lines: charges.length,
-    generalTotal: general.reduce((a, c) => a + c.amount, 0),
-    watchTotal: perWatch.reduce((a, w) => a + w.total, 0)
+    charges, perWatch, general, lines: charges.length,
+    ourCost, generalCost: general.reduce((a, c) => a + c.amount, 0),
+    extra, extraLabel: sh.price_extra_label || 'For the whole shipment',
+    hasPrice, charged: hasPrice ? charged : 0,
+    // Every watch priced, so the client is not shown a part of the total.
+    allPriced: ws.length > 0 && priced.length === ws.length,
+    unpriced: perWatch.filter((w) => w.price === null || w.price === undefined),
+    margin: hasPrice && charged > 0 ? (charged - ourCost) / charged : null
   };
   if (!expenses) return out;
   const rows = expensesOf(shipmentId);
   const spent = rows.reduce((a, e) => a + e.amount, 0);
   const byKind = {};
   for (const e of rows) byKind[e.kind || 'Other'] = (byKind[e.kind || 'Other'] || 0) + e.amount;
-  return { ...out, expenses: rows, spent, profit: charged - spent, margin: charged > 0 ? (charged - spent) / charged : null, byKind };
+  return { ...out, expenses: rows, spent, profit: (hasPrice ? charged : 0) - spent, byKind,
+    realMargin: hasPrice && charged > 0 ? (charged - spent) / charged : null };
 }
 
 const sumRows = (rows, f) => rows.reduce((a, x) => a + f(x), 0);
@@ -592,9 +631,18 @@ function accountFor(clientId) {
   };
 }
 
-// Every shipment a client has, with its charge lines, for the costs screen in their portal.
-const breakdownFor = (clientId) => listShipments({ clientId })
-  .map((s) => ({ ...s, ...shipmentMoney(s.id), billable: F.isBillable(s) }));
+// Every shipment a client has, priced, for the costs screen in their portal.
+// Our own cost lines are stripped out here: a client is only ever shown the price.
+function breakdownFor(clientId) {
+  return listShipments({ clientId }).map((row) => {
+    const m = shipmentMoney(row.id);
+    return {
+      ...row, billable: F.isBillable(row),
+      charged: m.charged, hasPrice: m.hasPrice, extra: m.extra, extraLabel: m.extraLabel,
+      perWatch: m.perWatch.map((w) => ({ id: w.id, watch_no: w.watch_no, watch: w.watch, brand: w.brand, price: w.price }))
+    };
+  });
+}
 
 // Totals per client for the admin money screen: charged, spent, paid, and what is left.
 function clientTotals() {
@@ -611,15 +659,15 @@ function clientTotals() {
 
 // Every shipment with both sides of its money, for the admin money screen.
 function moneyBoard() {
-  const spent = new Map();
+  const spent = new Map(), ours = new Map();
   for (const r of db.prepare('SELECT shipment_id sid, SUM(amount) t, COUNT(*) n FROM expenses GROUP BY shipment_id').all()) spent.set(r.sid, r);
+  for (const r of db.prepare('SELECT shipment_id sid, SUM(amount) t FROM charges GROUP BY shipment_id').all()) ours.set(r.sid, r.t);
   return listShipments().map((s) => {
     const e = spent.get(s.id);
-    const charged = F.isBillable(s) ? s.cost : (s.cost || 0);
     return {
-      ...s, charged: s.cost, billable: F.isBillable(s),
+      ...s, charged: s.cost, billable: F.isBillable(s), ourCost: ours.get(s.id) || 0,
       spent: e ? e.t : 0, expenseCount: e ? e.n : 0,
-      profit: (s.cost || 0) - (e ? e.t : 0), counted: charged
+      profit: (s.cost || 0) - (e ? e.t : 0)
     };
   });
 }

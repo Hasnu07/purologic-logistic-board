@@ -703,3 +703,7 @@ html.light .tile:not(.tile-teal):not(.tile-amber){background-image:radial-gradie
 .say-no>summary:hover{opacity:1}
 .say-no[open]>summary .fold-arrow{transform:rotate(180deg)}
 .say-no .fold-arrow{display:inline-flex;transition:transform .2s var(--ease, ease)}
+/* The price the client is given: one row per watch, the figure on the right. */
+.price-row{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;border-top:1px dashed var(--line);padding-top:12px}
+.price-row:first-of-type{border-top:0;padding-top:0}
+@media (max-width:520px){.price-row>div[style*="150px"]{flex:1 1 100% !important}}

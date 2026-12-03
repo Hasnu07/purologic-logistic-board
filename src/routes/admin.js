@@ -48,6 +48,15 @@ const removeFile = (filename) => fs.unlink(path.join(D.UPLOADS, path.basename(fi
 
 const getShipment = (req) => db.prepare('SELECT * FROM shipments WHERE id = ?').get(Number(req.params.id));
 
+// The cost names offered on the shipment screen. Editable, and anything typed is kept for next time.
+const costLabels = () => D.getSettings().cost_labels.split(',').map((x) => x.trim()).filter(Boolean);
+function rememberLabel(label) {
+  const list = costLabels();
+  if (label && list.length < 40 && !list.some((x) => x.toLowerCase() === label.toLowerCase())) {
+    D.setSetting('cost_labels', [...list, label].join(', '));
+  }
+}
+
 // What needs attention, in words, for the cards on the right of several screens.
 function attentionCards(rows) {
   return rows.filter(F.needsAttention).map((x) => {
@@ -58,7 +67,7 @@ function attentionCards(rows) {
       return { tone: 'note-coral', title: `${x.shipment_no} on customs hold`, sub: `${x.watch_label}${x.destination ? ', ' + x.destination : ''}.`, link: `/admin/shipments/${x.id}`, action: 'Post an update' };
     }
     if (x.quote_status === F.QUOTE_SENT) {
-      return { tone: 'note-amber', title: `${x.shipment_no} is waiting for the client`, sub: `The costs have gone to them for approval. Nothing moves past the inspection until they answer.`, link: `/admin/shipments/${x.id}#money`, action: 'Open the costs' };
+      return { tone: 'note-amber', title: `${x.shipment_no} is waiting for the client`, sub: `The costs have gone to them for approval. Nothing moves past the inspection until they answer.`, link: `/admin/shipments/${x.id}#price`, action: 'Open the price' };
     }
     return { tone: 'note-amber', title: `${x.shipment_no} has no shipment cost`, sub: `${x.watch_label}, ${x.status.toLowerCase()} since ${F.fmtDay(x.collected_at)}. The client cannot see a total yet.`, link: `/admin/shipments/${x.id}#money`, action: 'Enter the costs' };
   });
@@ -208,7 +217,10 @@ function readWatchBlocks(body) {
     out.push({
       id: Number(body['watch_id_' + i]) || 0, brand,
       watch: s(body['watch_' + i]), reference: s(body['reference_' + i]), serial: s(body['serial_' + i]),
-      watch_date: s(body['watch_date_' + i]), value: num(body['value_' + i]), insurance: s(body['insurance_' + i]), accessories,
+      watch_date: s(body['watch_date_' + i]), value: num(body['value_' + i]),
+      // What we declare for the shipment, which is not the client's declared value and is never shown to them.
+      admin_value: num(body['admin_value_' + i]),
+      insurance: s(body['insurance_' + i]), accessories,
       condition: F.CONDITIONS.includes(body['condition_' + i]) ? body['condition_' + i] : '',
       condition_note: s(body['condition_note_' + i]).slice(0, 300)
     });
@@ -256,10 +268,17 @@ r.get('/shipments/new', editor, (req, res) => {
       collected_from: full.kind === 'dropoff' ? 'Sent in by the client' : (full.address || '').split('\n')[0],
       destination: full.d_city || '',
       addr_name: full.d_name, addr_lines: full.delivery_lines.join('\n'), addr_phone: full.d_phone, addr_note: full.note,
+      // The accessories the client ticked come through already ticked, so the list we check
+      // against is in front of us instead of an empty grid.
       watches: full.watch_items.length
-        ? full.watch_items.map((w) => ({ ...D.EMPTY_WATCH, brand: w.brand || '', watch: w.watch, reference: w.reference || '',
-            serial: w.serial || '', watch_date: w.watch_date || '',
-            value: w.value === null || w.value === undefined ? null : Number(w.value) }))
+        ? full.watch_items.map((w) => {
+            const sending = Array.isArray(w.sending) ? w.sending : [];
+            return { ...D.EMPTY_WATCH, brand: w.brand || '', watch: w.watch, reference: w.reference || '',
+              serial: w.serial || '', watch_date: w.watch_date || '',
+              value: w.value === null || w.value === undefined ? null : Number(w.value),
+              sending,
+              accessories: F.accessoriesFor(w.brand || '').map((label) => ({ label, ok: sending.includes(label) })) };
+          })
         : [{ ...D.EMPTY_WATCH }]
     });
   }
@@ -301,7 +320,7 @@ r.post('/shipments', editor, (req, res) => {
 r.get('/shipments/:id', (req, res, next) => {
   const d = D.shipmentDetail(Number(req.params.id));
   if (!d) return next();
-  res.render('shipment', { title: d.sh.watch_label, nav: 'shipments', ...d, staffView: true, tally: deleteTally(d.sh.id) });
+  res.render('shipment', { title: d.sh.watch_label, nav: 'shipments', ...d, staffView: true, tally: deleteTally(d.sh.id), labels: costLabels() });
 });
 
 r.get('/shipments/:id/edit', editor, (req, res, next) => {
@@ -466,19 +485,10 @@ r.post('/shipments/:id/charges', admin, (req, res, next) => {
   }
   if (!label) { res.flash('Say what this cost is for.', 'err'); return res.redirect(back); }
   const w = D.watchesOf(sh.id).find((x) => x.id === Number(req.body.watch_id));
-  if (sh.quote_status === F.QUOTE_OK) {
-    res.flash('The client has already approved these costs. Reopen them first if they have to change.', 'err');
-    return res.redirect(back);
-  }
-  D.tx(() => {
-    db.prepare('INSERT INTO charges(shipment_id, watch_id, label, amount, by_name, created_at) VALUES(?,?,?,?,?,?)')
-      .run(sh.id, w ? w.id : null, label, amount, req.user.name, D.now());
-    D.syncShipmentCost(sh.id);
-    // Editing the costs puts a quote that was out with the client back in our hands.
-    if (sh.quote_status === F.QUOTE_SENT || sh.quote_status === F.QUOTE_NO) {
-      db.prepare("UPDATE shipments SET quote_status = 'none', quote_sent_at = NULL WHERE id = ?").run(sh.id);
-    }
-  });
+  // These are our own costs, never shown to the client, so they can be changed at any time.
+  db.prepare('INSERT INTO charges(shipment_id, watch_id, label, amount, by_name, created_at) VALUES(?,?,?,?,?,?)')
+    .run(sh.id, w ? w.id : null, label, amount, req.user.name, D.now());
+  rememberLabel(label);
   res.flash(`${label}, ${F.money(amount, res.locals.cur)}, added to ${w ? w.watch_no : sh.shipment_no}.`);
   res.redirect(back);
 });
@@ -486,20 +496,53 @@ r.post('/shipments/:id/charges', admin, (req, res, next) => {
 r.post('/charges/:id/delete', admin, (req, res, next) => {
   const c = db.prepare('SELECT * FROM charges WHERE id = ?').get(Number(req.params.id));
   if (!c) return next();
-  const sh = db.prepare('SELECT quote_status FROM shipments WHERE id = ?').get(c.shipment_id);
-  if (sh && sh.quote_status === F.QUOTE_OK) {
-    res.flash('The client has already approved these costs. Reopen them first if they have to change.', 'err');
-    return res.redirect(`/admin/shipments/${c.shipment_id}#money`);
-  }
-  D.tx(() => {
-    db.prepare('DELETE FROM charges WHERE id = ?').run(c.id);
-    D.syncShipmentCost(c.shipment_id);
-    if (sh && (sh.quote_status === F.QUOTE_SENT || sh.quote_status === F.QUOTE_NO)) {
-      db.prepare("UPDATE shipments SET quote_status = 'none', quote_sent_at = NULL WHERE id = ?").run(c.shipment_id);
-    }
-  });
+  db.prepare('DELETE FROM charges WHERE id = ?').run(c.id);
   res.flash('Cost line removed.');
   res.redirect(`/admin/shipments/${c.shipment_id}#money`);
+});
+
+// What the client is charged: one figure per watch, plus one that covers the whole box.
+// It is ours to set, it is usually not the full cost, and it can be changed until they approve it.
+r.post('/shipments/:id/price', admin, (req, res, next) => {
+  const sh = getShipment(req);
+  if (!sh) return next();
+  const back = `/admin/shipments/${sh.id}#price`;
+  if (sh.quote_status === F.QUOTE_OK) {
+    res.flash('The client has approved this price. Reopen it first if it has to change.', 'err');
+    return res.redirect(back);
+  }
+  const watches = D.watchesOf(sh.id);
+  const bad = watches.some((w) => Number.isNaN(num(req.body['price_' + w.id]))) || Number.isNaN(num(req.body.extra));
+  if (bad) { res.flash('A price has to be a number.', 'err'); return res.redirect(back); }
+  D.tx(() => {
+    for (const w of watches) {
+      db.prepare('UPDATE watches SET price = ? WHERE id = ?').run(num(req.body['price_' + w.id]), w.id);
+    }
+    db.prepare('UPDATE shipments SET price_extra = ?, price_extra_label = ? WHERE id = ?')
+      .run(num(req.body.extra), s(req.body.extra_label).slice(0, 120), sh.id);
+    D.syncShipmentCost(sh.id);
+    // Changing the price pulls back a quote that was out with the client.
+    if (sh.quote_status === F.QUOTE_SENT || sh.quote_status === F.QUOTE_NO) {
+      db.prepare("UPDATE shipments SET quote_status = 'none', quote_sent_at = NULL WHERE id = ?").run(sh.id);
+    }
+  });
+  const m = D.shipmentMoney(sh.id);
+  res.flash(m.hasPrice
+    ? `Price saved: ${F.money(m.charged, res.locals.cur)} for ${sh.shipment_no}. Send it to the client when you are ready.`
+    : 'Price cleared. The client has no total to approve yet.');
+  res.redirect(back);
+});
+
+// The names offered when putting a cost on a shipment, kept in one place and added to as you work.
+r.post('/cost-labels', admin, (req, res) => {
+  const add = s(req.body.add).slice(0, 60);
+  const drop = s(req.body.remove);
+  let list = costLabels();
+  if (drop) list = list.filter((x) => x.toLowerCase() !== drop.toLowerCase());
+  if (add && !list.some((x) => x.toLowerCase() === add.toLowerCase())) list.push(add);
+  D.setSetting('cost_labels', list.join(', '));
+  res.flash(add ? `"${add}" is now in the list.` : drop ? `"${drop}" removed from the list.` : 'Nothing changed.');
+  res.redirect(s(req.body.back) || '/admin/costs#labels');
 });
 
 // Sends the costs to the client. Nothing past the inspection moves until they answer.
@@ -508,7 +551,7 @@ r.post('/shipments/:id/quote/send', admin, (req, res, next) => {
   if (!sh) return next();
   const back = `/admin/shipments/${sh.id}#money`;
   const m = D.shipmentMoney(sh.id);
-  if (!m.lines) { res.flash('Add at least one cost before sending it to the client.', 'err'); return res.redirect(back); }
+  if (!m.hasPrice) { res.flash('Set what the client pays before sending it to them.', 'err'); return res.redirect(back); }
   db.prepare("UPDATE shipments SET quote_status = 'sent', quote_sent_at = ?, quote_decided_at = NULL, quote_note = ?, quote_by = '' WHERE id = ?")
     .run(D.now(), s(req.body.note).slice(0, 300), sh.id);
   res.flash(`Costs sent to the client: ${F.money(m.charged, res.locals.cur)} for ${sh.shipment_no}. Nothing moves on until they approve it.`);
@@ -521,7 +564,7 @@ r.post('/shipments/:id/quote/accept', admin, (req, res, next) => {
   if (!sh) return next();
   const m = D.shipmentMoney(sh.id);
   const back = `/admin/shipments/${sh.id}#money`;
-  if (!m.lines) { res.flash('There is nothing to approve yet.', 'err'); return res.redirect(back); }
+  if (!m.hasPrice) { res.flash('There is no price for them to approve yet.', 'err'); return res.redirect(back); }
   db.prepare("UPDATE shipments SET quote_status = 'accepted', quote_decided_at = ?, quote_by = ? WHERE id = ?")
     .run(D.now(), `${req.user.name}, for the client`, sh.id);
   D.addEvent(sh.id, { status: sh.status, note: `Costs approved for the client by ${req.user.name}: ${F.money(m.charged, res.locals.cur)}.` }, req.user.name);
@@ -673,6 +716,7 @@ r.get('/costs', admin, (req, res) => {
   const billable = board.filter((x) => x.billable);
   const charged = sum(billable, (x) => x.cost);
   const spent = sum(board, (x) => x.spent);
+  const ourCost = sum(board, (x) => x.ourCost);
   const totals = D.clientTotals();
   const clients = db.prepare("SELECT * FROM users WHERE role = 'client' ORDER BY name").all().map((u) => {
     const c = totals.charged.get(u.id) || 0, sp = totals.spent.get(u.id) || 0, pd = totals.paid.get(u.id) || 0;
@@ -691,8 +735,9 @@ r.get('/costs', admin, (req, res) => {
     clients, payments,
     waiting: board.filter((x) => x.cost === null),
     pendingQuotes: board.filter((x) => x.quote_status === F.QUOTE_SENT),
+    labels: costLabels(),
     kpi: {
-      charged, spent, profit: charged - spent, margin: charged > 0 ? (charged - spent) / charged : null,
+      charged, spent, ourCost, profit: charged - spent, margin: charged > 0 ? (charged - spent) / charged : null,
       monthBilled: monthBilledSum, monthCount: monthBilled.length,
       spentMonth: sum(board.filter(inMonth), (x) => x.spent),
       paid: sum(clients, (x) => x.paid), owed: sum(clients, (x) => Math.max(0, x.balance)),
@@ -714,22 +759,21 @@ r.post('/cost', admin, (req, res) => {
     return res.redirect(back);
   }
   if (sh.quote_status === F.QUOTE_OK) {
-    res.flash(`${sh.shipment_no} has costs the client already approved. Reopen them on the shipment to change them.`, 'err');
+    res.flash(`${sh.shipment_no} has a price the client already approved. Reopen it on the shipment to change it.`, 'err');
     return res.redirect(back);
   }
   // The quick rows send only the amount, so courier and AWB stay as they were unless given.
   const keep = (field) => (req.body[field] === undefined ? sh[field] : s(req.body[field]));
   const paid = F.PAID_FROM.includes(req.body.paid_from) ? req.body.paid_from : sh.paid_from;
-  // One flat cost is kept as a single charge line, so the shipment's cost is always the sum of its lines.
+  // One flat amount is the price for the whole box, with no price on any single watch.
   D.tx(() => {
-    db.prepare("DELETE FROM charges WHERE shipment_id = ? AND watch_id IS NULL AND label = 'Shipping'").run(sh.id);
-    db.prepare('INSERT INTO charges(shipment_id, watch_id, label, amount, by_name, created_at) VALUES(?,NULL,?,?,?,?)')
-      .run(sh.id, 'Shipping', cost, req.user.name, D.now());
+    db.prepare('UPDATE watches SET price = NULL WHERE shipment_id = ?').run(sh.id);
+    db.prepare("UPDATE shipments SET price_extra = ?, price_extra_label = 'Shipping', courier = ?, awb = ?, paid_from = ? WHERE id = ?")
+      .run(cost, keep('courier'), keep('awb'), paid, sh.id);
     D.syncShipmentCost(sh.id);
-    db.prepare('UPDATE shipments SET courier = ?, awb = ?, paid_from = ? WHERE id = ?').run(keep('courier'), keep('awb'), paid, sh.id);
   });
   const total = D.shipmentMoney(sh.id).charged;
-  res.flash(`Cost saved: ${sh.shipment_no}, ${F.money(total, res.locals.cur)}.`);
+  res.flash(`Price saved: ${sh.shipment_no}, ${F.money(total, res.locals.cur)} for the client.`);
   res.redirect(back);
 });
 

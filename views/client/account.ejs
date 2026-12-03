@@ -37,10 +37,11 @@
       <td><%= x.watch_count %><div class="small muted"><%= x.watch_label %></div></td>
       <td class="muted nowrap"><%= fmtDay(x.collected_at) %></td>
       <td><span class="<%= chipClass(x.status) %>"><%= x.status %></span></td>
-      <td><% if (!x.lines) { %><span class="muted small">To be confirmed</span><% } else { %>
-        <% x.charges.forEach((c) => { %><div class="small"><%= c.label %><%= c.watch_no ? ', ' + c.watch_no : '' %> <b><%= money(c.amount, cur) %></b></div><% }) %>
+      <td><% if (!x.hasPrice) { %><span class="muted small">To be confirmed</span><% } else { %>
+        <% x.perWatch.forEach((w) => { if (w.price === null || w.price === undefined) return; %><div class="small"><%= w.watch_no %> <b><%= money(w.price, cur) %></b></div><% }) %>
+        <% if (x.extra !== null) { %><div class="small"><%= x.extraLabel %> <b><%= money(x.extra, cur) %></b></div><% } %>
       <% } %></td>
-      <td class="b nowrap"><%= x.lines ? money(x.charged, cur) : '—' %><% if (x.quote_status === 'sent') { %><div class="tiny"><span class="chip chip-amber">Needs your approval</span></div><% } else if (x.quote_status === 'declined') { %><div class="tiny"><span class="chip chip-coral">Not approved</span></div><% } %></td>
+      <td class="b nowrap"><%= x.hasPrice ? money(x.charged, cur) : '—' %><% if (x.quote_status === 'sent') { %><div class="tiny"><span class="chip chip-amber">Needs your approval</span></div><% } else if (x.quote_status === 'declined') { %><div class="tiny"><span class="chip chip-coral">Not approved</span></div><% } %></td>
     </tr>
     <% }) %>
     </tbody>
@@ -52,7 +53,7 @@
   <div class="row between" style="padding:0 6px"><h2>Cost by watch</h2><span class="small muted b"><%= watchLines.length %> watch<%= watchLines.length === 1 ? '' : 'es' %> in total</span></div>
   <% if (!watchLines.length) { %><p class="small muted" style="padding:0 6px">Each watch shows its own cost here once we have inspected it.</p><% } else { %>
   <div class="scroll"><table>
-    <thead><tr><th>Watch no.</th><th>Watch</th><th>Shipment</th><th>Sent</th><th>What the cost covers</th><th>Cost</th></tr></thead>
+    <thead><tr><th>Watch no.</th><th>Watch</th><th>Shipment</th><th>Sent</th><th>Cost</th></tr></thead>
     <tbody>
     <% watchLines.forEach((w) => { %>
     <tr>
@@ -60,9 +61,7 @@
       <td><%= w.watch %></td>
       <td class="muted"><%= w.shipment_no %></td>
       <td class="muted nowrap"><%= fmtDay(w.collected_at) %></td>
-      <td><% if (!w.lines.length) { %><span class="muted small">Part of the shipment total</span><% } else { %>
-        <% w.lines.forEach((c) => { %><div class="small"><%= c.label %> <b><%= money(c.amount, cur) %></b></div><% }) %><% } %></td>
-      <td class="b nowrap"><%= w.total ? money(w.total, cur) : '—' %></td>
+      <td class="b nowrap"><% if (w.price === null || w.price === undefined) { %><span class="muted small">Part of the shipment total</span><% } else { %><%= money(w.price, cur) %><% } %></td>
     </tr>
     <% }) %>
     </tbody>

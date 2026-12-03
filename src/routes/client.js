@@ -218,8 +218,11 @@ r.post('/shipments/:id/decline', (req, res, next) => {
 r.get('/shipments/:id', (req, res, next) => {
   const d = D.shipmentDetail(Number(req.params.id));
   if (!d || d.sh.client_id !== req.user.id) return next();
-  // What the shipment cost us is ours alone: the client's copy is rebuilt without it.
+  // What the shipment costs us, and the value we declare for it, are ours alone. The client's
+  // copy is rebuilt without the cost lines and without our declared value.
   res.render('shipment', { title: d.sh.watch_label, nav: 'shipments', ...d, staffView: false,
+    adminValue: null,
+    watches: d.watches.map((w) => ({ ...w, admin_value: null })),
     bill: D.shipmentMoney(d.sh.id, { watches: d.watches }) });
 });
 
@@ -261,7 +264,7 @@ r.get('/account', (req, res) => {
   for (const s0 of rows) {
     for (const w of s0.perWatch) {
       watchLines.push({ shipment_no: s0.shipment_no, sid: s0.id, collected_at: s0.collected_at, status: s0.status,
-        watch_no: w.watch_no, watch: [w.brand, w.watch].filter(Boolean).join(' '), total: w.total, lines: w.lines,
+        watch_no: w.watch_no, watch: [w.brand, w.watch].filter(Boolean).join(' '), price: w.price,
         quote_status: s0.quote_status });
     }
   }
