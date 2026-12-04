@@ -472,35 +472,6 @@ r.post('/docs/:id/delete', editor, (req, res, next) => {
 });
 
 // ---------- money: what we charge the client, and what the shipment costs us ----------
-// Costs are put on during the inspection: a line per watch, plus anything that covers the whole box.
-r.post('/shipments/:id/charges', admin, (req, res, next) => {
-  const sh = getShipment(req);
-  if (!sh) return next();
-  const amount = num(req.body.amount);
-  const label = s(req.body.label).slice(0, 120);
-  const back = `/admin/shipments/${sh.id}#money`;
-  if (amount === null || Number.isNaN(amount)) {
-    res.flash('Enter the amount for this cost.', 'err');
-    return res.redirect(back);
-  }
-  if (!label) { res.flash('Say what this cost is for.', 'err'); return res.redirect(back); }
-  const w = D.watchesOf(sh.id).find((x) => x.id === Number(req.body.watch_id));
-  // These are our own costs, never shown to the client, so they can be changed at any time.
-  db.prepare('INSERT INTO charges(shipment_id, watch_id, label, amount, by_name, created_at) VALUES(?,?,?,?,?,?)')
-    .run(sh.id, w ? w.id : null, label, amount, req.user.name, D.now());
-  rememberLabel(label);
-  res.flash(`${label}, ${F.money(amount, res.locals.cur)}, added to ${w ? w.watch_no : sh.shipment_no}.`);
-  res.redirect(back);
-});
-
-r.post('/charges/:id/delete', admin, (req, res, next) => {
-  const c = db.prepare('SELECT * FROM charges WHERE id = ?').get(Number(req.params.id));
-  if (!c) return next();
-  db.prepare('DELETE FROM charges WHERE id = ?').run(c.id);
-  res.flash('Cost line removed.');
-  res.redirect(`/admin/shipments/${c.shipment_id}#money`);
-});
-
 // What the client is charged: one figure per watch, plus one that covers the whole box.
 // It is ours to set, it is usually not the full cost, and it can be changed until they approve it.
 r.post('/shipments/:id/price', admin, (req, res, next) => {
@@ -595,6 +566,7 @@ r.post('/shipments/:id/expenses', admin, docUpload.single('invoice'), (req, res,
     return res.redirect(back);
   }
   const kind = F.EXPENSE_KINDS.includes(req.body.kind) ? req.body.kind : 'Other';
+  rememberLabel(label);
   db.prepare(`INSERT INTO expenses(shipment_id, kind, label, payee, amount, note, filename, mime, size, by_name, created_at)
     VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(
     sh.id, kind, label, s(req.body.payee).slice(0, 120), amount, s(req.body.note).slice(0, 300),
@@ -716,7 +688,6 @@ r.get('/costs', admin, (req, res) => {
   const billable = board.filter((x) => x.billable);
   const charged = sum(billable, (x) => x.cost);
   const spent = sum(board, (x) => x.spent);
-  const ourCost = sum(board, (x) => x.ourCost);
   const totals = D.clientTotals();
   const clients = db.prepare("SELECT * FROM users WHERE role = 'client' ORDER BY name").all().map((u) => {
     const c = totals.charged.get(u.id) || 0, sp = totals.spent.get(u.id) || 0, pd = totals.paid.get(u.id) || 0;
@@ -737,7 +708,7 @@ r.get('/costs', admin, (req, res) => {
     pendingQuotes: board.filter((x) => x.quote_status === F.QUOTE_SENT),
     labels: costLabels(),
     kpi: {
-      charged, spent, ourCost, profit: charged - spent, margin: charged > 0 ? (charged - spent) / charged : null,
+      charged, spent, profit: charged - spent, margin: charged > 0 ? (charged - spent) / charged : null,
       monthBilled: monthBilledSum, monthCount: monthBilled.length,
       spentMonth: sum(board.filter(inMonth), (x) => x.spent),
       paid: sum(clients, (x) => x.paid), owed: sum(clients, (x) => Math.max(0, x.balance)),

@@ -6,7 +6,7 @@
 
 <div class="tiles">
   <div class="tile t1"><div class="t-label">Charged to clients</div><div class="t-num"><%= money(kpi.charged, cur) %></div><div class="t-note"><%= money(kpi.monthBilled, cur) %> of it in <%= month %></div></div>
-  <div class="tile tile-amber t1"><div class="t-label">What it cost us</div><div class="t-num"><%= money(kpi.spent, cur) %></div><div class="t-note">invoices and commissions paid<%= kpi.ourCost ? ' \u00b7 ' + money(kpi.ourCost, cur) + ' worked out on the shipments' : '' %></div></div>
+  <div class="tile tile-amber t1"><div class="t-label">What it cost us</div><div class="t-num"><%= money(kpi.spent, cur) %></div><div class="t-note">invoices and commissions paid</div></div>
   <div class="tile <%= kpi.profit < 0 ? '' : 'tile-teal' %> t1"><div class="t-label">Profit</div><div class="t-num"><%= money(kpi.profit, cur) %></div><div class="t-note"><%= kpi.margin === null ? 'nothing charged yet' : Math.round(kpi.margin * 100) + '% margin' %></div></div>
   <div class="tile t1"><div class="t-label">Owed by clients</div><div class="t-num"><%= money(kpi.owed, cur) %></div><div class="t-note"><%= money(kpi.paid, cur) %> received so far</div></div>
 </div>
@@ -50,7 +50,7 @@
   <div class="row between"><h2>Every shipment, both sides</h2><span class="small muted b">Showing <%= board.length %> of <%= boardCount %></span></div>
   <% if (!board.length) { %><p class="small muted">No costs recorded yet.</p><% } else { %>
   <div class="scroll"><table>
-    <thead><tr><th>Shipment</th><th>Client</th><th>Watches</th><th>Approval</th><th>Client pays</th><th>Our cost</th><th>Invoices paid</th><th>Profit</th></tr></thead>
+    <thead><tr><th>Shipment</th><th>Client</th><th>Watches</th><th>Approval</th><th>Client pays</th><th>What it cost us</th><th>Profit</th></tr></thead>
     <tbody>
     <% board.forEach((x) => { %>
     <tr>
@@ -59,7 +59,6 @@
       <td><%= x.watch_count %><div class="small muted"><%= x.watch_label %></div></td>
       <td><span class="<%= quoteChip(x.quote_status) %>"><%= quoteLabel(x.quote_status) %></span></td>
       <td class="b nowrap"><%= money(x.cost, cur) %></td>
-      <td class="nowrap muted"><%= x.ourCost ? money(x.ourCost, cur) : '—' %></td>
       <td class="nowrap"><%= x.spent ? money(x.spent, cur) : '—' %><% if (x.expenseCount) { %><div class="tiny muted"><%= x.expenseCount %> line<%= x.expenseCount === 1 ? '' : 's' %></div><% } %></td>
       <td class="b nowrap" style="color:<%= x.billable && x.profit < 0 ? 'var(--coral-ink)' : 'inherit' %>"><% if (!x.billable) { %><span class="muted small">Not approved</span><% } else { %><%= money(x.profit, cur) %><% } %></td>
     </tr>

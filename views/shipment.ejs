@@ -125,80 +125,10 @@
 %>
 
 <% if (isAdmin) { %>
-<section id="money" class="tile stack" style="padding:30px;gap:20px">
-  <div class="row between" style="align-items:baseline">
-    <div><h2>What this shipment costs us</h2>
-      <p class="hint" style="margin-top:4px">Your own working-out while you inspect, watch by watch. <strong style="color:var(--ink)">The client never sees any of this.</strong> What they pay is set below.</p></div>
-  </div>
-
-  <% if (!bill.lines) { %>
-  <p class="small muted">No costs on this shipment yet. Add the first one below.</p>
-  <% } else { %>
-  <div class="stack" style="gap:12px">
-    <% bill.perWatch.forEach((w) => { %>
-    <div class="charge-w">
-      <div class="row between" style="flex-wrap:nowrap;gap:12px;align-items:baseline">
-        <div class="grow" style="min-width:0"><span class="no"><%= w.watch_no %></span> <b><%= [w.brand, w.watch].filter(Boolean).join(' ') %></b></div>
-        <b class="nowrap" style="font-size:18px"><%= w.cost ? money(w.cost, cur) : '—' %></b>
-      </div>
-      <% if (!w.lines.length) { %><div class="small muted">No cost on this watch yet.</div><% } %>
-      <% w.lines.forEach((c) => { %>
-      <div class="charge-line">
-        <span class="grow"><%= c.label %></span>
-        <span class="b nowrap"><%= money(c.amount, cur) %></span>
-        <form method="post" action="/admin/charges/<%= c.id %>/delete" data-confirm="Remove <%= c.label %>?"><button class="linkish small" aria-label="Remove <%= c.label %>">Remove</button></form>
-      </div>
-      <% }) %>
-    </div>
-    <% }) %>
-
-    <% if (bill.general.length) { %>
-    <div class="charge-w">
-      <div class="row between" style="flex-wrap:nowrap;gap:12px;align-items:baseline">
-        <div class="grow"><b>For the whole shipment</b></div>
-        <b class="nowrap" style="font-size:18px"><%= money(bill.generalCost, cur) %></b>
-      </div>
-      <% bill.general.forEach((c) => { %>
-      <div class="charge-line">
-        <span class="grow"><%= c.label %></span>
-        <span class="b nowrap"><%= money(c.amount, cur) %></span>
-        <form method="post" action="/admin/charges/<%= c.id %>/delete" data-confirm="Remove <%= c.label %>?"><button class="linkish small" aria-label="Remove <%= c.label %>">Remove</button></form>
-      </div>
-      <% }) %>
-    </div>
-    <% } %>
-
-    <div class="charge-total row between">
-      <span>What it costs us in all</span>
-      <b><%= money(bill.ourCost, cur) %></b>
-    </div>
-  </div>
-  <% } %>
-
-  <form class="panel" method="post" action="/admin/shipments/<%= sh.id %>/charges" style="margin:0">
-    <div><h3 style="font-size:18px">Add a cost</h3><p class="hint">What is this cost for, and which watch does it belong to?</p></div>
-    <div class="grid2">
-      <div><label class="lb" for="ch-watch">This cost is for</label>
-        <select id="ch-watch" name="watch_id" class="in">
-          <% watches.forEach((w) => { %><option value="<%= w.id %>"><%= w.watch_no %>, <%= [w.brand, w.watch].filter(Boolean).join(' ') %></option><% }) %>
-          <option value="">The whole shipment</option>
-        </select></div>
-      <div><label class="lb" for="ch-amt">Amount, <%= cur %></label>
-        <input id="ch-amt" name="amount" class="in" type="number" min="0" step="0.01" placeholder="0.00" required></div>
-    </div>
-    <div><label class="lb" for="ch-label">What is it for</label>
-      <input id="ch-label" name="label" class="in" list="charge-labels" placeholder="Freight" required maxlength="120" autocomplete="off">
-      <datalist id="charge-labels"><% priceLabels.forEach((l) => { %><option value="<%= l %>"><% }) %></datalist>
-      <p class="hint" style="margin-top:6px">Pick one of your own names or type a new one &mdash; a new one is added to the list for next time. <a class="b" href="/admin/costs#labels">Manage the list</a></p></div>
-    <div class="row"><button class="btn btn-primary">Add this cost</button>
-      <% if (bill.lines) { %><span class="small muted">Our cost so far <%= money(bill.ourCost, cur) %></span><% } %></div>
-  </form>
-</section>
-
 <section id="price" class="tile stack" style="padding:30px;gap:20px">
   <div class="row between" style="align-items:baseline">
     <div><h2>What the client pays</h2>
-      <p class="hint" style="margin-top:4px">The figure you give the client, which is yours to set and can be less than the cost above. Change it until they approve it.</p></div>
+      <p class="hint" style="margin-top:4px">The figure you give the client, which is yours to set and need not be what the shipment costs you. Change it until they approve it.</p></div>
     <span class="<%= quoteChip(q) %>"><%= quoteLabel(q) %></span>
   </div>
 
@@ -206,8 +136,7 @@
   <div class="stack" style="gap:12px">
     <% bill.perWatch.forEach((w) => { %>
     <div class="charge-line" style="border-top:0">
-      <span class="grow"><span class="no"><%= w.watch_no %></span> <%= [w.brand, w.watch].filter(Boolean).join(' ') %>
-        <span class="small muted">&mdash; cost us <%= w.cost ? money(w.cost, cur) : '—' %></span></span>
+      <span class="grow"><span class="no"><%= w.watch_no %></span> <%= [w.brand, w.watch].filter(Boolean).join(' ') %></span>
       <b class="nowrap"><%= w.price === null || w.price === undefined ? '—' : money(w.price, cur) %></b>
     </div>
     <% }) %>
@@ -224,11 +153,11 @@
   <% } else { %>
 
   <form class="stack" method="post" action="/admin/shipments/<%= sh.id %>/price" style="gap:14px">
-    <% watches.forEach((w) => { const mine = bill.perWatch.find((x) => x.id === w.id) || {}; %>
+    <% watches.forEach((w) => { %>
     <div class="price-row">
       <div class="grow" style="min-width:0">
         <label class="lb" for="pr-<%= w.id %>"><span class="no"><%= w.watch_no %></span> <%= [w.brand, w.watch].filter(Boolean).join(' ') %></label>
-        <div class="small muted">Cost us <%= mine.cost ? money(mine.cost, cur) : 'nothing recorded' %><%= w.value !== null ? ' · client declared ' + money(w.value, cur) : '' %></div>
+        <div class="small muted"><%= w.value === null ? 'No declared value' : 'Client declared ' + money(w.value, cur) %><%= w.admin_value === null || w.admin_value === undefined ? '' : ' · we declare ' + money(w.admin_value, cur) %></div>
       </div>
       <div style="flex:0 0 150px"><input id="pr-<%= w.id %>" name="price_<%= w.id %>" class="in" type="number" min="0" step="0.01" value="<%= num(w.price) %>" placeholder="0.00"></div>
     </div>
@@ -243,7 +172,7 @@
     </div>
     <div class="charge-total row between"><span>The client pays</span><b><%= bill.hasPrice ? money(bill.charged, cur) : '—' %></b></div>
     <div class="row"><button class="btn btn-primary">Save the price</button>
-      <% if (bill.hasPrice && bill.ourCost) { %><span class="small muted">Against <%= money(bill.ourCost, cur) %> of cost<%= bill.margin === null ? '' : ', ' + Math.round(bill.margin * 100) + '% on top' %></span><% } %></div>
+      <% if (bill.hasPrice && bill.spent) { %><span class="small muted">Against <%= money(bill.spent, cur) %> paid out<%= bill.realMargin === null ? '' : ', ' + Math.round(bill.realMargin * 100) + '% margin' %></span><% } %></div>
     <p class="hint" style="margin:0">Leave a box empty to charge nothing for that watch. Saving a change pulls back a price the client has not answered yet.</p>
   </form>
 
@@ -363,8 +292,9 @@
         <input id="x-amt" name="amount" class="in" type="number" min="0" step="0.01" placeholder="0.00" required></div>
     </div>
     <div><label class="lb" for="x-label">What is this cost for</label>
-      <input id="x-label" name="label" class="in" list="spend-labels" placeholder="Ferrari invoice 44812" required maxlength="140">
-      <datalist id="spend-labels"><option value="Ferrari invoice"><option value="Supplementary charge"><option value="Commission"><option value="Customs and duties"><option value="Insurance"><option value="Storage"></datalist></div>
+      <input id="x-label" name="label" class="in" list="spend-labels" placeholder="Ferrari invoice 44812" required maxlength="140" autocomplete="off">
+      <datalist id="spend-labels"><% (locals.labels || []).forEach((l) => { %><option value="<%= l %>"><% }) %></datalist>
+      <p class="hint" style="margin-top:6px">Pick one of your own names or type a new one &mdash; a new one is added to the list for next time. <a class="b" href="/admin/costs#labels">Manage the list</a></p></div>
     <div class="grid2">
       <div><label class="lb" for="x-payee">Paid to, for a commission</label>
         <input id="x-payee" name="payee" class="in" placeholder="Lawrence" maxlength="120"></div>
