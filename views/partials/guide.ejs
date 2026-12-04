@@ -1,0 +1,131 @@
+<%
+  // "What to do now": one sentence and one button, worked out from where the shipment stands.
+  // Staff get the next action. A client is told whose turn it is, and gets a button only when it is theirs.
+  const st = sh.status;
+  const at = stepIndex(st);
+  const q = sh.quote_status || 'none';
+  const hasPrice = !!(locals.bill && bill.hasPrice);
+  const accs = watches.flatMap((w) => w.accessories);
+  const unchecked = accs.filter((a) => accState(a) === 'open').length;
+  const noCondition = watches.filter((w) => !w.condition).length;
+  const isAdminUser = staffView && user.role === 'admin';
+  const events0 = events[0] || {};
+  // The text can carry names typed by staff (a courier, a tracking number), so it is escaped here.
+  const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const todo = (ok, text, href) => `<li class="${ok ? 'ok' : ''}"><span class="todo-mark">${ok ? icon('tick', 12, 3.2) : ''}</span>${href && !ok ? `<a href="${href}">${esc(text)}</a>` : `<span>${esc(text)}</span>`}</li>`;
+  const act = '/admin/shipments/' + sh.id;
+%>
+<% if (staffView) { %>
+<section class="guide" aria-label="What to do now">
+  <span class="guide-k">What to do now</span>
+
+  <% if (isClosed(st)) { %>
+    <h2>Delivered. Nothing left to do.</h2>
+    <p><%= sh.delivered_at ? 'Delivered ' + fmtDT(sh.delivered_at) : '' %><%= sh.signed_by ? ', signed by ' + sh.signed_by : '' %>.</p>
+
+  <% } else if (at === 0) { %>
+    <h2>Waiting for the watches to arrive</h2>
+    <p>Press the button when they reach you. The check starts from that moment and the client is told.</p>
+    <form method="post" action="<%= act %>/events"><input type="hidden" name="status" value="<%= RECEIVED %>">
+      <button class="btn btn-primary btn-big"><%- icon('check', 20, 2.4) %>The watches are here</button></form>
+
+  <% } else if (at === 1) { %>
+    <h2>Check the watches</h2>
+    <ul class="todo">
+      <%- todo(accs.length > 0 && unchecked === 0, unchecked ? `Tick what came with each watch (${unchecked} left)` : 'Everything that came is ticked', '#watch-' + watches[0].id) %>
+      <%- todo(noCondition === 0, noCondition ? 'Note the condition of each watch, with pictures' : 'Condition noted', '#inspection-' + watches[0].id) %>
+      <% if (isAdminUser) { %><%- todo(hasPrice, hasPrice ? 'Price set: ' + money(bill.charged, cur) : 'Set the price the client pays', '#price') %><% } %>
+    </ul>
+    <% if (canEdit) { %>
+    <form method="post" action="<%= act %>/ask">
+      <button class="btn btn-primary btn-big"><%- icon('arrow', 20, 2.4) %>Ask the client to approve</button></form>
+    <p class="guide-s">They see the pictures, the list<%= hasPrice ? ' and the price' : '' %>, and approve or tell you what is wrong.</p>
+    <% } else { %>
+    <form method="post" action="<%= act %>/events"><input type="hidden" name="status" value="<%= AWAIT_CONF %>">
+      <button class="btn btn-primary btn-big">Ask the client to approve</button></form>
+    <% } %>
+
+  <% } else if (st === DECLINED || q === 'declined') { %>
+    <h2>The client said no</h2>
+    <p class="guide-quote">“<%= st === DECLINED ? (events0.note || 'No reason given') : (sh.quote_note || 'The price is not right') %>”</p>
+    <p>Put it right below, then ask again.</p>
+    <% if (canEdit) { %><form method="post" action="<%= act %>/ask"><button class="btn btn-primary btn-big">Ask again</button></form><% } %>
+
+  <% } else if (st === AWAIT_CONF || (st === CONFIRMED && q !== 'accepted')) { %>
+    <% if (st === CONFIRMED && q === 'none') { %>
+    <h2>One thing left: the price</h2>
+    <p><%= sh.client_name %> approved what you received. Set the price and send it for approval.</p>
+    <% if (isAdminUser) { %><div class="row"><a class="btn" href="#price">Set the price</a><form method="post" action="<%= act %>/ask"><button class="btn btn-primary">Send the price</button></form></div><% } %>
+    <% } else { %>
+    <h2>Waiting for <%= sh.client_name %></h2>
+    <ul class="todo">
+      <%- todo(st === CONFIRMED, st === CONFIRMED ? 'They approved what you received' : 'Approve what you received') %>
+      <% if (hasPrice) { %><%- todo(q === 'accepted', (q === 'accepted' ? 'They approved the price: ' : 'Approve the price: ') + money(bill.charged, cur)) %><% } %>
+    </ul>
+    <p class="guide-s">Nothing for you to do until they answer. Packing opens when they approve.</p>
+    <% if (isAdminUser && hasPrice) { %>
+    <form method="post" action="<%= act %>/approved" data-confirm="Record that <%= sh.client_name %> approved everything? Use this when they told you by phone or message." data-yes="Yes, they approved">
+      <button class="btn">They approved by phone</button></form>
+    <% } %>
+    <% } %>
+
+  <% } else if (st === CONFIRMED) { %>
+    <h2>Approved. Ready to pack.</h2>
+    <p><%= sh.client_name %> approved everything<%= hasPrice ? ', including ' + money(bill.charged, cur) : '' %>.</p>
+    <form method="post" action="<%= act %>/events"><input type="hidden" name="status" value="<%= PACKING %>">
+      <button class="btn btn-primary btn-big"><%- icon('check', 20, 2.4) %>Start packing</button></form>
+
+  <% } else if (at === 3) { %>
+    <h2>Pack it and send it</h2>
+    <ul class="todo">
+      <%- todo(!!sh.courier, sh.courier ? 'Courier: ' + sh.courier : 'Choose the courier', '#booking') %>
+      <%- todo(!!sh.awb, sh.awb ? 'Tracking number: ' + sh.awb : 'Add the tracking number', '#booking') %>
+    </ul>
+    <div class="row">
+      <a class="btn" href="<%= act %>/print?auto=1" target="_blank" rel="noopener"><%- icon('print') %>Print the label</a>
+      <form method="post" action="<%= act %>/events"><input type="hidden" name="status" value="<%= IN_ROUTE %>">
+        <button class="btn btn-primary btn-big"><%- icon('truck', 20, 2.2) %>It has left</button></form>
+    </div>
+
+  <% } else { %>
+    <h2>On the way</h2>
+    <p>When it arrives, write who signed for it and press the button.</p>
+    <form class="row" method="post" action="<%= act %>/events" style="align-items:flex-end">
+      <input type="hidden" name="status" value="<%= DELIVERED %>">
+      <div style="flex:1 1 220px"><label class="lb" for="g-sign">Who signed for it</label><input id="g-sign" name="signed_by" class="in" placeholder="Name of the person who signed"></div>
+      <button class="btn btn-primary btn-big"><%- icon('check', 20, 2.4) %>Delivered</button>
+    </form>
+  <% } %>
+</section>
+
+<% } else { %>
+<%
+  const needConfirm = st === AWAIT_CONF;
+  const needPrice = q === 'sent' && hasPrice;
+%>
+<section class="guide <%= needConfirm || needPrice ? 'guide-you' : '' %>" aria-label="What happens now">
+  <span class="guide-k"><%= needConfirm || needPrice ? 'Your turn' : 'What happens now' %></span>
+  <% if (needConfirm || needPrice) { %>
+    <h2><%= needConfirm && needPrice ? 'Please check and approve' : needConfirm ? 'Please check what we received' : 'Please approve the price' %></h2>
+    <p><%= needConfirm ? 'We have checked your watches. Look through the pictures and the list below.' : '' %> <%= needPrice ? 'The price for this shipment is ' + money(bill.charged, cur) + '.' : '' %> We pack and send once you approve.</p>
+    <div class="row">
+      <form method="post" action="/client/shipments/<%= sh.id %>/approve"><button class="btn btn-primary btn-big"><%- icon('check', 20, 2.4) %>Approve<%= needPrice ? ' ' + money(bill.charged, cur) : '' %></button></form>
+      <a class="btn" href="#say-no">Something is wrong</a>
+    </div>
+  <% } else if (isClosed(st)) { %>
+    <h2>Delivered</h2><p><%= sh.delivered_at ? 'Delivered ' + fmtDT(sh.delivered_at) : '' %><%= sh.signed_by ? ', signed by ' + sh.signed_by : '' %>.</p>
+  <% } else if (at === 0) { %>
+    <h2>We are waiting for your watches</h2><p>As soon as they reach us we check them in, and you will see it here.</p>
+  <% } else if (at === 1) { %>
+    <h2>We are checking your watches</h2><p>We tick off everything that came, note the condition and take pictures. You will be asked to approve what we found.</p>
+  <% } else if (st === DECLINED || q === 'declined') { %>
+    <h2>We are looking into what you told us</h2><p>We will put it right and ask you to approve again.</p>
+  <% } else if (at <= 3 && st !== PACKING) { %>
+    <h2>Thank you, approved</h2><p>We are getting your shipment ready to pack.</p>
+  <% } else if (at === 3) { %>
+    <h2>We are packing your shipment</h2><p>You will see the courier and tracking number here as soon as it leaves.</p>
+  <% } else { %>
+    <h2>Your shipment is on the way</h2><p><%= [sh.courier, sh.awb ? 'tracking number ' + sh.awb : ''].filter(Boolean).join(', ') || 'We will post each update here.' %></p>
+  <% } %>
+</section>
+<% } %>

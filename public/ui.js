@@ -129,6 +129,19 @@
     }, every);
   });
 
+  // ---- a link or a redirect to something inside a folded section opens the section first ----
+  function reveal() {
+    var id = decodeURIComponent(location.hash.slice(1));
+    var el = id && document.getElementById(id);
+    if (!el) return;
+    var d = el.closest('details');
+    while (d) { d.open = true; d = d.parentElement && d.parentElement.closest('details'); }
+    if (el.tagName === 'DETAILS') el.open = true;
+    setTimeout(function () { el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 60);
+  }
+  window.addEventListener('hashchange', reveal);
+  reveal();
+
   // ---- toast ----
   var toastEl;
   function toast(text) {

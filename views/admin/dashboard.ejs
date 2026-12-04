@@ -3,10 +3,32 @@
 <div class="head">
   <h1>Shipments overview</h1>
   <span class="live" data-live="60"><i></i>Live<span class="live-at"></span></span>
-  <% if (canEdit) { %><a class="more" href="/admin/shipments/new">New shipment<%- icon('down', 18, 2.2) %></a><% } %>
 </div>
 
-<%- include('../partials/billed', { billed6 }) %>
+<% if (canEdit) { %>
+<a class="bigbar" href="/admin/shipments/new">
+  <span class="bigbar-ico"><%- icon('plus', 26, 2.6) %></span>
+  <span class="grow"><span class="bigbar-t">New shipment</span><span class="bigbar-s">Start here when watches arrive, or when a client asks you to collect.</span></span>
+  <span class="bigbar-go"><%- icon('arrow', 22, 2.4) %></span>
+</a>
+<% } %>
+
+<% if (requests.length) { %>
+<div class="tile stack">
+  <div class="row between" style="align-items:flex-start"><div><h2>Shipment requests</h2><p class="hint">Sent by clients from their portal. Make the shipment once you have the watches.</p></div><a class="b" href="/admin/requests">See all requests</a></div>
+  <% requests.forEach((q) => { %>
+  <div class="file-row">
+    <span class="ico ico-soft"><%- icon('truck') %></span>
+    <div class="grow"><div class="b"><%= q.watch_label %> · <%= q.client_no %> <%= q.client_name %></div><div class="small muted"><%= q.watch_items.length %> watch<%= q.watch_items.length === 1 ? '' : 'es' %><%= q.declared !== null ? ' · ' + money(q.declared, cur) : '' %> · <%= q.kind === 'dropoff' ? 'client sends them in' : 'collect ' + fmtDT(q.preferred_at) %><%= q.d_city ? ' · to ' + q.d_city : '' %></div></div>
+    <% if (canEdit) { %>
+    <a class="btn btn-sm" href="/admin/requests#r<%= q.id %>">Open</a>
+    <a class="btn btn-sm" href="/admin/shipments/new?request=<%= q.id %>">Make shipment</a>
+    <form method="post" action="/admin/requests/<%= q.id %>/dismiss" data-confirm="Dismiss this request? The client will see it was not taken up." data-yes="Yes, dismiss"><button class="btn btn-sm btn-danger">Close</button></form>
+    <% } %>
+  </div>
+  <% }) %>
+</div>
+<% } %>
 
 <div class="tabs">
   <% [['active', 'Active'], ['delivered', 'Delivered'], ['history', 'History']].forEach(([key, label]) => { %>
@@ -14,13 +36,26 @@
   <% }) %>
 </div>
 
+<div class="head" style="margin-top:6px">
+  <h2 class="big"><%= listTitle %></h2>
+  <a class="more" href="/admin/shipments?tab=<%= tab %>">Check all<%- icon('right', 18, 2.2) %></a>
+</div>
+<% if (!rows.length) { %>
+<div class="tile empty"><%= tab === 'active' ? 'No shipments are moving right now.' : 'Nothing here yet.' %><% if (canEdit) { %> <a class="b" href="/admin/shipments/new">Create a shipment</a><% } %></div>
+<% } else { %>
+<div class="cards"><% rows.forEach((s) => { %><%- include('../partials/shipcard', { s }) %><% }) %></div>
+<% if (totalShown > rows.length) { %><p class="small muted">Showing <%= rows.length %> of <%= totalShown %>. <a class="b" href="/admin/shipments?tab=<%= tab %>">See them all</a></p><% } %>
+<% } %>
+
 <details class="fold" data-fold="admin-kpis">
   <summary>
     <span class="fold-arrow"><%- icon('down', 20, 2.4) %></span>
-    <span class="grow">The numbers</span>
+    <span class="grow">Numbers and charts</span>
     <span class="small muted fold-peek"><%= kpi.active %> active<%= purse ? ' \u00b7 ' + money(purse.profit, cur) + ' profit' : '' %><%= kpi.attention ? ' \u00b7 ' + kpi.attention + ' need attention' : '' %></span>
   </summary>
   <div class="fold-body">
+<%- include('../partials/billed', { billed6 }) %>
+
 <div class="tiles">
   <div class="t2 stack" style="gap:20px">
     <div class="tiles">
@@ -46,7 +81,7 @@
       <% if (kpi.oldest) { %>
       <div style="flex:1 1 220px;min-width:0">
         <div style="font-size:26px;font-weight:700;line-height:1.15">Longest open: <%= kpi.oldestDur %></div>
-        <div class="muted" style="font-size:14px;margin-top:6px"><%= kpi.oldest.shipment_no %>, <%= kpi.oldest.watch_label %> is <%= kpi.oldest.status.toLowerCase() %>, <%= isAwaiting(kpi.oldest.status) ? 'accepted' : 'received' %> <%= fmtDay(kpi.oldest.collected_at) %>.</div>
+        <div class="muted" style="font-size:14px;margin-top:6px"><%= kpi.oldest.shipment_no %>, <%= kpi.oldest.watch_label %> is <%= say(kpi.oldest.status).toLowerCase() %>, <%= isAwaiting(kpi.oldest.status) ? 'accepted' : 'received' %> <%= fmtDay(kpi.oldest.collected_at) %>.</div>
       </div>
       <a class="btn btn-ghost" href="/admin/shipments/<%= kpi.oldest.id %>">Post update</a>
       <% } else { %>
@@ -86,34 +121,6 @@
 </div>
   </div>
 </details>
-
-<% if (requests.length) { %>
-<div class="tile stack">
-  <div class="row between" style="align-items:flex-start"><div><h2>Shipment requests</h2><p class="hint">Sent by clients from their portal. Make the shipment once you have the watches.</p></div><a class="b" href="/admin/requests">See all requests</a></div>
-  <% requests.forEach((q) => { %>
-  <div class="file-row">
-    <span class="ico ico-soft"><%- icon('truck') %></span>
-    <div class="grow"><div class="b"><%= q.watch_label %> · <%= q.client_no %> <%= q.client_name %></div><div class="small muted"><%= q.watch_items.length %> watch<%= q.watch_items.length === 1 ? '' : 'es' %><%= q.declared !== null ? ' · ' + money(q.declared, cur) : '' %> · <%= q.kind === 'dropoff' ? 'client sends them in' : 'collect ' + fmtDT(q.preferred_at) %><%= q.d_city ? ' · to ' + q.d_city : '' %></div></div>
-    <% if (canEdit) { %>
-    <a class="btn btn-sm" href="/admin/requests#r<%= q.id %>">Open</a>
-    <a class="btn btn-sm" href="/admin/shipments/new?request=<%= q.id %>">Make shipment</a>
-    <form method="post" action="/admin/requests/<%= q.id %>/dismiss" data-confirm="Dismiss this request? The client will see it was not taken up." data-yes="Yes, dismiss"><button class="btn btn-sm btn-danger">Close</button></form>
-    <% } %>
-  </div>
-  <% }) %>
-</div>
-<% } %>
-
-<div class="head" style="margin-top:6px">
-  <h2 class="big"><%= listTitle %></h2>
-  <a class="more" href="/admin/shipments?tab=<%= tab %>">Check all<%- icon('right', 18, 2.2) %></a>
-</div>
-<% if (!rows.length) { %>
-<div class="tile empty"><%= tab === 'active' ? 'No shipments are moving right now.' : 'Nothing here yet.' %><% if (canEdit) { %> <a class="b" href="/admin/shipments/new">Create a shipment</a><% } %></div>
-<% } else { %>
-<div class="cards"><% rows.forEach((s) => { %><%- include('../partials/shipcard', { s }) %><% }) %></div>
-<% if (totalShown > rows.length) { %><p class="small muted">Showing <%= rows.length %> of <%= totalShown %>. <a class="b" href="/admin/shipments?tab=<%= tab %>">See them all</a></p><% } %>
-<% } %>
 
 <%- include('../partials/mid') %>
 <%- include('../partials/calendar') %>

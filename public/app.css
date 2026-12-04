@@ -711,3 +711,45 @@ html.light .tile:not(.tile-teal):not(.tile-amber){background-image:radial-gradie
 .hero-cta{display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;padding:10px 16px 4px}
 .btn-hero{min-height:62px;padding:0 44px;font-size:18px;gap:12px}
 @media (max-width:520px){.btn-hero{width:100%;padding:0 20px;font-size:16px}}
+
+/* ---- simple flow: a tracker, one "what to do now" card, and a big start button ---- */
+.steps{list-style:none;margin:0;padding:0;display:flex;gap:6px;counter-reset:none}
+.step{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:8px;position:relative;text-align:center;font-size:12.5px;font-weight:700;color:var(--muted)}
+.step::before{content:'';position:absolute;top:15px;left:calc(-50% + 18px);right:calc(50% + 18px);height:3px;border-radius:3px;background:rgba(var(--g),.12)}
+.step:first-child::before{display:none}
+.step-done::before,.step-now::before{background:var(--teal)}
+.step-dot{position:relative;width:32px;height:32px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:rgba(var(--g),.08);border:1px solid var(--line);font-size:13px;font-weight:800}
+.step-done .step-dot{background:var(--teal);border-color:var(--teal);color:var(--on-fill)}
+.step-now{color:var(--ink)}
+.step-now .step-dot{background:var(--panel);border:2px solid var(--teal);color:var(--accent);--ping:rgba(var(--l),.5);animation:ping 1.8s infinite}
+.step-name{line-height:1.25}
+@media (max-width:620px){.step-name{display:none}.step-now .step-name{display:block;position:absolute;top:40px;white-space:nowrap}.steps{margin-bottom:22px}}
+.guide{position:relative;padding:26px 28px;border-radius:22px;border:1px solid rgba(var(--l),.4);background:linear-gradient(135deg,rgba(var(--l),.14),rgba(var(--l),.03));display:flex;flex-direction:column;gap:12px;align-items:flex-start}
+.guide-you{border-color:rgba(255,197,61,.6);background:linear-gradient(135deg,var(--amber-soft),transparent)}
+.guide-k{font-size:11px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--accent)}
+.guide-you .guide-k{color:var(--amber-ink)}
+.guide h2{font-size:26px;font-weight:700;letter-spacing:-.01em;line-height:1.15}
+.guide p{color:var(--muted);font-size:15px;max-width:640px}
+.guide-s{font-size:13px!important}
+.guide-quote{color:var(--ink)!important;font-weight:600;font-size:17px!important}
+.guide form{margin:0}
+.btn-big{min-height:58px;padding:0 28px;font-size:17px;border-radius:14px}
+.todo{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;font-size:15px;font-weight:600}
+.todo li{display:flex;align-items:center;gap:10px}
+.todo-mark{width:22px;height:22px;border-radius:50%;flex:none;display:inline-flex;align-items:center;justify-content:center;border:2px solid var(--field)}
+.todo .ok{color:var(--muted)}.todo .ok span:last-child{text-decoration:line-through;text-decoration-color:rgba(var(--g),.3)}
+.todo .ok .todo-mark{background:var(--teal);border-color:var(--teal);color:var(--on-fill)}
+.todo a{text-decoration:underline;text-underline-offset:3px}
+.bigbar{display:flex;align-items:center;gap:18px;padding:20px 24px;border-radius:22px;background:var(--teal);color:var(--on-fill);box-shadow:0 14px 40px rgba(185,246,65,.25);transition:transform .2s var(--ease),filter .2s,box-shadow .2s}
+.bigbar:hover{color:var(--on-fill);transform:translateY(-2px);filter:brightness(1.06);box-shadow:0 20px 50px rgba(185,246,65,.32)}
+.bigbar:active{transform:scale(.99)}
+.bigbar-ico{width:52px;height:52px;border-radius:16px;background:rgba(10,18,14,.14);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.bigbar-t{display:block;font-size:24px;font-weight:800;letter-spacing:-.01em;line-height:1.1}
+.bigbar-s{display:block;font-size:14px;font-weight:600;opacity:.75;margin-top:4px}
+.bigbar-go{display:inline-flex;transition:transform .2s var(--ease)}.bigbar:hover .bigbar-go{transform:translate(3px,-3px)}
+.fold-body>.panel,.fold-body>.tile{border:0;background:none;box-shadow:none;padding:0}
+html.light .fold-body>.panel,html.light .fold-body>.tile{background:none}
+.fold-body>.tile:hover{box-shadow:none;border:0}
+.right .fold{background:rgba(var(--g),.03)}
+.say-no>summary{cursor:pointer;font-weight:700;color:var(--muted);display:flex;align-items:center;gap:6px;list-style:none}
+.say-no>summary::-webkit-details-marker{display:none}

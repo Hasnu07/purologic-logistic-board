@@ -42,7 +42,7 @@
       <% if (nearest) { %>
       <div style="flex:1 1 220px;min-width:0">
         <div style="font-size:26px;font-weight:700;line-height:1.15"><%= isMoving(nearest.status) ? 'On the way' : 'Next to arrive' %></div>
-        <div class="muted" style="font-size:14px;margin-top:6px"><%= nearest.watch_label %>, <%= nearest.shipment_no %>, is <%= nearest.status.toLowerCase() %><%= nearest.last_location ? ' at ' + nearest.last_location : '' %>.<%= nearest.eta_note ? ' ' + nearest.eta_note + '.' : '' %></div>
+        <div class="muted" style="font-size:14px;margin-top:6px"><%= nearest.watch_label %>, <%= nearest.shipment_no %>, is <%= say(nearest.status).toLowerCase() %><%= nearest.last_location ? ' at ' + nearest.last_location : '' %>.<%= nearest.eta_note ? ' ' + nearest.eta_note + '.' : '' %></div>
       </div>
       <a class="btn btn-ghost" href="/client/shipments/<%= nearest.id %>">Track it</a>
       <% } else { %>
@@ -57,7 +57,7 @@
     <div class="muted" style="font-size:14px;margin-top:-8px">watch<%= active.length === 1 ? '' : 'es' %> in motion</div>
     <div class="stack" style="gap:12px;margin-top:6px">
       <% active.slice(0, 3).forEach((s) => { %>
-      <div><div class="row between small b" style="flex-wrap:nowrap;gap:8px"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><%= s.watch.split(' ').slice(0, 2).join(' ') %><%= s.watch_count > 1 ? ' +' + (s.watch_count - 1) : '' %>, <%= s.shipment_no %></span><span class="nowrap"><%= s.status %></span></div><div class="bar"><i style="width:<%= pct(s.status) %>%"></i></div></div>
+      <div><div class="row between small b" style="flex-wrap:nowrap;gap:8px"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><%= s.watch.split(' ').slice(0, 2).join(' ') %><%= s.watch_count > 1 ? ' +' + (s.watch_count - 1) : '' %>, <%= s.shipment_no %></span><span class="nowrap"><%= say(s.status) %></span></div><div class="bar"><i style="width:<%= pct(s.status) %>%"></i></div></div>
       <% }) %>
     </div>
     <a class="rb rb-amber" href="/client/shipments" aria-label="Open my shipments" style="margin-top:auto;align-self:flex-end"><%- icon('arrow', 18, 2.4) %></a>

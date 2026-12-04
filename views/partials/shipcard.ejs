@@ -2,7 +2,12 @@
   const base = user.role === 'client' ? '/client' : '/admin'; const staff = user.role !== 'client';
   const pct = isClosed(s.status) ? 100 : Math.round((stepOf(s.status) / 5) * 100);
   // The next step can be posted straight from the card. Delivered is left to the shipment page, where the signature goes.
-  const nextUp = staff && !isClosed(s.status) && NEXT_STATUS[s.status] !== DELIVERED ? NEXT_STATUS[s.status] : null;
+  const want = staff && !isClosed(s.status) ? NEXT_STATUS[s.status] : null;
+  // Asking the client goes through its own step, so the price goes with it. Packing waits for their yes.
+  const askNext = want === AWAIT_CONF && user.role !== 'courier';
+  const nextUp = !want || want === DELIVERED || (want === PACKING && s.quote_status !== 'accepted') || s.status === AWAIT_CONF ? null : want;
+  const nextWords = { [RECEIVED]: 'Watches are here', [AWAIT_CONF]: 'Ask the client', [PACKING]: 'Start packing', [IN_ROUTE]: 'It has left' };
+  const where = staff ? route(s) : (s.last_location || route(s));
 %>
 <article class="tile stack" style="padding:24px 26px">
   <div class="row between" style="align-items:flex-start;flex-wrap:nowrap">
@@ -10,8 +15,8 @@
     <span class="no small"><%= s.watch_no_label %></span>
   </div>
   <div class="row" style="gap:8px">
-    <span class="<%= chipClass(s.status) %>"><%= s.status %></span>
-    <span class="chip"><%= staff ? route(s) : (s.last_location || route(s)) %></span>
+    <span class="<%= chipClass(s.status) %>"><%= say(s.status) %></span>
+    <% if (where && where !== '—') { %><span class="chip"><%= where %></span><% } %>
     <% if (user.role !== 'courier') { %><span class="chip chip-coral-soft"><%= s.cost === null ? (staff ? 'No cost yet' : 'Cost to confirm') : money(s.cost, cur) %></span><% } %>
   </div>
   <div class="row" style="flex-wrap:nowrap;gap:12px" title="<%= pct %>% of the way"><div class="bar on-light grow" style="margin:0"><i style="width:<%= pct %>%"></i></div><span class="small muted b" style="min-width:36px;text-align:right"><%= pct %>%</span></div>
@@ -20,9 +25,8 @@
     <span class="row" style="gap:0;min-width:0;flex-wrap:nowrap"><span class="av"><%= initials(s.client_name) %></span><% if (s.courier) { %><span class="av av-coral" title="<%= s.courier %>"><%= initials(s.courier) %></span><% } %><span class="small muted" style="margin-left:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><%= s.client_name %>, <%= s.client_no %></span></span>
     <% } else { %><span class="small muted"><%= s.eta_note || s.shipment_no %></span><% } %>
     <span class="row" style="flex-wrap:nowrap">
-      <% if (staff && user.role !== 'courier') { %><a class="rb rb-line" href="/admin/shipments/<%= s.id %>/edit" aria-label="Edit <%= s.shipment_no %>"><%- icon('pencil', 16, 2.2) %></a><% } %>
-      <% if (nextUp) { %><form method="post" action="/admin/shipments/<%= s.id %>/events" data-confirm="Move <%= s.shipment_no %> to “<%= nextUp %>”? The client sees it right away." data-yes="Yes, post it" style="margin:0"><input type="hidden" name="status" value="<%= nextUp %>"><input type="hidden" name="back" value="overview"><button class="rb rb-line" aria-label="Post the next step for <%= s.shipment_no %>: <%= nextUp %>" title="Next step: <%= nextUp %>"><%- icon('check', 16, 2.4) %></button></form><% } %>
-      <a class="rb" href="<%= base %>/shipments/<%= s.id %>" aria-label="Open <%= s.shipment_no %>"><%- icon('arrow', 16, 2.4) %></a>
+      <% if (nextUp) { %><form method="post" action="/admin/shipments/<%= s.id %>/<%= askNext ? 'ask' : 'events' %>" data-confirm="<%= s.shipment_no %>: <%= (nextWords[nextUp] || say(nextUp)).toLowerCase() %>? The client sees it right away." data-yes="Yes" style="margin:0"><input type="hidden" name="status" value="<%= nextUp %>"><input type="hidden" name="back" value="overview"><button class="btn btn-sm"><%= nextWords[nextUp] || say(nextUp) %></button></form><% } %>
+      <a class="btn btn-sm btn-primary" href="<%= base %>/shipments/<%= s.id %>">Open</a>
     </span>
   </div>
 </article>

@@ -13,7 +13,7 @@
   <div class="tile row" style="flex-wrap:nowrap;gap:16px">
     <span class="ico ico-soft" style="width:56px;height:56px;border-radius:16px"><%- icon('watch', 24) %></span>
     <div class="grow"><h3 style="font-size:19px"><%= found.watch_label %></h3><div class="small muted"><%= found.watch_nos || found.watch_no %>, <%= found.shipment_no %>, <%= found.client_no %> <%= found.client_name %></div></div>
-    <span class="<%= chipClass(found.status) %>"><%= found.status %></span>
+    <span class="<%= chipClass(found.status) %>"><%= say(found.status) %></span>
   </div>
 
   <form class="stack" method="post" action="/admin/shipments/<%= found.id %>/events" enctype="multipart/form-data" style="gap:16px">
@@ -21,7 +21,7 @@
     <fieldset style="border:0;padding:0;margin:0">
       <legend class="lb" style="font-size:15px">New status</legend>
       <div class="pick">
-        <% STATUSES.forEach((st) => { %><label><input type="radio" name="status" value="<%= st %>" <%= st === NEXT_STATUS[found.status] ? 'checked' : '' %> required><span><%= st %></span></label><% }) %>
+        <% STATUSES.forEach((st) => { %><label><input type="radio" name="status" value="<%= st %>" <%= st === NEXT_STATUS[found.status] ? 'checked' : '' %> required><span><%= say(st) %></span></label><% }) %>
       </div>
     </fieldset>
     <div><label class="lb" for="u-where" style="font-size:15px">Location</label><input id="u-where" name="location" class="in" placeholder="Lisbon, Rua Augusta" style="height:52px"></div>
@@ -40,7 +40,7 @@
   <% recent.forEach((e) => { %>
   <a class="tile row" href="/admin/update?w=<%= encodeURIComponent(e.watch_no) %>" style="flex-wrap:nowrap;padding:16px 20px;gap:14px;color:var(--ink)">
     <i class="dot <%= stepOf(e.status) === 1 ? 'dot-coral' : '' %>"></i>
-    <span class="grow"><span class="b" style="display:block"><%= e.watch_no %>, <%= e.status %></span><span class="small muted" style="display:block"><%= [e.location, fmtDT(e.created_at)].filter(Boolean).join(', ') %></span></span>
+    <span class="grow"><span class="b" style="display:block"><%= e.watch_no %>, <%= say(e.status) %></span><span class="small muted" style="display:block"><%= [e.location, fmtDT(e.created_at)].filter(Boolean).join(', ') %></span></span>
   </a>
   <% }) %>
 </div>

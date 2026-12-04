@@ -15,15 +15,18 @@
 <nav class="crumbs" aria-label="Breadcrumb"><a href="<%= home %>"><%= staffView ? 'Shipments' : 'My shipments' %></a><%- icon('right', 16, 2.2) %><span><%= sh.shipment_no %></span></nav>
 
 <div>
-  <div class="row" style="gap:14px"><h1><%= many ? sh.shipment_no + ' · ' + watches.length + ' watches' : sh.watch %></h1><span class="<%= chipClass(sh.status) %>" style="font-size:14px;padding:8px 14px"><%= sh.status %></span></div>
+  <div class="row" style="gap:14px"><h1><%= many ? sh.shipment_no + ' · ' + watches.length + ' watches' : sh.watch %></h1><span class="<%= chipClass(sh.status) %>" style="font-size:14px;padding:8px 14px"><%= say(sh.status) %></span></div>
   <p class="sub"><%= many ? watches.map((w) => w.watch_no).join(', ') : 'Watch ' + sh.watch_no %> for <%= sh.client_name %>, <%= sh.client_no %>. <%= route(sh) === '—' ? '' : route(sh) + (sh.courier ? ' with ' + sh.courier : '') + '.' %></p>
   <% if (staffView) { %>
   <div class="row" style="margin-top:16px">
-    <a class="btn" style="min-height:48px" href="/admin/shipments/<%= sh.id %>/print?auto=1" target="_blank" rel="noopener"><%- icon('print') %>Auto print, A4</a>
-    <% if (canEdit) { %><a class="btn btn-primary" href="/admin/shipments/<%= sh.id %>/edit">Edit shipment</a><% } %>
+    <a class="btn" style="min-height:48px" href="/admin/shipments/<%= sh.id %>/print?auto=1" target="_blank" rel="noopener"><%- icon('print') %>Print label and sheet</a>
+    <% if (canEdit) { %><a class="btn" href="/admin/shipments/<%= sh.id %>/edit">Edit details</a><% } %>
   </div>
   <% } %>
 </div>
+
+<%- include('partials/steps', { status: sh.status }) %>
+<%- include('partials/guide', { sh, watches, events, staffView, canEdit }) %>
 
 <div class="tiles">
   <section class="tile t1 stack" style="flex-basis:260px">
@@ -48,7 +51,7 @@
     <div style="border-top:1px solid rgba(255,255,255,.3);margin-top:auto;padding-top:16px" class="stack">
       <% if (isAdmin) { %><div class="kv"><span>We declare</span><b><%= adminValue === null ? 'Not set' : money(adminValue, cur) %></b></div><% } %>
       <% if (showCost) { %><div class="kv"><span><%= staffView ? 'The client pays' : 'Shipment cost' %></span><b><%= sh.cost === null ? 'To be confirmed' : money(sh.cost, cur) %></b></div><% } %>
-      <div class="kv"><span>AWB</span><b><%= sh.awb || '—' %></b></div>
+      <div class="kv"><span>Tracking number</span><b><%= sh.awb || '—' %></b></div>
       <div class="kv"><span><%= isClosed(sh.status) ? 'Received to ' + sh.status.toLowerCase() : isAwaiting(sh.status) ? 'Waiting for the watches' : 'Time since received' %></span><b><%= elapsed %></b></div>
     </div>
   </section>
@@ -120,11 +123,13 @@
   const q = sh.quote_status || 'none';
   const waitingOnClient = q === 'sent';
   const locked = q === 'accepted';
-  const priceLabels = locals.labels || [];
   const num = (v) => (v === null || v === undefined ? '' : v);
 %>
 
 <% if (isAdmin) { %>
+<details class="fold" id="fold-money" <%= stepIndex(sh.status) <= 2 ? 'open' : '' %>>
+  <summary><span class="fold-arrow"><%- icon('down', 20, 2.4) %></span><span class="grow">The price the client pays</span><span class="small muted fold-peek"><%= bill.hasPrice ? money(bill.charged, cur) : 'No price yet' %></span></summary>
+  <div class="fold-body stack" style="gap:20px">
 <section id="price" class="tile stack" style="padding:30px;gap:20px">
   <div class="row between" style="align-items:baseline">
     <div><h2>What the client pays</h2>
@@ -195,6 +200,8 @@
   <% } %>
   <% } %>
 </section>
+  </div>
+</details>
 <% } %>
 
 <% if (!staffView && bill.hasPrice) { %>
@@ -254,6 +261,9 @@
 <% } %>
 
 <% if (isAdmin) { %>
+<details class="fold" id="fold-spend">
+  <summary><span class="fold-arrow"><%- icon('down', 20, 2.4) %></span><span class="grow">What you paid out: invoices and commissions</span></summary>
+  <div class="fold-body">
 <section id="spend" class="tile stack" style="padding:30px;gap:20px">
   <div class="row between" style="align-items:baseline">
     <div><h2>Invoices and commissions we paid</h2><p class="hint" style="margin-top:4px">The money actually paid out on this shipment, with the invoice attached. The client never sees any of this.</p></div>
@@ -305,6 +315,8 @@
     <button class="btn btn-primary btn-wide">Record this cost</button>
   </form>
 </section>
+  </div>
+</details>
 <% } %>
 
 <section id="docs" class="tile stack" style="padding:30px;gap:4px">
@@ -335,7 +347,7 @@
   <div class="slot">
     <span class="time"><%= fmtTime(e.created_at) %></span>
     <div class="<%= toneClass(e.status) %>">
-      <div class="row between" style="flex-wrap:nowrap;align-items:flex-start"><span class="t" style="font-size:17px"><%= e.status %></span><% if (e.dur) { %><span class="dur"><%= e.dur %></span><% } %></div>
+      <div class="row between" style="flex-wrap:nowrap;align-items:flex-start"><span class="t" style="font-size:17px"><%= say(e.status) %></span><% if (e.dur) { %><span class="dur"><%= e.dur %></span><% } %></div>
       <div class="s" style="font-size:14px"><%= [e.location, fmtDay(e.created_at), staffView ? e.by_name : ''].filter(Boolean).join(', ') %></div>
       <% if (e.note) { %><div class="ev-note"><%= e.note %></div><% } %>
       <% if (e.files.length) { %>
@@ -352,29 +364,40 @@
   </div>
   <% }) %>
 </div>
-<% if (!staffView && sh.status === AWAIT_CONF) { %>
+<% if (!staffView && (sh.status === AWAIT_CONF || (q === 'sent' && bill.hasPrice))) { %>
 <div class="panel confirm-panel" id="confirm">
-  <div><h2>Please confirm what we received</h2><p class="hint">We have checked your shipment. Look through the pictures and the list for each watch. If everything is as you sent it, accept. If something is missing or wrong, decline and tell us what.</p></div>
-  <form method="post" action="/client/shipments/<%= sh.id %>/confirm"><button class="btn btn-primary btn-wide">Accept, everything is right</button></form>
-  <form method="post" action="/client/shipments/<%= sh.id %>/decline" class="stack" style="gap:10px">
-    <label class="lb" for="dec-reason">Or decline, and tell us why</label>
-    <textarea id="dec-reason" name="reason" class="in" rows="2" minlength="3" maxlength="300" required placeholder="Missing clasp link, wrong warranty card"></textarea>
-    <div><button class="btn btn-danger">Decline</button></div>
-  </form>
+  <div><h2>Your turn</h2><p class="hint"><%= sh.status === AWAIT_CONF ? 'Look through the pictures and the list for each watch.' : '' %> <%= q === 'sent' && bill.hasPrice ? 'The price for this shipment is ' + money(bill.charged, cur) + '.' : '' %> If everything is right, approve and we pack it.</p></div>
+  <form method="post" action="/client/shipments/<%= sh.id %>/approve"><button class="btn btn-primary btn-wide">Approve<%= q === 'sent' && bill.hasPrice ? ' ' + money(bill.charged, cur) : '' %></button></form>
+  <details class="say-no" id="say-no">
+    <summary><span class="fold-arrow"><%- icon('down', 16, 2.4) %></span>Something is wrong</summary>
+    <% if (sh.status === AWAIT_CONF) { %>
+    <form method="post" action="/client/shipments/<%= sh.id %>/decline" class="stack" style="gap:10px;margin-top:10px">
+      <label class="lb" for="dec-reason">Tell us what is missing or wrong</label>
+      <textarea id="dec-reason" name="reason" class="in" rows="2" minlength="3" maxlength="300" required placeholder="Missing clasp link, wrong warranty card"></textarea>
+      <div><button class="btn btn-danger">Send, do not approve</button></div>
+    </form>
+    <% } else { %>
+    <form method="post" action="/client/shipments/<%= sh.id %>/costs/decline" class="stack" style="gap:10px;margin-top:10px">
+      <label class="lb" for="dec-reason">Tell us what is wrong with the price</label>
+      <textarea id="dec-reason" name="note" class="in" rows="2" maxlength="300" placeholder="The insurance was supposed to be included"></textarea>
+      <div><button class="btn btn-danger">Send, do not approve</button></div>
+    </form>
+    <% } %>
+  </details>
 </div>
-<% } %>
-<% if (staffView && sh.status === DECLINED) { %>
-<div class="note note-coral" style="display:block"><div class="t">The client declined</div><div class="s" style="font-size:14px;color:var(--ink);margin-top:4px">“<%= events[0].note %>”. Put it right, then post Awaiting confirmation to ask again.</div></div>
 <% } %>
 <% if (canEdit && events.length > 1) { %>
 <form method="post" action="/admin/shipments/<%= sh.id %>/events/undo" data-confirm="Remove the latest tracking update? The shipment goes back to the status before it." data-yes="Yes, remove it"><button class="linkish small">Remove the latest update (posted by mistake)</button></form>
 <% } %>
 
 <% if (staffView) { %>
+<details class="fold" id="fold-update">
+  <summary><span class="fold-arrow"><%- icon('down', 20, 2.4) %></span><span class="grow">Post a different update</span></summary>
+  <div class="fold-body">
 <form class="panel" method="post" action="/admin/shipments/<%= sh.id %>/events" enctype="multipart/form-data">
-  <div><h2>Post an update</h2><p class="hint">The client sees it right away and the time tracker restarts.</p></div>
+  <div><p class="hint">For a note, a location or a file, or to move to a step other than the next one. The client sees it right away.</p></div>
   <div><label class="lb" for="u-status">New status</label>
-    <select id="u-status" name="status" class="in"><% STATUSES.forEach((st) => { %><option <%= st === NEXT_STATUS[sh.status] ? 'selected' : '' %>><%= st %></option><% }) %></select></div>
+    <select id="u-status" name="status" class="in"><% STATUSES.forEach((st) => { %><option value="<%= st %>" <%= st === NEXT_STATUS[sh.status] ? 'selected' : '' %>><%= say(st) %></option><% }) %></select></div>
   <div><label class="lb" for="u-where">Location</label><input id="u-where" name="location" class="in" placeholder="Lisbon, courier van 3"></div>
   <div><label class="lb" for="u-note">Note for the client, optional</label><textarea id="u-note" name="note" class="in" rows="2" placeholder="Signature required at delivery"></textarea></div>
   <div><label class="lb" for="u-sign">Signed by, when delivered</label><input id="u-sign" name="signed_by" class="in" placeholder="Name of the person who signed"></div>
@@ -382,23 +405,33 @@
     <p class="hint" style="margin-top:6px">Shown on this update and in the shipment documents. The client can open them.</p></div>
   <div class="row"><button class="btn btn-primary">Post update</button><span class="small muted">Last update <%= fmtDT(events[0].created_at) %></span></div>
 </form>
+  </div>
+</details>
 <% } %>
 
 <% if (isAdmin) { %>
+<details class="fold" id="booking" <%= sh.status === PACKING ? 'open' : '' %>>
+  <summary><span class="fold-arrow"><%- icon('down', 20, 2.4) %></span><span class="grow">Courier and tracking number</span><span class="small muted fold-peek"><%= sh.courier || 'Not chosen' %></span></summary>
+  <div class="fold-body">
 <form class="panel" method="post" action="/admin/cost">
-  <div><h2>Courier booking</h2><p class="hint">Who is carrying it, the tracking number, and how the client pays. The amounts live under Shipment costs above.</p></div>
+  <div><p class="hint">Who is carrying it, the tracking number, and how the client pays.</p></div>
   <input type="hidden" name="shipment_id" value="<%= sh.id %>"><input type="hidden" name="back" value="shipment">
   <div><label class="lb" for="c-courier">Courier</label><input id="c-courier" name="courier" class="in" list="couriers" value="<%= sh.courier %>"><datalist id="couriers"><% COURIERS.forEach((c) => { %><option value="<%= c %>"><% }) %></datalist></div>
-  <div><label class="lb" for="c-awb">AWB or tracking no.</label><input id="c-awb" name="awb" class="in" value="<%= sh.awb %>"></div>
+  <div><label class="lb" for="c-awb">Tracking number</label><input id="c-awb" name="awb" class="in" value="<%= sh.awb %>"></div>
   <div class="grid2">
     <div><label class="lb" for="c-cost">One flat price for the client, <%= cur %></label><input id="c-cost" name="cost" class="in" type="number" min="0" step="0.01" value="<%= bill.extra === null ? '' : bill.extra %>" required></div>
     <div><label class="lb" for="c-paid">Paid from</label><select id="c-paid" name="paid_from" class="in"><% PAID_FROM.forEach((p) => { %><option <%= p === sh.paid_from ? 'selected' : '' %>><%= p %></option><% }) %></select></div>
   </div>
   <div><button class="btn">Save booking</button><p class="hint" style="margin-top:8px">A flat amount saved here becomes the whole price and clears any price set per watch. Our own costs are not touched.</p></div>
 </form>
+  </div>
+</details>
 <% } %>
 
 <% if (isAdmin && locals.tally) { %>
+<details class="fold" id="fold-danger">
+  <summary><span class="fold-arrow"><%- icon('down', 20, 2.4) %></span><span class="grow">Delete this shipment</span></summary>
+  <div class="fold-body">
 <form id="danger" class="panel danger-zone" method="post" action="/admin/shipments/<%= sh.id %>/delete">
   <div><h2 style="color:var(--coral-ink)">Delete this shipment</h2>
     <p class="hint">This removes <strong style="color:var(--ink)"><%= sh.shipment_no %></strong> and everything on it:
@@ -413,5 +446,7 @@
     <input id="del-confirm" name="confirm" class="in" autocomplete="off" placeholder="<%= sh.shipment_no %>" required></div>
   <div><button class="btn btn-danger">Delete <%= sh.shipment_no %> for good</button></div>
 </form>
+  </div>
+</details>
 <% } %>
 <%- include('partials/bottom') %>

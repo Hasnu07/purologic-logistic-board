@@ -28,9 +28,6 @@
     <span class="av av-lg <%= isClient ? 'av-coral' : isCourier ? 'av-amber' : 'av-teal' %>"><%= initials(user.name) %></span>
     <span><span class="me-name"><%= user.name %></span><span class="me-role"><%= isClient ? 'Client ' + user.number : ROLE_LABEL[user.role] + ' ' + user.number %> · <%= deviceCount %> device<%= deviceCount === 1 ? '' : 's' %></span></span>
   </a>
-  <% if (bar && !user.must_change) { bar.forEach((b) => { %>
-  <a class="stat" href="<%= b.href %>"><span class="stat-k"><%= b.label %><% if (b.note) { %><span class="<%= b.tone === 'bad' ? 'stat-bad' : 'stat-good' %>"><%= b.note %></span><% } %></span><span class="stat-v"><%= b.value %></span></a>
-  <% }) } %>
 
   <div class="topbar-end">
     <% if (!user.must_change) { %>
@@ -39,7 +36,6 @@
       <% if (sr.tab) { %><input type="hidden" name="tab" value="<%= sr.tab %>"><% } %>
       <span class="search-ico"><%- icon('search', 18) %></span>
       <input id="q" name="q" class="in" type="search" value="<%= locals.q || '' %>" placeholder="<%= sr.placeholder %>">
-      <button type="button" class="kbd" data-jump title="Jump anywhere" aria-label="Open quick jump">Ctrl K</button>
     </form>
     <% if (!isClient && !isCourier) { const n = locals.alerts || 0; %>
     <a class="bell" href="/admin/shipments?tab=attention" aria-label="<%= n ? n + ' shipments need attention' : 'Nothing needs attention' %>" title="<%= n ? n + ' need attention' : 'Nothing needs attention' %>"><%- icon('bell', 18, 2) %><% if (n) { %><i></i><% } %></a>
