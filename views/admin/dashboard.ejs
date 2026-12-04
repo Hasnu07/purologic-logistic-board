@@ -13,6 +13,42 @@
 </a>
 <% } %>
 
+<% if (purse) { %>
+<div class="tiles money-cards">
+  <a class="tile t1 stack" href="/admin/costs#board">
+    <div class="t-label">Spent on shipments</div>
+    <div class="t-num"><%= money(purse.spent, cur) %></div>
+    <div class="t-note"><%= purse.spentCount ? purse.spentCount + ' shipment' + (purse.spentCount === 1 ? '' : 's') + ' with costs \u00b7 see each one' : 'nothing paid out yet' %></div>
+  </a>
+  <a class="tile tile-amber t1 stack" href="/admin/costs#clients">
+    <div class="t-label">Clients owe us</div>
+    <div class="t-num"><%= money(purse.owed, cur) %></div>
+    <div class="t-note"><%= purse.owing ? 'across ' + purse.owing + ' client' + (purse.owing === 1 ? '' : 's') + ' \u00b7 see who' : 'everyone is settled' %></div>
+  </a>
+  <a class="tile <%= purse.profit < 0 ? '' : 'tile-teal' %> t1 stack" href="/admin/costs">
+    <div class="t-label">Profit, all shipments</div>
+    <div class="t-num"><%= money(purse.profit, cur) %></div>
+    <div class="t-note"><%= purse.margin === null ? 'nothing charged yet' : Math.round(purse.margin * 100) + '% margin on ' + money(purse.charged, cur) %></div>
+  </a>
+  <a class="tile t1 stack" href="/admin/costs#paid">
+    <div class="t-label">Clients paid, <%= kpi.month %></div>
+    <div class="t-num"><%= money(purse.paidMonth, cur) %></div>
+    <div class="t-note"><%= money(purse.paidAll, cur) %> all time &middot; see it month by month</div>
+  </a>
+</div>
+
+<div class="strip">
+  <a class="strip-item" href="/admin/shipments?tab=active">
+    <span class="strip-n"><%= kpi.moving %></span>
+    <span class="strip-k">shipment<%= kpi.moving === 1 ? '' : 's' %> in transit</span>
+  </a>
+  <a class="strip-item" href="/admin?tab=delivered">
+    <span class="strip-n"><%= kpi.deliveredMonth %></span>
+    <span class="strip-k">completed in <%= kpi.month %></span>
+  </a>
+</div>
+<% } %>
+
 <% if (requests.length) { %>
 <div class="tile stack">
   <div class="row between" style="align-items:flex-start"><div><h2>Shipment requests</h2><p class="hint">Sent by clients from their portal. Make the shipment once you have the watches.</p></div><a class="b" href="/admin/requests">See all requests</a></div>

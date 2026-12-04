@@ -118,9 +118,13 @@ r.get('/', (req, res) => {
     const totals = D.clientTotals();
     let owed = 0;
     for (const [id, c] of totals.charged) owed += Math.max(0, c - (totals.paid.get(id) || 0));
+    const ym = new Date().toISOString().slice(0, 7);
     purse = { charged, spent: spentAll, profit: charged - spentAll, owed,
       margin: charged > 0 ? (charged - spentAll) / charged : null,
-      spentMonth: sum(board.filter((x) => new Date(x.collected_at) >= month), (x) => x.spent) };
+      spentMonth: sum(board.filter((x) => new Date(x.collected_at) >= month), (x) => x.spent),
+      spentCount: board.filter((x) => x.spent > 0).length,
+      owing: [...totals.charged.keys()].filter((id) => (totals.charged.get(id) || 0) - (totals.paid.get(id) || 0) > 0).length,
+      paidMonth: D.paidIn(ym), paidAll: sum([...totals.paid.values()], (x) => x) };
   }
   res.render('admin/dashboard', {
     title: 'Overview', nav: 'overview', tab, rows: shown.slice(0, 6), totalShown: shown.length, requests, purse,
@@ -750,7 +754,7 @@ r.get('/costs', admin, (req, res) => {
     clients, payments,
     waiting: board.filter((x) => x.cost === null),
     pendingQuotes: board.filter((x) => x.quote_status === F.QUOTE_SENT),
-    labels: costLabels(),
+    labels: costLabels(), paid: D.paidByMonth(12), thisMonth: D.paidIn(new Date().toISOString().slice(0, 7)),
     kpi: {
       charged, spent, profit: charged - spent, margin: charged > 0 ? (charged - spent) / charged : null,
       monthBilled: monthBilledSum, monthCount: monthBilled.length,
@@ -821,6 +825,38 @@ r.post('/payments/:id/delete', admin, (req, res, next) => {
   db.prepare('DELETE FROM payments WHERE id = ?').run(pay.id);
   res.flash('Payment removed.');
   res.redirect(s(req.body.back) || '/admin/costs');
+});
+
+// ---------- the quotation a client is shown before anything is inspected ----------
+r.get('/quotation', admin, (req, res) => {
+  const set = D.getSettings();
+  const rates = F.quoteRates(set);
+  // A few shapes of shipment, priced by the rates as they stand, so the effect is visible.
+  const examples = [[1, 5000], [1, 25000], [2, 60000], [3, 120000], [5, 400000]]
+    .map(([n, value]) => ({ n, value, total: F.quoteFor(set, n, value) }));
+  const waiting = D.requestsFor({ status: 'open' }).map((q) => ({ ...q, quote: F.quoteFor(set, q.watch_items.length, q.declared || 0) }));
+  res.render('admin/quotation', {
+    title: 'Quotation', nav: 'quotation', rates, on: F.quotesOn(set), examples, waiting,
+    note: set.quote_note
+  });
+});
+
+r.post('/quotation', admin, (req, res) => {
+  const fields = { quote_base: 'base fee', quote_per_watch: 'fee per watch', quote_pct: 'percentage', quote_min: 'minimum' };
+  for (const key of Object.keys(fields)) {
+    const v = num(req.body[key]);
+    if (Number.isNaN(v)) {
+      res.flash(`The ${fields[key]} has to be a number.`, 'err');
+      return res.redirect('/admin/quotation');
+    }
+    D.setSetting(key, v === null ? 0 : v);
+  }
+  D.setSetting('quote_note', s(req.body.quote_note).slice(0, 400));
+  const set = D.getSettings();
+  res.flash(F.quotesOn(set)
+    ? `Quotation rates saved. A shipment of 2 watches worth ${F.money(60000, res.locals.cur)} now quotes ${F.money(F.quoteFor(set, 2, 60000), res.locals.cur)}.`
+    : 'Quotation rates cleared. Clients will not be shown an estimate.');
+  res.redirect('/admin/quotation');
 });
 
 // ---------- reports ----------

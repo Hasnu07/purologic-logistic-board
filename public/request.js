@@ -29,6 +29,29 @@
     box.textContent = any
       ? new Intl.NumberFormat('en-US', { style: 'currency', currency: box.dataset.cur || 'USD', maximumFractionDigits: 0 }).format(sum)
       : '—';
+    quote(n, sum);
+  }
+
+  // The quotation, worked out the same way the server does it, so it moves as the client types.
+  function quote(watches, declared) {
+    var card = document.querySelector('[data-quote]');
+    if (!card) return;
+    var d = card.dataset;
+    var num = function (v) { var x = parseFloat(v); return isNaN(x) || x < 0 ? 0 : x; };
+    var raw = num(d.base) + num(d.per) * Math.max(0, watches) + (num(d.pct) / 100) * Math.max(0, declared);
+    var total = Math.max(num(d.min), Math.round(raw * 100) / 100);
+    var out = card.querySelector('[data-quote-total]');
+    var sub = card.querySelector('[data-quote-sub]');
+    if (out) {
+      out.textContent = new Intl.NumberFormat('en-US', {
+        style: 'currency', currency: d.cur || 'USD',
+        maximumFractionDigits: Math.abs(total - Math.round(total)) < 0.005 ? 0 : 2
+      }).format(total);
+    }
+    if (sub) {
+      sub.textContent = 'For ' + watches + ' watch' + (watches === 1 ? '' : 'es')
+        + (declared > 0 ? ' worth ' + new Intl.NumberFormat('en-US', { style: 'currency', currency: d.cur || 'USD', maximumFractionDigits: 0 }).format(declared) : '');
+    }
   }
 
   // The "what are you sending" ticks follow the brand, keeping anything already ticked that the new list also has.

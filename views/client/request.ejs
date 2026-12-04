@@ -95,6 +95,20 @@
   <div class="kv"><span>Watches</span><b data-count>1</b></div>
   <div style="border-top:1px solid rgba(255,255,255,.3);padding-top:12px;font-size:14px">The declared value is what the insurance is based on. Add up every watch honestly &mdash; it is what we insure the box for.</div>
 </div>
+
+<% if (quotesOn(settings)) { const r = quoteRates(settings); %>
+<div class="tile stack quote-card" data-quote
+     data-base="<%= r.base %>" data-per="<%= r.per %>" data-pct="<%= r.pct %>" data-min="<%= r.min %>" data-cur="<%= cur %>">
+  <div class="b">Your quotation</div>
+  <div class="t-big" style="font-size:44px" data-quote-total><%= money(quoteFor(settings, 1, 0), cur) %></div>
+  <div class="small muted" data-quote-sub>For 1 watch</div>
+  <div style="border-top:1px solid var(--line);padding-top:12px" class="stack">
+    <p class="small"><strong style="color:var(--ink)">This quotation will be revised by the admin.</strong>
+      This is the cost of your shipment based on the values you put. The actual cost will be here once the shipment is inspected by the shipment provider.</p>
+    <% if (r.note) { %><p class="small muted"><%= r.note %></p><% } %>
+  </div>
+</div>
+<% } %>
 <button class="btn btn-primary btn-wide" form="reqform">Send the request</button>
 <a class="btn btn-wide" href="/client/shipments">Cancel</a>
 <div class="panel" style="background:var(--amber-soft)">

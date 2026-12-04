@@ -89,6 +89,24 @@ const isBillable = (s) => s.cost !== null && s.cost !== undefined && (s.quote_st
 
 // What a shipment costs us, broken down the way the invoices arrive.
 const EXPENSE_KINDS = ['Courier invoice', 'Supplementary charge', 'Commission', 'Customs and duties', 'Insurance', 'Other'];
+// The quotation a client is shown before we have inspected anything. The rates are ours to set
+// on the Quotation screen; the figure is worked out from what the client typed, nothing else.
+function quoteRates(settings) {
+  const n = (v) => { const x = Number(v); return Number.isFinite(x) && x >= 0 ? x : 0; };
+  return {
+    base: n(settings.quote_base), per: n(settings.quote_per_watch), pct: n(settings.quote_pct),
+    min: n(settings.quote_min), note: settings.quote_note || ''
+  };
+}
+// base + a fee for each watch + a slice of what they declared, never below the minimum.
+function quoteFor(settings, watchCount, declared) {
+  const r = quoteRates(settings);
+  const raw = r.base + r.per * Math.max(0, watchCount) + (r.pct / 100) * Math.max(0, declared || 0);
+  return Math.max(r.min, Math.round(raw * 100) / 100);
+}
+// True once the rates say something; with everything at zero there is no quotation to show.
+const quotesOn = (settings) => { const r = quoteRates(settings); return r.base > 0 || r.per > 0 || r.pct > 0 || r.min > 0; };
+
 // How a client settled what they owe.
 const PAY_METHODS = ['Bank transfer', 'Card', 'Cash', 'Wallet top up', 'Cheque', 'Crypto', 'Other'];
 
@@ -215,6 +233,7 @@ module.exports = {
   STATUSES, ALL_STATUSES, LEGACY_STATUSES, CLOSED, isClosed, chipClass, toneClass, isMoving, needsAttention, avClass, fmtDay, stepOf, NEXT_STATUS,
   ACCEPTED, RECEIVED, INSPECTING, PACKING, IN_ROUTE, DELIVERED, seesInspection, isAwaiting, fmtReceived, OLD_RECEIVED, INSPECTION_TAG, say, STEPS, stepIndex, AWAIT_CONF, CONFIRMED, DECLINED, accState,
   STEP, needsApproval, QUOTE_NONE, QUOTE_SENT, QUOTE_OK, QUOTE_NO, QUOTE_LABEL, quoteLabel, quoteChip, isBillable, EXPENSE_KINDS, PAY_METHODS,
+  quoteRates, quoteFor, quotesOn,
   STD_ACCESSORIES, BRANDS, BRAND_ACCESSORIES, accessoriesFor, CONDITIONS, PAID_FROM, COURIERS, CURRENCIES, ROLE_LABEL,
   money, fmtDate, fmtTime, fmtDT, toLocalInput, dur, fileSize, initials, route, icon, code39
 };

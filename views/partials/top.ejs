@@ -68,7 +68,8 @@
     <%- link('watches', '/admin/watches', 'watch', 'Watches') %>
     <% if (user.role === 'admin') { %>
     <%- link('clients', '/admin/clients', 'users', 'Clients') %>
-    <%- link('costs', '/admin/costs', 'cost', 'Costs') %>
+    <%- link('costs', '/admin/costs', 'cost', 'Money') %>
+    <%- link('quotation', '/admin/quotation', 'doc', 'Quotation') %>
     <%- link('users', '/admin/users', 'user', 'Users') %>
     <% } %>
     <% if (!isCourier) { %><%- link('reports', '/admin/reports', 'clock', 'Reports') %><% } %>

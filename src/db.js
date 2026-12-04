@@ -264,6 +264,9 @@ function tx(fn) {
 
 // ---- settings ----
 const DEFAULTS = {
+  // The rates a client's quotation is worked out from, before anything is inspected.
+  quote_base: '0', quote_per_watch: '0', quote_pct: '0', quote_min: '0',
+  quote_note: 'This is an estimate from the values you entered. We confirm the cost after the watches are inspected.',
   // The names offered when putting a cost on a shipment. Editable on the Money screen.
   cost_labels: 'Freight, Insurance, Customs and duties, Packing, Collection, Handling',
   company_name: 'PuroLogic',
@@ -644,6 +647,31 @@ function breakdownFor(clientId) {
   });
 }
 
+// Money in, month by month: payments and wallet top ups together, newest month first.
+function paidByMonth(limit = 24) {
+  const rows = db.prepare(`SELECT substr(received_at, 1, 7) AS m, SUM(amount) AS total, COUNT(*) AS n FROM payments GROUP BY m
+    UNION ALL SELECT substr(created_at, 1, 7) AS m, SUM(amount) AS total, COUNT(*) AS n FROM topups GROUP BY m`).all();
+  const by = new Map();
+  for (const r of rows) {
+    const cur = by.get(r.m) || { month: r.m, total: 0, n: 0 };
+    cur.total += r.total; cur.n += r.n;
+    by.set(r.m, cur);
+  }
+  const months = [...by.values()].sort((a, b) => b.month.localeCompare(a.month)).slice(0, limit);
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  for (const m of months) m.label = MONTHS[Number(m.month.slice(5, 7)) - 1] + ' ' + m.month.slice(0, 4);
+  const years = new Map();
+  for (const m of by.values()) years.set(m.month.slice(0, 4), (years.get(m.month.slice(0, 4)) || 0) + m.total);
+  return { months, years: [...years.entries()].map(([year, total]) => ({ year, total })).sort((a, b) => b.year.localeCompare(a.year)) };
+}
+
+// Everything received inside one calendar month, payments and top ups alike.
+function paidIn(yearMonth) {
+  const a = db.prepare("SELECT COALESCE(SUM(amount), 0) t FROM payments WHERE substr(received_at, 1, 7) = ?").get(yearMonth).t;
+  const b = db.prepare("SELECT COALESCE(SUM(amount), 0) t FROM topups WHERE substr(created_at, 1, 7) = ?").get(yearMonth).t;
+  return a + b;
+}
+
 // Totals per client for the admin money screen: charged, spent, paid, and what is left.
 function clientTotals() {
   const charged = new Map(), spent = new Map(), paid = new Map();
@@ -693,5 +721,5 @@ module.exports = {
   createUser, getUser, userCount,
   createShipment, addEvent, undoLastEvent, listShipments, listWatches, openRequests, requestsFor, getRequest, shipmentDetail, wallet,
   saveShipmentWatches, syncShipmentWatches, watchesOf, parseAcc, label, EMPTY_WATCH,
-  chargesOf, expensesOf, syncShipmentCost, shipmentMoney, accountFor, breakdownFor, clientTotals, moneyBoard
+  chargesOf, expensesOf, syncShipmentCost, shipmentMoney, accountFor, breakdownFor, clientTotals, moneyBoard, paidByMonth, paidIn
 };

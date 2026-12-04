@@ -46,7 +46,7 @@
   <% } %>
 </section>
 
-<section class="tile stack" style="padding:28px 24px">
+<section id="board" class="tile stack" style="padding:28px 24px">
   <div class="row between"><h2>Every shipment, both sides</h2><span class="small muted b">Showing <%= board.length %> of <%= boardCount %></span></div>
   <% if (!board.length) { %><p class="small muted">No costs recorded yet.</p><% } else { %>
   <div class="scroll"><table>
@@ -68,7 +68,7 @@
   <% } %>
 </section>
 
-<section class="tile stack" style="padding:28px 24px">
+<section id="clients" class="tile stack" style="padding:28px 24px">
   <div><h2>By client</h2><p class="hint">What each client has been charged, what their shipments cost us, and what they still owe.</p></div>
   <% if (!clients.length) { %><p class="small muted">No clients with shipments yet.</p><% } else { %>
   <div class="scroll"><table>
@@ -88,6 +88,31 @@
     <% }) %>
     </tbody>
   </table></div>
+  <% } %>
+</section>
+
+<section id="paid" class="tile stack" style="padding:28px 24px">
+  <div><h2>What clients paid, month by month</h2><p class="hint">Payments and wallet top ups together. <%= money(thisMonth, cur) %> so far this month.</p></div>
+  <% if (!paid.months.length) { %><p class="small muted">Nothing received yet.</p><% } else { %>
+  <div class="scroll"><table>
+    <thead><tr><th>Month</th><th>Payments</th><th>Received</th><th>Share of the year</th></tr></thead>
+    <tbody>
+    <% const yearOf = (m) => (paid.years.find((y) => y.year === m.month.slice(0, 4)) || { total: 0 }).total; %>
+    <% paid.months.forEach((m) => { const yr = yearOf(m); %>
+    <tr>
+      <td class="b"><%= m.label %></td>
+      <td class="muted"><%= m.n %></td>
+      <td class="b nowrap"><%= money(m.total, cur) %></td>
+      <td><div class="bar"><i style="width:<%= yr ? Math.round((m.total / yr) * 100) : 0 %>%"></i></div></td>
+    </tr>
+    <% }) %>
+    </tbody>
+  </table></div>
+  <div class="stack" style="gap:10px;margin-top:6px">
+    <% paid.years.forEach((y) => { %>
+    <div class="row between"><span class="b">Total received in <%= y.year %></span><b style="font-size:20px"><%= money(y.total, cur) %></b></div>
+    <% }) %>
+  </div>
   <% } %>
 </section>
 

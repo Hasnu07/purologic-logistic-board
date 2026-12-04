@@ -204,6 +204,19 @@
 </details>
 <% } %>
 
+<% if (!staffView && !bill.hasPrice && quotesOn(settings)) { %>
+<section id="money" class="tile stack quote-card" style="padding:30px;gap:14px">
+  <div class="row between" style="align-items:baseline"><h2>Your quotation</h2><span class="chip chip-amber">Estimate</span></div>
+  <div class="t-big" style="font-size:40px"><%= money(quoteFor(settings, watches.length, totalValue || 0), cur) %></div>
+  <div class="small muted">For <%= watches.length %> watch<%= watches.length === 1 ? '' : 'es' %><%= totalValue ? ' worth ' + money(totalValue, cur) : '' %>, from the values you gave us.</div>
+  <div style="border-top:1px solid var(--line);padding-top:14px" class="stack">
+    <p class="small"><strong style="color:var(--ink)">This quotation will be revised by the admin.</strong>
+      This is the cost of your shipment based on the values you put. The actual cost will be here once the shipment is inspected by the shipment provider.</p>
+    <% if (quoteRates(settings).note) { %><p class="small muted"><%= quoteRates(settings).note %></p><% } %>
+  </div>
+</section>
+<% } %>
+
 <% if (!staffView && bill.hasPrice) { %>
 <section id="money" class="tile stack" style="padding:30px;gap:20px">
   <div class="row between" style="align-items:baseline">

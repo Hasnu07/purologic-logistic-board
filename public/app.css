@@ -753,3 +753,14 @@ html.light .fold-body>.panel,html.light .fold-body>.tile{background:none}
 .right .fold{background:rgba(var(--g),.03)}
 .say-no>summary{cursor:pointer;font-weight:700;color:var(--muted);display:flex;align-items:center;gap:6px;list-style:none}
 .say-no>summary::-webkit-details-marker{display:none}
+/* The estimate a client sees before anything is inspected. */
+.quote-card{padding:26px 24px;gap:10px;border:1.5px dashed var(--line)}
+/* The money cards at the top of the overview, each one a way into the Money screen. */
+.money-cards .tile{gap:6px;text-decoration:none;color:inherit;transition:transform .15s var(--ease, ease)}
+.money-cards .tile:hover{transform:translateY(-2px)}
+/* Two counts under them: what is moving, what finished this month. */
+.strip{display:flex;flex-wrap:wrap;gap:14px}
+.strip-item{flex:1 1 220px;display:flex;align-items:baseline;gap:12px;padding:16px 22px;border:1px solid var(--line);border-radius:18px;text-decoration:none;color:inherit;background:var(--card)}
+.strip-item:hover{border-color:var(--accent)}
+.strip-n{font-size:30px;font-weight:800;line-height:1}
+.strip-k{font-size:14px;font-weight:600;color:var(--muted)}
