@@ -69,7 +69,7 @@ function attentionCards(rows) {
     if (x.quote_status === F.QUOTE_SENT) {
       return { tone: 'note-amber', title: `${x.shipment_no} is waiting for the client`, sub: `The costs have gone to them for approval. Nothing moves past the inspection until they answer.`, link: `/admin/shipments/${x.id}#price`, action: 'Open the price' };
     }
-    return { tone: 'note-amber', title: `${x.shipment_no} has no shipment cost`, sub: `${x.watch_label}, ${x.status.toLowerCase()} since ${F.fmtDay(x.collected_at)}. The client cannot see a total yet.`, link: `/admin/shipments/${x.id}#money`, action: 'Enter the costs' };
+    return { tone: 'note-amber', title: `${x.shipment_no} has no shipment cost`, sub: `${x.watch_label}, ${F.say(x.status).toLowerCase()} since ${F.fmtDay(x.collected_at)}. The client cannot see a total yet.`, link: `/admin/shipments/${x.id}#money`, action: 'Enter the costs' };
   });
 }
 
@@ -366,12 +366,12 @@ r.post('/shipments/:id/events', docUpload.array('files', 6), (req, res, next) =>
     res.flash('Choose a status.', 'err');
   } else if (repeat) {
     files.forEach((f) => removeFile(f.filename));
-    res.flash(`${sh.shipment_no} was already set to ${status} a moment ago. Nothing was added twice.`);
+    res.flash(`${sh.shipment_no} was already set to ${F.say(status)} a moment ago. Nothing was added twice.`);
   } else if (blocked) {
     files.forEach((f) => removeFile(f.filename));
     res.flash(sh.quote_status === F.QUOTE_SENT
-      ? `${sh.shipment_no} is waiting for the client to approve the costs. It cannot move to ${status} yet.`
-      : `Add the costs for ${sh.shipment_no} and send them to the client. ${status} comes after they approve.`, 'err');
+      ? `${sh.shipment_no} is waiting for the client to approve the costs. It cannot move on to ${F.say(status)} yet.`
+      : `Add the costs for ${sh.shipment_no} and send them to the client. ${F.say(status)} comes after they approve.`, 'err');
   } else {
     const eventId = D.addEvent(sh.id, { status, location: s(req.body.location), note: s(req.body.note), signed_by: s(req.body.signed_by) }, req.user.name);
     // Anything attached is kept with this update and listed with the shipment's documents.
@@ -380,10 +380,54 @@ r.post('/shipments/:id/events', docUpload.array('files', 6), (req, res, next) =>
         .run(sh.id, eventId, path.parse(f.originalname).name.slice(0, 120) || status, f.filename, f.mimetype, f.size, D.now());
     }
     const n = files.length;
-    res.flash(`Update posted: ${sh.shipment_no} is now ${status}${n ? `, with ${n} file${n === 1 ? '' : 's'} attached` : ''}. The client can see it.`);
+    res.flash(`Done: ${sh.shipment_no} is now ${F.say(status)}${n ? `, with ${n} file${n === 1 ? '' : 's'} attached` : ''}. The client can see it.`);
   }
   res.redirect(fromPortal ? '/admin/update' : fromCard ? '/admin' : `/admin/shipments/${sh.id}`);
 });
+// One press after the check: the client is asked to approve what we found and, when there is one, the price.
+r.post('/shipments/:id/ask', editor, (req, res, next) => {
+  const sh = getShipment(req);
+  if (!sh) return next();
+  const back = `/admin/shipments/${sh.id}`;
+  if (F.isClosed(sh.status) || F.stepIndex(sh.status) > 3 || sh.status === F.PACKING) {
+    res.flash(`${sh.shipment_no} is already past the client's approval.`, 'err');
+    return res.redirect(back);
+  }
+  const m = D.shipmentMoney(sh.id);
+  const isAdmin = req.user.role === 'admin';
+  if (isAdmin && !m.hasPrice) {
+    res.flash('Set the price the client pays first. Then ask them to approve.', 'err');
+    return res.redirect(back + '#price');
+  }
+  const askCheck = sh.status !== F.AWAIT_CONF && sh.status !== F.CONFIRMED;
+  const sendPrice = isAdmin && m.hasPrice && sh.quote_status !== F.QUOTE_OK && sh.quote_status !== F.QUOTE_SENT;
+  if (askCheck) D.addEvent(sh.id, { status: F.AWAIT_CONF, note: '' }, req.user.name);
+  if (sendPrice) {
+    db.prepare("UPDATE shipments SET quote_status = 'sent', quote_sent_at = ?, quote_decided_at = NULL, quote_by = '' WHERE id = ?").run(D.now(), sh.id);
+  }
+  res.flash(askCheck || sendPrice
+    ? `Sent to the client${sendPrice ? ' with the price, ' + F.money(m.charged, res.locals.cur) : ''}. ${sh.shipment_no} waits for their answer.`
+    : `${sh.shipment_no} is already with the client. Nothing new was sent.`);
+  res.redirect(back);
+});
+
+// The client said yes by phone or message: an admin records it, for the check and for the price together.
+r.post('/shipments/:id/approved', admin, (req, res, next) => {
+  const sh = getShipment(req);
+  if (!sh) return next();
+  const back = `/admin/shipments/${sh.id}`;
+  const m = D.shipmentMoney(sh.id);
+  if (!m.hasPrice) { res.flash('Set the price the client pays first.', 'err'); return res.redirect(back + '#price'); }
+  if (sh.quote_status !== F.QUOTE_OK) {
+    db.prepare("UPDATE shipments SET quote_status = 'accepted', quote_decided_at = ?, quote_by = ? WHERE id = ?")
+      .run(D.now(), `${req.user.name}, for the client`, sh.id);
+  }
+  const note = `Approved for the client by ${req.user.name}: ${F.money(m.charged, res.locals.cur)}.`;
+  D.addEvent(sh.id, { status: [F.AWAIT_CONF, F.DECLINED].includes(sh.status) ? F.CONFIRMED : sh.status, note }, req.user.name);
+  res.flash(`Recorded as approved. ${sh.shipment_no} is ready to pack.`);
+  res.redirect(back);
+});
+
 r.post('/shipments/:id/events/undo', editor, (req, res, next) => {
   const sh = getShipment(req);
   if (!sh) return next();

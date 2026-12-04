@@ -109,7 +109,7 @@
     <div class="row" style="flex-wrap:nowrap;align-items:flex-start"><span class="stepn">5</span><div><h3>Courier and cost</h3><p class="hint">The cost is entered by hand. Leave it empty to add it later from Costs.</p></div></div>
     <div class="grid2">
       <div><label class="lb" for="f-courier">Courier</label><input id="f-courier" name="courier" class="in" list="couriers" value="<%= val('courier') %>" placeholder="Ferrari Group"><datalist id="couriers"><% COURIERS.forEach((c) => { %><option value="<%= c %>"><% }) %></datalist></div>
-      <div><label class="lb" for="f-awb">AWB or tracking no.</label><input id="f-awb" name="awb" class="in" value="<%= val('awb') %>"></div>
+      <div><label class="lb" for="f-awb">Tracking number</label><input id="f-awb" name="awb" class="in" value="<%= val('awb') %>"></div>
     </div>
     <% if (isAdmin) { %>
     <div class="grid2">

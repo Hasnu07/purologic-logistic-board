@@ -21,6 +21,12 @@ const LEGACY_STATUSES = ['Collected', 'Packed', 'Handed to courier', 'In transit
 // Confirmed and Declined are posted by the client's own answer, never picked by staff.
 const ALL_STATUSES = [ACCEPTED, ...STATUSES, CONFIRMED, DECLINED, OLD_RECEIVED, INSPECTING, ...LEGACY_STATUSES];
 const isAwaiting = (status) => status === ACCEPTED;
+// Short, everyday names for the statuses. Only what is shown changes; what is stored stays as it is.
+const PLAIN = {
+  [ACCEPTED]: 'Accepted', [RECEIVED]: 'Checking the watches', [INSPECTING]: 'Checking the watches', [AWAIT_CONF]: 'Waiting for the client',
+  [CONFIRMED]: 'Client approved', [DECLINED]: 'Client said no', [PACKING]: 'Packing', [IN_ROUTE]: 'On the way'
+};
+const say = (status) => PLAIN[status] || status;
 const CLOSED = [DELIVERED, 'Returned to sender'];
 const isClosed = (status) => CLOSED.includes(status);
 const CHIP = {
@@ -44,6 +50,13 @@ const STEP = {
   'Collected': 1, 'Packed': 3, 'Handed to courier': 4, 'In transit': 4, 'Customs hold': 4, 'Out for delivery': 4, 'Returned to sender': 5
 };
 const stepOf = (status) => STEP[status] ?? 1;
+// The same journey as six plain steps, for the tracker at the top of a shipment.
+const STEPS = ['Accepted', 'Checking', 'Client approves', 'Packing', 'On the way', 'Delivered'];
+const stepIndex = (status) => (status === ACCEPTED ? 0
+  : status === AWAIT_CONF || status === DECLINED ? 2
+  : status === CONFIRMED || status === PACKING || status === 'Packed' ? 3
+  : MOVING.includes(status) ? 4
+  : CLOSED.includes(status) ? 5 : 1);
 // The stage the update form offers by default after each status.
 const NEXT_STATUS = {
   [ACCEPTED]: RECEIVED, [RECEIVED]: AWAIT_CONF, [OLD_RECEIVED]: AWAIT_CONF, [INSPECTING]: AWAIT_CONF, [AWAIT_CONF]: PACKING, [CONFIRMED]: PACKING, [DECLINED]: AWAIT_CONF, [PACKING]: IN_ROUTE, [IN_ROUTE]: DELIVERED,
@@ -200,7 +213,7 @@ function code39(text, height = 56) {
 
 module.exports = {
   STATUSES, ALL_STATUSES, LEGACY_STATUSES, CLOSED, isClosed, chipClass, toneClass, isMoving, needsAttention, avClass, fmtDay, stepOf, NEXT_STATUS,
-  ACCEPTED, RECEIVED, INSPECTING, PACKING, IN_ROUTE, DELIVERED, seesInspection, isAwaiting, fmtReceived, OLD_RECEIVED, INSPECTION_TAG, AWAIT_CONF, CONFIRMED, DECLINED, accState,
+  ACCEPTED, RECEIVED, INSPECTING, PACKING, IN_ROUTE, DELIVERED, seesInspection, isAwaiting, fmtReceived, OLD_RECEIVED, INSPECTION_TAG, say, STEPS, stepIndex, AWAIT_CONF, CONFIRMED, DECLINED, accState,
   STEP, needsApproval, QUOTE_NONE, QUOTE_SENT, QUOTE_OK, QUOTE_NO, QUOTE_LABEL, quoteLabel, quoteChip, isBillable, EXPENSE_KINDS, PAY_METHODS,
   STD_ACCESSORIES, BRANDS, BRAND_ACCESSORIES, accessoriesFor, CONDITIONS, PAID_FROM, COURIERS, CURRENCIES, ROLE_LABEL,
   money, fmtDate, fmtTime, fmtDT, toLocalInput, dur, fileSize, initials, route, icon, code39

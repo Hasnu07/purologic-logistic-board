@@ -35,7 +35,7 @@
       <td class="b"><a href="/admin/shipments/<%= x.id %>#money" style="color:var(--ink)"><%= x.shipment_no %></a></td>
       <td><span class="no"><%= x.watch_no_label %></span> <%= x.watch_label %></td>
       <td><%= x.client_no %></td>
-      <td><span class="<%= chipClass(x.status) %>"><%= x.status %></span></td>
+      <td><span class="<%= chipClass(x.status) %>"><%= say(x.status) %></span></td>
       <td><label class="sr" for="c<%= x.id %>">Cost for <%= x.shipment_no %></label><input id="c<%= x.id %>" form="f<%= x.id %>" name="cost" class="in" type="number" min="0" step="0.01" placeholder="0.00" required style="width:120px"></td>
       <td><label class="sr" for="p<%= x.id %>">Paid from</label><select id="p<%= x.id %>" form="f<%= x.id %>" name="paid_from" class="in" style="width:120px"><% PAID_FROM.forEach((p) => { %><option <%= p === x.paid_from ? 'selected' : '' %>><%= p %></option><% }) %></select></td>
       <td><form id="f<%= x.id %>" method="post" action="/admin/cost"><input type="hidden" name="shipment_id" value="<%= x.id %>"><button class="rb" aria-label="Save cost for <%= x.shipment_no %>"><%- icon('tick', 18, 2.4) %></button></form></td>
@@ -162,7 +162,7 @@
   <div><label class="lb" for="c-ship">Shipment</label>
     <select id="c-ship" name="shipment_id" class="in" required><% options.forEach((x) => { %><option value="<%= x.id %>" <%= x.id === pick ? 'selected' : '' %>><%= x.shipment_no %>, <%= x.watch_no_label %>, <%= x.watch_label %><%= x.cost !== null ? ', ' + money(x.cost, cur) : '' %></option><% }) %></select></div>
   <div><label class="lb" for="c-courier">Courier</label><input id="c-courier" name="courier" class="in" list="couriers" placeholder="Ferrari Group"><datalist id="couriers"><% COURIERS.forEach((c) => { %><option value="<%= c %>"><% }) %></datalist></div>
-  <div><label class="lb" for="c-awb">AWB or tracking no.</label><input id="c-awb" name="awb" class="in" placeholder="7788 1234 5566"></div>
+  <div><label class="lb" for="c-awb">Tracking number</label><input id="c-awb" name="awb" class="in" placeholder="7788 1234 5566"></div>
   <div class="grid2">
     <div><label class="lb" for="c-cost">Cost, <%= cur %></label><input id="c-cost" name="cost" class="in" type="number" min="0" step="0.01" placeholder="0.00" required></div>
     <div><label class="lb" for="c-paid">Paid from</label><select id="c-paid" name="paid_from" class="in"><% PAID_FROM.forEach((p) => { %><option><%= p %></option><% }) %></select></div>

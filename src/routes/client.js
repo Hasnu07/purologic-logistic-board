@@ -202,6 +202,27 @@ r.post('/shipments/:id/confirm', (req, res, next) => {
     : 'Thank you. You confirmed what we received, and we will pack the shipment now.');
   res.redirect(`/client/shipments/${sh.id}${waitingOnCosts ? '#money' : ''}`);
 });
+// One answer for everything that is waiting on the client: what we received, and the price.
+r.post('/shipments/:id/approve', (req, res, next) => {
+  const sh = db.prepare('SELECT * FROM shipments WHERE id = ? AND client_id = ?').get(Number(req.params.id), req.user.id);
+  if (!sh) return next();
+  const back = `/client/shipments/${sh.id}`;
+  const price = sh.quote_status === F.QUOTE_SENT;
+  const check = sh.status === F.AWAIT_CONF;
+  if (!price && !check) { res.flash('There is nothing waiting for your approval on this shipment.', 'err'); return res.redirect(back); }
+  const m = D.shipmentMoney(sh.id);
+  if (price) {
+    db.prepare('UPDATE shipments SET quote_status = ?, quote_decided_at = ?, quote_by = ? WHERE id = ?').run(F.QUOTE_OK, D.now(), req.user.name, sh.id);
+  }
+  D.addEvent(sh.id, {
+    status: check ? F.CONFIRMED : sh.status,
+    note: price ? `Approved by the client, with the price of ${F.money(m.charged, res.locals.cur)}.` : ''
+  }, req.user.name);
+  res.flash(sh.quote_status === F.QUOTE_OK || price || !m.hasPrice
+    ? 'Thank you, approved. We will pack your shipment and send it on.'
+    : 'Thank you. We will send you the price to approve before we pack.');
+  res.redirect(back);
+});
 r.post('/shipments/:id/decline', (req, res, next) => {
   const sh = awaitingAnswer(req);
   if (!sh) return next();
