@@ -129,7 +129,6 @@
   <div class="row between" style="align-items:baseline">
     <div><h2>What this shipment costs us</h2>
       <p class="hint" style="margin-top:4px">Your own working-out while you inspect, watch by watch. <strong style="color:var(--ink)">The client never sees any of this.</strong> What they pay is set below.</p></div>
-    <span class="chip"><%= bill.ourCost ? money(bill.ourCost, cur) : 'Nothing yet' %></span>
   </div>
 
   <% if (!bill.lines) { %>
@@ -328,7 +327,7 @@
 <% if (isAdmin) { %>
 <section id="spend" class="tile stack" style="padding:30px;gap:20px">
   <div class="row between" style="align-items:baseline">
-    <div><h2>What this shipment cost us</h2><p class="hint" style="margin-top:4px">Courier invoices, extras and commissions. The client never sees any of this.</p></div>
+    <div><h2>Invoices and commissions we paid</h2><p class="hint" style="margin-top:4px">The money actually paid out on this shipment, with the invoice attached. The client never sees any of this.</p></div>
     <span class="chip"><%= bill.expenses.length %> line<%= bill.expenses.length === 1 ? '' : 's' %></span>
   </div>
   <% if (!bill.expenses.length) { %><p class="small muted">Nothing recorded yet. Add the Ferrari invoice and any commission below.</p><% } else { %>
