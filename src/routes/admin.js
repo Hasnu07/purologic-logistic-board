@@ -683,6 +683,30 @@ r.get('/watches', (req, res) => {
     transit: rows.filter((x) => F.isMoving(x.status)), delivered: rows.filter((x) => F.isClosed(x.status))
   };
   const tab = tabs[req.query.tab] ? req.query.tab : 'all';
+  // Cards are the usual way to look at the watches; the table is one click away.
+  const view = req.query.view === 'list' ? 'list' : 'cards';
+  // Where each watch stands, in the four places it can be while it is ours to look after, then the two after.
+  const place = (x) => (F.isClosed(x.status) ? 'delivered' : F.isMoving(x.status) ? 'moving' : F.isAwaiting(x.status) ? 'incoming'
+    : x.status === F.PACKING || x.status === 'Packed' || (x.status === F.CONFIRMED && x.quote_status === F.QUOTE_OK) ? 'ready'
+    : F.stepIndex(x.status) === 1 ? 'received' : 'stock');
+  const groups = [
+    ['ready', 'Ready to deliver', 'Approved by the client, packed or being packed.'],
+    ['incoming', 'Incoming', 'Accepted, on their way to you.'],
+    ['received', 'Received', 'Arrived and being checked.'],
+    ['stock', 'In stock', 'Checked and with you, waiting on the client.'],
+    ['moving', 'On the way', 'Left you, not delivered yet.'],
+    ['delivered', 'Delivered', 'Handed over.']
+  ].map(([key, name, hint]) => ({ key, name, hint, rows: rows.filter((x) => place(x) === key) }));
+  // One picture per watch for its card: its own first, or else one of the whole shipment.
+  const thumbs = new Map();
+  if (view === 'cards' && rows.length) {
+    const ids = [...new Set(rows.map((x) => x.id))];
+    const pics = db.prepare(`SELECT id, shipment_id, watch_id FROM photos WHERE accessory = '' AND shipment_id IN (${ids.map(() => '?').join(',')}) ORDER BY id`).all(...ids);
+    for (const x of rows) {
+      const p = pics.find((p) => p.watch_id === x.watch_row_id) || pics.find((p) => p.shipment_id === x.id && !p.watch_id);
+      if (p) thumbs.set(x.watch_row_id, p.id);
+    }
+  }
   const w = s(req.query.w);
   const watch = (w ? D.listWatches({ q: w }) : rows)[0];
   let detail = null;
@@ -694,7 +718,7 @@ r.get('/watches', (req, res) => {
       accOk: acc.filter((a) => a.ok).length, accAll: acc.length, siblings: d.watches.length - 1
     };
   }
-  res.render('admin/watches', { title: 'Watches', nav: 'watches', q, w, tab, tabs, rows: tabs[tab], watch, detail, numbering: D.numbering() });
+  res.render('admin/watches', { title: 'Watches', nav: 'watches', q, w, tab, tabs, rows: tabs[tab], watch, detail, numbering: D.numbering(), view, groups, thumbs });
 });
 
 // ---------- clients (admin) ----------

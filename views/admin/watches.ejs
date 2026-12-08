@@ -1,13 +1,70 @@
 <%- include('../partials/top', { search: { action: '/admin/watches', placeholder: 'Watch no., reference or serial' } }) %>
 <% const canEdit = user.role !== 'courier'; const label = (st) => (isClosed(st) ? st : isMoving(st) ? (st === 'Customs hold' ? 'On hold' : 'In transit') : 'With us'); %>
 <div class="head">
-  <div><h1>Watches</h1><p class="sub">Every piece that has passed through the board, by its own number. A shipment carrying several watches shows one row per watch.</p></div>
+  <div><h1>Watches</h1><p class="sub">Every watch by its own number, sorted by where it is right now.</p></div>
   <% if (canEdit) { %><a class="btn btn-primary" href="/admin/shipments/new"><%- icon('plus', 18, 2.2) %>Add watch</a><% } %>
 </div>
 
+<%
+  const qs = (extra) => '/admin/watches?' + [q ? 'q=' + encodeURIComponent(q) : '', extra].filter(Boolean).join('&');
+  const total = groups.reduce((a, g) => a + g.rows.length, 0);
+%>
+<div class="row between">
+  <div class="viewsw" role="group" aria-label="How to show the watches">
+    <a class="<%= view === 'cards' ? 'on' : '' %>" href="<%= qs('') %>"<%- view === 'cards' ? ' aria-current="true"' : '' %>><%- icon('grid', 16, 2.2) %>Cards</a>
+    <a class="<%= view === 'list' ? 'on' : '' %>" href="<%= qs('view=list') %>"<%- view === 'list' ? ' aria-current="true"' : '' %>><%- icon('doc', 16, 2.2) %>List</a>
+  </div>
+  <% if (q) { %><span class="small muted">Showing matches for “<%= q %>”. <a class="b" href="/admin/watches<%= view === 'list' ? '?view=list' : '' %>">Clear</a></span><% } %>
+</div>
+
+<% if (view === 'cards') { %>
+<nav class="row" aria-label="Sections" style="gap:8px">
+  <% groups.forEach((g) => { %><a class="chip <%= g.rows.length ? '' : 'chip-off' %>" href="#g-<%= g.key %>"><%= g.name %> · <%= g.rows.length %></a><% }) %>
+</nav>
+<% if (!total) { %><div class="tile empty"><%= q ? 'No watch matches that search.' : 'No watches on file yet.' %></div><% } %>
+<% groups.forEach((g) => { if (!g.rows.length) return; %>
+<section id="g-<%= g.key %>" class="stack" style="gap:14px">
+  <div><h2 class="big" style="font-size:24px"><%= g.name %> <span class="muted" style="font-weight:600"><%= g.rows.length %></span></h2><p class="sub" style="margin-top:2px"><%= g.hint %></p></div>
+  <div class="wcards">
+    <% g.rows.forEach((r) => { const pic = thumbs.get(r.watch_row_id); %>
+    <article class="tile wcard">
+      <a class="wcard-pic" href="/admin/shipments/<%= r.id %>#watch-<%= r.watch_row_id %>" aria-label="Open <%= r.watch_no %>">
+        <% if (pic) { %><img src="/files/photo/<%= pic %>" alt="<%= [r.brand === 'Other' ? '' : r.brand, r.watch].filter(Boolean).join(' ') %>" loading="lazy"><% } else { %><span class="wcard-nopic"><%- icon('image', 28) %><span>No picture yet</span></span><% } %>
+        <span class="<%= chipClass(r.status) %> wcard-status"><%= say(r.status) %></span>
+      </a>
+      <div class="wcard-body">
+        <div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:8px">
+          <h3><%= [r.brand === 'Other' ? '' : r.brand, r.watch].filter(Boolean).join(' ') %></h3>
+          <span class="no small"><%= r.watch_no %></span>
+        </div>
+        <dl class="wcard-facts">
+          <div><dt>Reference</dt><dd><%= r.reference || '—' %></dd></div>
+          <div><dt>Serial</dt><dd><%= r.serial || '—' %></dd></div>
+          <div><dt>Date</dt><dd><%= r.watch_date || '—' %></dd></div>
+          <div><dt>Owner</dt><dd><%= r.client_name %> <span class="muted"><%= r.client_no %></span></dd></div>
+        </dl>
+        <div class="wcard-route" title="From, to">
+          <%- icon('pin', 16, 2) %>
+          <span><%= r.origin || r.client_city || 'Not set' %></span>
+          <span class="wcard-arrow" aria-label="to">&rarr;</span>
+          <span class="b"><%= r.destination || 'Not set' %></span>
+        </div>
+        <% if (r.last_location) { %><div class="small muted">Now at <%= r.last_location %></div><% } %>
+        <div class="row between" style="flex-wrap:nowrap;margin-top:auto">
+          <span class="small muted"><%= r.shipment_no %><%= r.watch_count > 1 ? ' · ' + r.watch_count + ' watches' : '' %></span>
+          <a class="btn btn-sm btn-primary" href="/admin/shipments/<%= r.id %>#watch-<%= r.watch_row_id %>">Open</a>
+        </div>
+      </div>
+    </article>
+    <% }) %>
+  </div>
+</section>
+<% }) %>
+<% } else { %>
+
 <div class="tabs">
   <% [['all', 'All'], ['withus', 'With us'], ['transit', 'In transit'], ['delivered', 'Delivered']].forEach(([key, name]) => { %>
-  <a class="<%= tab === key ? 'on' : '' %>" href="/admin/watches?tab=<%= key %><%= q ? '&q=' + encodeURIComponent(q) : '' %>"><%= name %><span class="n"><%= tabs[key].length %></span></a>
+  <a class="<%= tab === key ? 'on' : '' %>" href="/admin/watches?view=list&tab=<%= key %><%= q ? '&q=' + encodeURIComponent(q) : '' %>"><%= name %><span class="n"><%= tabs[key].length %></span></a>
   <% }) %>
 </div>
 
@@ -18,7 +75,7 @@
     <tbody>
     <% rows.forEach((r) => { %>
     <tr>
-      <td class="no"><a href="/admin/watches?tab=<%= tab %>&w=<%= encodeURIComponent(r.watch_no) %>"><%= r.watch_no %></a></td>
+      <td class="no"><a href="/admin/watches?view=list&tab=<%= tab %>&w=<%= encodeURIComponent(r.watch_no) %>"><%= r.watch_no %></a></td>
       <td><%= r.brand || '—' %></td>
       <td class="b"><%= r.watch %></td>
       <td><%= r.reference || '—' %></td>
@@ -36,11 +93,12 @@
   </table></div>
   <% } %>
 </div>
+<% } %>
 
 <%- include('../partials/mid') %>
 <div><h1 style="font-size:28px">Watch info</h1><p class="sub" style="margin-top:2px">Look one up by number, reference or serial.</p></div>
 <form class="search" method="get" action="/admin/watches" style="margin:0;max-width:none;flex:none">
-  <input type="hidden" name="tab" value="<%= tab %>">
+  <input type="hidden" name="tab" value="<%= tab %>"><% if (view === 'list') { %><input type="hidden" name="view" value="list"><% } %>
   <label class="sr" for="w-q">Find a watch</label>
   <input id="w-q" name="w" class="in" type="search" value="<%= w %>" placeholder="WT-00001" style="box-shadow:none;border-color:var(--field)">
   <button aria-label="Look up"><%- icon('search', 20) %></button>
@@ -51,7 +109,7 @@
     <% detail.photos.forEach((p) => { %><figure class="photo"><img src="/files/photo/<%= p.id %>" alt="<%= p.label || 'Watch picture' %>"></figure><% }) %>
     <% for (let i = detail.photos.length; i < 3; i++) { %><figure class="photo"><%- icon('image', 26) %></figure><% } %>
   </div>
-  <div><h3 style="font-size:20px"><%= [watch.brand, watch.watch].filter(Boolean).join(' ') %></h3><div class="small muted"><%= watch.watch_no %>, <%= watch.status.toLowerCase() %> on <%= watch.shipment_no %><%= detail.siblings > 0 ? ', travelling with ' + detail.siblings + ' other watch' + (detail.siblings === 1 ? '' : 'es') : '' %></div></div>
+  <div><h3 style="font-size:20px"><%= [watch.brand, watch.watch].filter(Boolean).join(' ') %></h3><div class="small muted"><%= watch.watch_no %>, <%= say(watch.status).toLowerCase() %> on <%= watch.shipment_no %><%= detail.siblings > 0 ? ', travelling with ' + detail.siblings + ' other watch' + (detail.siblings === 1 ? '' : 'es') : '' %></div></div>
   <dl class="facts" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
     <div><dt>Brand</dt><dd><%= watch.brand || '—' %></dd></div>
     <div><dt>Condition</dt><dd><%= watch.condition || 'Not inspected' %></dd></div>
