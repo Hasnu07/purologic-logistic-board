@@ -142,6 +142,9 @@
   window.addEventListener('hashchange', reveal);
   reveal();
 
+  // ---- a choice in a filter dropdown applies straight away ----
+  $$('select[data-go]').forEach(function (sel) { sel.addEventListener('change', function () { sel.form.submit(); }); });
+
   // ---- toast ----
   var toastEl;
   function toast(text) {

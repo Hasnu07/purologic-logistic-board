@@ -677,18 +677,28 @@ r.get('/shipments/:id/print', (req, res, next) => {
 // ---------- watches ----------
 r.get('/watches', (req, res) => {
   const q = s(req.query.q);
-  const rows = D.listWatches({ q });
-  const tabs = {
-    all: rows, withus: rows.filter((x) => !F.isMoving(x.status) && !F.isClosed(x.status) && !F.isAwaiting(x.status)),
-    transit: rows.filter((x) => F.isMoving(x.status)), delivered: rows.filter((x) => F.isClosed(x.status))
-  };
-  const tab = tabs[req.query.tab] ? req.query.tab : 'all';
+  const allRows = D.listWatches({ q });
+  // Watches can be narrowed to one delivery location. Spelling is matched loosely: "Dubai" and "dubai " are one place.
+  const destKey = (x) => (x.destination || '').trim().toLowerCase() || '-';
+  const dest = s(req.query.dest).toLowerCase();
+  const rows = dest ? allRows.filter((x) => destKey(x) === dest) : allRows;
   // Cards are the usual way to look at the watches; the table is one click away.
   const view = req.query.view === 'list' ? 'list' : 'cards';
   // Where each watch stands, in the four places it can be while it is ours to look after, then the two after.
   const place = (x) => (F.isClosed(x.status) ? 'delivered' : F.isMoving(x.status) ? 'moving' : F.isAwaiting(x.status) ? 'incoming'
     : x.status === F.PACKING || x.status === 'Packed' || (x.status === F.CONFIRMED && x.quote_status === F.QUOTE_OK) ? 'ready'
     : F.stepIndex(x.status) === 1 ? 'received' : 'stock');
+  // How many watches go to each delivery location: still to deliver, ready to go now, and in all.
+  const locMap = new Map();
+  for (const x of allRows) {
+    const k = destKey(x);
+    if (!locMap.has(k)) locMap.set(k, { key: k, name: (x.destination || '').trim() || 'No delivery location yet', total: 0, toDeliver: 0, ready: 0, value: 0 });
+    const l = locMap.get(k);
+    l.total++;
+    if (!F.isClosed(x.status)) { l.toDeliver++; l.value += x.value || 0; }
+    if (place(x) === 'ready') l.ready++;
+  }
+  const locations = [...locMap.values()].sort((a, b) => b.toDeliver - a.toDeliver || a.name.localeCompare(b.name));
   const groups = [
     ['ready', 'Ready to deliver', 'Approved by the client, packed or being packed.'],
     ['incoming', 'Incoming', 'Accepted, on their way to you.'],
@@ -707,6 +717,11 @@ r.get('/watches', (req, res) => {
       if (p) thumbs.set(x.watch_row_id, p.id);
     }
   }
+  // The list has the same sections as the cards, as tabs, with All in front.
+  const tabs = { all: rows };
+  for (const g of groups) tabs[g.key] = g.rows;
+  const tab = tabs[req.query.tab] ? req.query.tab : 'all';
+  const placeName = new Map(groups.flatMap((g) => g.rows.map((x) => [x.watch_row_id, g.name])));
   const w = s(req.query.w);
   const watch = (w ? D.listWatches({ q: w }) : rows)[0];
   let detail = null;
@@ -718,7 +733,8 @@ r.get('/watches', (req, res) => {
       accOk: acc.filter((a) => a.ok).length, accAll: acc.length, siblings: d.watches.length - 1
     };
   }
-  res.render('admin/watches', { title: 'Watches', nav: 'watches', q, w, tab, tabs, rows: tabs[tab], watch, detail, numbering: D.numbering(), view, groups, thumbs });
+  res.render('admin/watches', { title: 'Watches', nav: 'watches', q, w, tab, tabs, rows: tabs[tab], watch, detail, numbering: D.numbering(), view, groups, thumbs, placeName, dest, locations,
+    toDeliverAll: allRows.filter((x) => !F.isClosed(x.status)).length });
 });
 
 // ---------- clients (admin) ----------
