@@ -100,8 +100,9 @@
 
 <% } else { %>
 <%
-  const needConfirm = st === AWAIT_CONF;
-  const needPrice = q === 'sent' && hasPrice;
+  // Approving is for the client the shipment was opened for; someone who owns one watch in a shared box only follows it.
+  const needConfirm = st === AWAIT_CONF && !locals.partOwner;
+  const needPrice = q === 'sent' && hasPrice && !locals.partOwner;
 %>
 <section class="guide <%= needConfirm || needPrice ? 'guide-you' : '' %>" aria-label="What happens now">
   <span class="guide-k"><%= needConfirm || needPrice ? 'Your turn' : 'What happens now' %></span>

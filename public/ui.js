@@ -209,6 +209,27 @@
     });
   });
 
+  // ---- the Costs search box narrows the shipment buttons as it is typed in (Enter asks the server, which also opens a single match) ----
+  $$('form[data-find]').forEach(function (form) {
+    var box = document.querySelector(form.getAttribute('data-find')), input = form.querySelector('input[type=search]');
+    if (!box || !input) return;
+    var cards = $$('[data-find-text]', box), count = document.getElementById('find-count'), none = document.getElementById('find-none'), clear = document.getElementById('find-clear');
+    var narrow = function () {
+      var words = input.value.toLowerCase().split(/\s+/).filter(Boolean), shown = 0;
+      cards.forEach(function (card) {
+        var text = card.getAttribute('data-find-text');
+        var ok = words.every(function (w) { return text.indexOf(w) !== -1; });
+        card.hidden = !ok; if (ok) shown++;
+      });
+      if (count) count.textContent = !words.length ? (count.getAttribute('data-idle') || '') : shown ? shown + ' of ' + cards.length + (cards.length === 1 ? ' shipment matches.' : ' shipments match.') : 'Nothing matches.';
+      if (none) none.hidden = shown > 0 || !cards.length;
+      if (clear) clear.hidden = !words.length;
+    };
+    input.addEventListener('input', narrow);
+    // Coming back to the page, the browser may have put older text in the box: the buttons follow the box.
+    window.addEventListener('pageshow', function (e) { if (e.persisted) narrow(); });
+  });
+
   // ---- "/" jumps to the search box ----
   document.addEventListener('keydown', function (e) {
     if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;

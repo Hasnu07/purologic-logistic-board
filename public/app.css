@@ -770,19 +770,30 @@ table.two .l2 .chip{padding:3px 8px;font-size:11px}
 .locbtn{display:flex;flex-direction:column;gap:12px;padding:24px 26px;border-radius:24px;border:1px solid var(--line);background:linear-gradient(180deg,rgba(var(--g),.07),rgba(var(--g),.025));color:var(--ink);min-height:150px;transition:transform .2s var(--ease),border-color .2s,box-shadow .2s}
 .locbtn:hover{color:var(--ink);transform:translateY(-3px);border-color:rgba(var(--l),.5);box-shadow:0 20px 44px rgba(0,0,0,.3)}
 .locbtn.on{background:var(--teal);color:var(--on-fill);border-color:var(--teal);box-shadow:0 16px 44px rgba(185,246,65,.25)}
-.locbtn-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
-.locbtn-name{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px;font-size:32px;font-weight:800;letter-spacing:-.01em;line-height:1.05;min-width:0}
+.locbtn-top{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:10px 12px}
+/* The shipment number is the headline: it never breaks ("SHP-" / "003"), the place and the total beside it give way instead. */
+.locbtn-name{display:flex;flex-direction:column;align-items:flex-start;gap:8px;font-size:32px;font-weight:800;letter-spacing:-.01em;line-height:1.05;white-space:nowrap;flex:none}
 .locbtn-ref{font-size:13px;font-weight:700;letter-spacing:0;padding:4px 8px;border-radius:8px;background:rgba(var(--g),.1)}
 .locbtn.on .locbtn-ref{background:rgba(10,18,14,.14)}
-.locbtn-side{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none;max-width:48%}
-.locbtn-loc{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:700;color:var(--muted);text-align:right}
+.locbtn-side{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:1 1 96px;min-width:0}
+.locbtn-loc{display:inline-flex;align-items:flex-start;gap:5px;font-size:13px;font-weight:700;line-height:1.3;color:var(--muted);text-align:right}
+.locbtn-loc svg{flex:none;margin-top:2px}
 .locbtn.on .locbtn-loc{color:var(--on-fill);opacity:.8}
 .locbtn-total{font-size:20px;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+/* Who the shipment is for: one name, or every client on it with how many watches each. */
+.locbtn-who{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;font-weight:700}
+.locbtn-who>svg{flex:none;color:var(--muted)}
+.who{display:inline-flex;align-items:center;gap:7px;max-width:100%;padding:4px 10px;border-radius:8px;background:rgba(var(--g),.09)}
+.who>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who b{font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums}
+.locbtn.on .who{background:rgba(10,18,14,.14)}
+.locbtn.on .who b,.locbtn.on .locbtn-who>svg{color:var(--on-fill)}
 .locbtn-sub{font-size:13px;font-weight:600;color:var(--muted);margin-top:auto}
 .locbtn.on .locbtn-sub{color:var(--on-fill);opacity:.75}
 html.light .locbtn:not(.on){background:#fff}
-.rt{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:15px;font-weight:700}
-.rt-arrow{font-style:normal;color:var(--accent);font-weight:800}
+.rt{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 8px;font-size:15px;font-weight:700}
+.rt-step{display:inline-flex;align-items:baseline;gap:8px;min-width:0}
+.rt-arrow{font-style:normal;color:var(--accent);font-weight:800;flex:none}
 .locbtn.on .rt-arrow{color:var(--on-fill)}
 .shipnode>summary{align-items:flex-start;padding:20px 22px}
 .tree,.tree ul{list-style:none;margin:0;padding:0}
@@ -795,6 +806,33 @@ html.light .locbtn:not(.on){background:#fff}
 .costline form{margin:0}
 .chipbtn{border:0;cursor:pointer;font-family:inherit}
 .cursel{height:34px;min-height:34px;width:84px;padding:0 8px;font-size:13px;font-weight:700}
+.whosel{height:34px;min-height:34px;width:190px;max-width:100%;padding:0 8px;font-size:13px;font-weight:700}
+/* The Costs search: one big box over the shipment buttons. */
+.find{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 18px;border-radius:20px;border:1px solid var(--line);background:linear-gradient(180deg,rgba(var(--g),.07),rgba(var(--g),.025));transition:border-color .2s,box-shadow .2s}
+.find:focus-within{border-color:rgba(var(--l),.65);box-shadow:0 0 0 4px rgba(var(--l),.14)}
+.find-ico{display:inline-flex;flex:none;color:var(--muted)}
+.find input[type=search]{flex:1;min-width:0;height:50px;padding:0 4px;border:0;outline:0;background:none;color:var(--ink);font:inherit;font-size:18px;font-weight:600}
+.find input[type=search]::placeholder{color:var(--muted);font-weight:500}
+.find-note{display:flex;flex-wrap:wrap;gap:4px 12px;padding:0 6px}
+html.light .find{background:#fff}
+/* Stock on the Costs tree is grouped by client, and a group can be handed to another client. */
+.whogroup>ul{margin-top:6px}
+.movewho{margin:8px 0 2px}
+.movewho>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--accent)}
+.movewho>summary::-webkit-details-marker{display:none}
+.movewho .fold-arrow{display:inline-flex;transition:transform .2s var(--ease,ease)}
+/* It sits inside an open fold, whose own rule would turn this arrow as well. */
+.fold[open] .movewho:not([open])>summary .fold-arrow{transform:none}
+.movewho[open]>summary .fold-arrow{transform:rotate(180deg)}
+.movewho form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 12px;margin-top:10px;padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:rgba(var(--g),.04)}
+.movewho form>div{flex:1 1 200px;min-width:0}
+/* One watch on its own: a small Move that opens the list of clients beside it. */
+.moveone{margin:0}
+.moveone form{display:block;margin-top:6px;padding:0;border:0;background:none}
+/* Clients page: a client is added by name alone. */
+.addclient{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 14px}
+.addclient-city{flex:0 1 240px;min-width:0}
+.addclient .hint{flex:1 1 100%}
 .chipbtn:hover{filter:brightness(1.1)}
 .addcost>summary{display:inline-flex}
 .viewsw{display:inline-flex;padding:4px;border-radius:14px;border:1px solid var(--line);background:rgba(var(--g),.04);gap:4px}

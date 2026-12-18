@@ -23,14 +23,14 @@
   <div class="scroll"><table>
     <thead><tr><th>User</th><th>Role</th><th>Unique no.</th><th>Last login</th><th>Sessions</th><th>Status</th><th><span class="sr">Edit</span></th></tr></thead>
     <tbody>
-    <% rows.forEach((u) => { const st = u.status === 'suspended' ? 'Suspended' : u.last_login ? 'Active' : 'Invited'; %>
+    <% rows.forEach((u) => { const st = userState(u); %>
     <tr>
-      <td><div class="row" style="flex-wrap:nowrap;gap:12px"><span class="<%= roleAv[u.role] %>" style="width:44px;height:44px"><%= initials(u.name) %></span><span><span class="b" style="display:block"><%= u.name %></span><span class="small muted" style="display:block"><%= u.email %></span></span></div></td>
+      <td><div class="row" style="flex-wrap:nowrap;gap:12px"><span class="<%= roleAv[u.role] %>" style="width:44px;height:44px"><%= initials(u.name) %></span><span><span class="b" style="display:block"><%= u.name %></span><span class="small muted" style="display:block"><%= noLogin(u) ? 'No sign-in yet' : u.email %></span></span></div></td>
       <td><span class="<%= roleChip[u.role] %>"><%= ROLE_LABEL[u.role] %></span></td>
       <td class="no"><%= u.number %></td>
       <td class="muted"><%= u.last_login ? fmtDT(u.last_login) : 'Never' %></td>
       <td><%= u.session_count ? u.session_count + (u.session_count === 1 ? ' device' : ' devices') : 'None' %></td>
-      <td><span class="status-line"><i class="dot <%= st === 'Suspended' ? 'dot-coral' : st === 'Invited' ? 'dot-amber' : '' %>"></i><%= st %></span></td>
+      <td><span class="status-line"><i class="dot <%= st === 'Suspended' ? 'dot-coral' : st === 'Invited' ? 'dot-amber' : st === 'No sign-in' ? 'dot-off' : '' %>"></i><%= st %></span></td>
       <td><a class="rb rb-line rb-sm" href="/admin/users/<%= u.id %>" aria-label="Edit <%= u.name %>"><%- icon('pencil', 16, 2.2) %></a></td>
     </tr>
     <% }) %>

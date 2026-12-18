@@ -18,6 +18,8 @@ Watch shipment portal: admins run the board, clients follow their own watches. S
 ## Rules that matter
 
 - A client must only ever see their own shipments, photos and documents. Every client route filters by `req.user.id`; `src/routes/files.js` checks ownership.
+- One shipment can carry watches of several clients: `watches.client_id` names another owner, empty means the shipment's own client. `D.clientSees()` in `src/db.js` is the one rule: a client sees a watch only if it is theirs, and anything that belongs to the whole shipment (its documents) only if every watch on it is theirs.
+- A client added by name only has status `nologin` and a made-up `@clients.invalid` email. They can never sign in, and that email is never shown.
 - Unique numbers (client, watch, shipment) come from `nextNumber()` in `src/db.js` and are never reused or edited.
 - Only admins set costs and manage users. Couriers can only view and post tracking updates.
 - Schema changes must be additive (`CREATE TABLE IF NOT EXISTS`, new columns with defaults): the live database is upgraded in place on start.

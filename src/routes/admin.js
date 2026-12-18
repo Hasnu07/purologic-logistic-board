@@ -224,6 +224,7 @@ function readWatchBlocks(body) {
     out.push({
       id: Number(body['watch_id_' + i]) || 0, brand,
       stock_no: s(body['stock_no_' + i]).slice(0, 40),
+      client_id: Number(body['owner_' + i]) || null, destination: s(body['dest_' + i]).slice(0, 80),
       watch: s(body['watch_' + i]), reference: s(body['reference_' + i]), serial: s(body['serial_' + i]),
       watch_date: s(body['watch_date_' + i]), value: num(body['value_' + i]),
       // What we declare for the shipment, which is not the client's declared value and is never shown to them.
@@ -797,21 +798,26 @@ r.get('/watches', (req, res) => {
 // ---------- clients (admin) ----------
 function clientRows() {
   const all = D.listShipments();
+  const parts = D.partsByClient();
   return db.prepare("SELECT * FROM users WHERE role = 'client' ORDER BY id").all().map((u) => {
-    const mine = all.filter((x) => x.client_id === u.id);
+    // A client's shipments are the ones carrying a watch of theirs. On a shipment shared with others only their own watches count.
+    const part = parts.get(u.id) || new Map();
+    const mine = all.filter((x) => part.has(x.id));
+    const cost = (x) => { const p = part.get(x.id); return (p.watches === p.of ? x.cost : p.price) || 0; };
     return {
       ...u, wallet: D.wallet(u.id),
       active: mine.filter((x) => !F.isClosed(x.status)).length,
       delivered: mine.filter((x) => x.status === 'Delivered').length,
-      spent: sum(mine.filter(F.isBillable), (x) => x.cost),
-      state: u.status === 'suspended' ? 'Suspended' : u.last_login ? 'Active' : 'Invited'
+      spent: sum(mine.filter(F.isBillable), cost),
+      state: F.userState(u)
     };
   });
 }
+const cleanName = (v) => s(v).replace(/\s+/g, ' ').slice(0, 80);
 r.get('/clients', admin, (req, res) => {
   const q = s(req.query.q).toLowerCase();
   const everyone = clientRows();
-  const found = everyone.filter((u) => !q || [u.name, u.email, u.number, u.city].some((x) => x.toLowerCase().includes(q)));
+  const found = everyone.filter((u) => !q || [u.name, F.noLogin(u) ? '' : u.email, u.number, u.city].some((x) => x.toLowerCase().includes(q)));
   const tabs = { all: found, active: found.filter((u) => u.active > 0), low: found.filter((u) => u.wallet.available < 0) };
   const tab = tabs[req.query.tab] ? req.query.tab : 'all';
   const top = everyone.filter((u) => u.spent > 0).sort((a, b) => b.spent - a.spent).slice(0, 4);
@@ -825,49 +831,114 @@ r.get('/clients', admin, (req, res) => {
   });
 });
 
+// A client by name alone: enough to put watches under. The name can be changed, and a sign-in given, on their page.
+r.post('/clients', admin, (req, res) => {
+  const name = cleanName(req.body.name);
+  const same = name && D.clientsNamed(name)[0];
+  if (!name) res.flash('Type the client\u2019s name.', 'err');
+  else if (same) res.flash(`There is already a client called ${same.name}, ${same.number}.`, 'err');
+  else {
+    const u = D.addClientByName(name, { city: s(req.body.city).slice(0, 60) });
+    res.flash(`${u.name} added as ${u.number}.`);
+  }
+  res.redirect('/admin/clients');
+});
+
+// Whose watches: one watch, or every watch a client has on this shipment, goes to another client (an existing one or a new name).
+r.post('/shipments/:id/owner', admin, (req, res, next) => {
+  const sh = db.prepare('SELECT id FROM shipments WHERE id = ?').get(Number(req.params.id));
+  if (!sh) return next();
+  const back = `/admin/spend?open=${sh.id}#stock`;
+  const fail = (text) => { res.flash(text, 'err'); res.redirect(back); };
+  const one = Number(req.body.watch) || 0, from = Number(req.body.from) || 0;
+  if (!one && !from) return fail('Choose which watches to move.');
+  const moving = D.watchesOf(sh.id).filter((w) => (one ? w.id === one : w.owner_id === from));
+  if (!moving.length) return fail('Those watches are no longer on this shipment.');
+  const name = cleanName(req.body.new_name);
+  const same = name && D.clientsNamed(name)[0];
+  if (same) return fail(`There is already a client called ${same.name}, ${same.number}. Pick them from the list.`);
+  const picked = name ? null : D.getUser(Number(req.body.to) || 0);
+  if (!name && (!picked || picked.role !== 'client')) return fail('Choose a client, or type a new client\u2019s name.');
+  const to = D.tx(() => {
+    const client = name ? D.addClientByName(name) : picked;
+    D.giveWatches(sh.id, moving.map((w) => w.id), client.id);
+    return client;
+  });
+  res.flash(`${moving.length === 1 ? 'That watch now belongs' : moving.length + ' watches now belong'} to ${to.name}${name ? ', added as ' + to.number : ''}.`);
+  res.redirect(back);
+});
+
 // ---------- what shipments cost us, by where they went (admin) ----------
 r.get('/spend', admin, (req, res) => {
-  const q = s(req.query.q);
-  const ships = D.listShipments({ q });
-  const costsBy = new Map(), watchesBy = new Map();
+  const q = s(req.query.q).slice(0, 80);
+  const ships = D.listShipments();
+  const costsBy = new Map();
   for (const e of db.prepare('SELECT * FROM expenses ORDER BY id').all()) (costsBy.get(e.shipment_id) || costsBy.set(e.shipment_id, []).get(e.shipment_id)).push(e);
-  for (const w of db.prepare('SELECT * FROM watches ORDER BY shipment_id, pos, id').all()) (watchesBy.get(w.shipment_id) || watchesBy.set(w.shipment_id, []).get(w.shipment_id)).push(w);
   const locs = new Map();
   for (const sh of ships) {
     const costs = costsBy.get(sh.id) || [];
-    const watches = watchesBy.get(sh.id) || [];
+    const watches = D.watchesOf(sh.id);
     const total = sum(costs, (e) => e.amount);
     // Each watch carries its part of the shipment's costs: by value, or equally when the values are not all there.
     const val = (w) => w.admin_value ?? w.value ?? 0;
     const worth = sum(watches, val);
     const byValue = worth > 0 && watches.every((w) => val(w) > 0);
-    const row = { ...sh, costs, total, paid: sum(costs.filter((e) => e.paid), (e) => e.amount), stops: F.stops(sh),
-      watches: watches.map((w) => ({ ...w, share: watches.length ? (byValue ? total * (val(w) / worth) : total / watches.length) : 0 })) };
-    const key = (sh.destination || '').trim().toLowerCase() || '-';
-    if (!locs.has(key)) locs.set(key, { key, name: (sh.destination || '').trim() || 'No destination yet', ships: [], total: 0, paid: 0, watches: 0, routes: [] });
-    const l = locs.get(key);
-    l.ships.push(row); l.total += row.total; l.paid += row.paid; l.watches += watches.length;
-    if (row.stops.length > 1 && !l.routes.some((r) => r.join('|') === row.stops.join('|'))) l.routes.push(row.stops);
+    // A shipment can end in more than one place and belong to more than one client: both are read off its watches.
+    const uniq = (list) => list.filter((x, i, a) => x && a.indexOf(x) === i);
+    const dests = uniq(watches.map((w) => w.dest)).length ? uniq(watches.map((w) => w.dest)) : uniq([(sh.destination || '').trim()]);
+    const stock = watches.map((w) => ({ ...w, share: watches.length ? (byValue ? total * (val(w) / worth) : total / watches.length) : 0 }));
+    // Its clients, in the order their watches come, each with their watches and their part of the costs.
+    const owners = [];
+    for (const w of stock) {
+      let o = owners.find((x) => x.id === w.owner_id);
+      if (!o) owners.push(o = { id: w.owner_id, name: w.owner_name, no: w.owner_no, watches: [], share: 0 });
+      o.watches.push(w); o.share += w.share;
+    }
+    if (!owners.length) owners.push({ id: sh.client_id, name: sh.client_name, no: sh.client_no, watches: [], share: total });
+    for (const o of owners) o.dests = uniq(o.watches.map((w) => w.dest));
+    // Everything the search box can find this shipment by: its numbers, its clients, its watches, its costs, its places.
+    const find = [sh.shipment_no, sh.ext_ref, sh.origin, sh.via, sh.destination, ...dests, F.say(sh.status), ...owners.flatMap((o) => [o.name, o.no]),
+      ...stock.flatMap((w) => [w.watch_no, w.stock_no, w.brand === 'Other' ? '' : w.brand, w.watch, w.reference, w.serial]),
+      ...costs.flatMap((e) => [e.kind, e.label, e.payee, e.invoice_no])].map((x) => String(x || '').trim()).filter(Boolean).join(' ').toLowerCase();
+    const row = { ...sh, costs, total, paid: sum(costs.filter((e) => e.paid), (e) => e.amount), dests, owners, find,
+      stops: [...F.stops({ origin: sh.origin, via: sh.via, destination: '' }), dests.join(' / ')].filter(Boolean), watches: stock };
+    // The shipment is listed under every place it delivers to.
+    for (const name of dests.length ? dests : ['']) {
+      const key = name.toLowerCase() || '-';
+      if (!locs.has(key)) locs.set(key, { key, name: name || 'No destination yet', ships: [], total: 0, paid: 0, watches: 0, routes: [] });
+      const l = locs.get(key);
+      l.ships.push(row); l.total += row.total; l.paid += row.paid; l.watches += watches.filter((w) => (w.dest || '') === name).length;
+    }
   }
   const locations = [...locs.values()].sort((a, b) => b.total - a.total || b.ships.length - a.ships.length || a.name.localeCompare(b.name));
-  // One big button per shipment, newest first. A location can narrow them; pressing a button opens that shipment's tree.
+  // One big button per shipment, in number order, as on the owner's sheet. A location can narrow them; pressing a button opens that shipment's tree.
   const loc = s(req.query.loc).toLowerCase();
   const inLoc = locations.find((l) => l.key === loc) || null;
-  const rows = (inLoc ? inLoc.ships : locations.flatMap((l) => l.ships)).slice().sort((a, b) => b.collected_at.localeCompare(a.collected_at) || b.id - a.id);
-  const open = Number(req.query.open) || 0;
-  const picked = (open && locations.flatMap((l) => l.ships).find((x) => x.id === open)) || null;
+  const everyShip = [...new Map(locations.flatMap((l) => l.ships).map((x) => [x.id, x])).values()];
+  // The search: every word typed has to be somewhere in the shipment's line of text. All the buttons are still sent to the page,
+  // the ones that do not match hidden, so the box can go on narrowing them as it is typed in.
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  for (const x of everyShip) x.hit = words.every((w) => x.find.includes(w));
+  for (const l of locations) l.hits = l.ships.filter((x) => x.hit).length;
+  const rows = (inLoc ? inLoc.ships : everyShip).slice().sort((a, b) => a.shipment_no.localeCompare(b.shipment_no, undefined, { numeric: true }));
+  const hits = rows.filter((x) => x.hit);
+  // A button that was pressed opens its shipment; so does a search that leaves exactly one.
+  const asked = Number(req.query.open) || 0;
+  const picked = (asked && everyShip.find((x) => x.id === asked)) || (words.length && hits.length === 1 ? hits[0] : null);
+  const open = picked ? picked.id : 0;
   const here = picked ? { name: picked.shipment_no, total: picked.total, ships: [picked] } : null;
-  const all = (picked ? [picked] : rows).flatMap((x) => x.costs);
+  const all = (picked ? [picked] : hits).flatMap((x) => x.costs);
   const kindTotal = sum(all, (e) => e.amount);
   const kinds = [...new Set(all.map((e) => e.kind || 'Other'))].map((kind) => {
     const rows = all.filter((e) => (e.kind || 'Other') === kind);
     const total = sum(rows, (e) => e.amount);
     return { kind, n: rows.length, total, pct: kindTotal ? Math.round((total / kindTotal) * 100) : 0 };
   }).sort((a, b) => b.total - a.total);
-  const every = locations.flatMap((l) => l.ships).flatMap((x) => x.costs);
-  res.render('admin/spend', { title: 'Costs', nav: 'spend', q, loc, here, open, locations, rows, inLoc, kinds, labels: costLabels(), rates: rates(),
+  const every = everyShip.flatMap((x) => x.costs);
+  res.render('admin/spend', { title: 'Costs', nav: 'spend', q, loc, here, open, locations, rows, hits: hits.length, inLoc, kinds, labels: costLabels(), rates: rates(),
+    clients: db.prepare("SELECT id, name, number FROM users WHERE role = 'client' ORDER BY name COLLATE NOCASE").all(),
     totals: { total: sum(every, (e) => e.amount), paid: sum(every.filter((e) => e.paid), (e) => e.amount), lines: every.length,
-      ships: locations.reduce((a, l) => a + l.ships.filter((x) => x.costs.length).length, 0), noInvoice: every.filter((e) => !e.filename).length } });
+      ships: everyShip.filter((x) => x.costs.length).length, shipCount: everyShip.length, noInvoice: every.filter((e) => !e.filename).length } });
 });
 
 // ---------- costs (admin) ----------
@@ -1102,7 +1173,7 @@ function usersView(req, res, extra = {}, status = 200) {
   const counts = { all: everyone.length, admin: 0, staff: 0, courier: 0, client: 0 };
   for (const u of everyone) counts[u.role]++;
   const ql = q.toLowerCase();
-  const rows = everyone.filter((u) => (role === 'all' || u.role === role) && (!q || [u.name, u.email, u.number].some((x) => x.toLowerCase().includes(ql))));
+  const rows = everyone.filter((u) => (role === 'all' || u.role === role) && (!q || [u.name, F.noLogin(u) ? '' : u.email, u.number].some((x) => x.toLowerCase().includes(ql))));
   const sessions = A.activeSessions();
   res.status(status).render('admin/users', {
     title: 'Users and logins', nav: 'users', role, q, rows, counts, sessions, currentSession: req.sessionId,
@@ -1143,13 +1214,28 @@ r.post('/users/:id', admin, (req, res, next) => {
   const u = D.getUser(Number(req.params.id));
   if (!u) return next();
   const v = { name: s(req.body.name), email: s(req.body.email), phone: s(req.body.phone), city: s(req.body.city), address: s(req.body.address) };
-  const status = req.body.status === 'suspended' ? 'suspended' : 'active';
+  // A client kept by name only has no email to check: without one they stay as they are, and typing one gives them a sign-in.
+  const bare = F.noLogin(u);
+  if (bare && !v.email) {
+    if (!v.name) return userView(res, u.id, { error: 'Enter a name.' }, 400);
+    db.prepare('UPDATE users SET name=?, phone=?, city=?, address=? WHERE id=?').run(v.name, v.phone, v.city, v.address, u.id);
+    res.flash('Client saved.');
+    return res.redirect(`/admin/users/${u.id}`);
+  }
+  const status = !bare && req.body.status === 'suspended' ? 'suspended' : 'active';
   let error = null;
   if (!v.name || !/^\S+@\S+\.\S+$/.test(v.email)) error = 'Enter a name and a valid email.';
   else if (db.prepare('SELECT 1 FROM users WHERE email = ? AND id <> ?').get(v.email, u.id)) error = 'Another account already uses this email.';
   else if (status === 'suspended' && u.id === req.user.id) error = 'You cannot suspend your own account.';
   else if (status === 'suspended' && u.role === 'admin' && u.status === 'active' && adminCount() <= 1) error = 'At least one active admin is required.';
   if (error) return userView(res, u.id, { error }, 400);
+  if (bare) {
+    // Their first sign-in: a temporary password, shown once, that they must change.
+    const temp = P.tempPassword();
+    db.prepare('UPDATE users SET name=?, email=?, phone=?, city=?, address=?, status=?, pw_hash=?, must_change=1 WHERE id=?')
+      .run(v.name, v.email, v.phone, v.city, v.address, 'active', P.hashPw(temp), u.id);
+    return userView(res, u.id, { temp });
+  }
   db.prepare('UPDATE users SET name=?, email=?, phone=?, city=?, address=?, status=? WHERE id=?').run(v.name, v.email, v.phone, v.city, v.address, status, u.id);
   if (status === 'suspended') db.prepare('DELETE FROM sessions WHERE user_id = ?').run(u.id);
   res.flash('User saved.');
@@ -1158,6 +1244,7 @@ r.post('/users/:id', admin, (req, res, next) => {
 r.post('/users/:id/reset', admin, (req, res, next) => {
   const u = D.getUser(Number(req.params.id));
   if (!u) return next();
+  if (F.noLogin(u)) { res.flash('This client has no sign-in yet. Add their email first.', 'err'); return res.redirect(`/admin/users/${u.id}`); }
   const temp = P.tempPassword();
   db.prepare('UPDATE users SET pw_hash = ?, must_change = 1 WHERE id = ?').run(P.hashPw(temp), u.id);
   db.prepare('DELETE FROM sessions WHERE user_id = ? AND id <> ?').run(u.id, req.sessionId);

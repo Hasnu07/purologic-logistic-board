@@ -13,7 +13,8 @@ r.use(A.requireUser);
 function send(table) {
   return (req, res, next) => {
     const row = db.prepare(`SELECT f.*, s.client_id FROM ${table} f JOIN shipments s ON s.id = f.shipment_id WHERE f.id = ?`).get(req.params.id);
-    if (!row || (req.user.role === 'client' && row.client_id !== req.user.id)) return next();
+    // A picture of one watch is for that watch's owner. A paper or picture of the whole shipment is for a client who owns all of it.
+    if (!row || (req.user.role === 'client' && !D.clientSees(req.user.id, row.shipment_id, table === 'photos' ? row.watch_id : null))) return next();
     const headers = { 'Content-Type': row.mime, 'Cache-Control': 'private, no-cache' };
     if (table === 'docs') {
       const ext = path.extname(row.filename);

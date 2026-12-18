@@ -24,8 +24,13 @@ Needs Node.js 22.13 or newer. No separate database to install.
 | Courier | View the board and post tracking updates |
 | Client  | See only their own watches: tracking, watch info, costs, wallet, documents |
 
-- **Adding a client:** Users → Add a user. The client gets a unique number (`CL-0001`) and a temporary
-  password, shown to you once. They must choose their own password at first sign-in.
+- **Adding a client:** Clients → Add client needs only a name. The client gets a unique number (`CL-0001`) and can be
+  put on watches straight away; the name can be changed any time. They have no sign-in until you type their email on
+  their page, which shows you a temporary password once. (Users → Add a user makes a client with a sign-in in one step.)
+- **Several clients on one shipment:** a watch can belong to another client than the shipment's. Each client sees only
+  their own watches. On the Costs tab, open a shipment to see its stock by client and to move watches between clients.
+- **Costs tab:** what every shipment cost you, one button per shipment with its clients, searchable by client name or by
+  any number (shipment, stock, watch, serial, invoice). Each cost can carry its invoice. Admins only.
 - **New shipment:** issues a unique watch number (`WT-00001`) and shipment number (`SH-0001`). Numbers are never reused.
 - **Tracking:** each update posted in the Update portal is visible to the client immediately, with the time spent at every stage.
 - **Costs:** entered manually by an admin. Costs marked "Paid from: Wallet" are deducted from the client's wallet.

@@ -1,7 +1,7 @@
 <%- include('../partials/top', { search: { action: '/admin/clients', placeholder: 'Search clients' } }) %>
 <div class="head">
   <div><h1>Clients</h1><p class="sub">Every client has one number for life. It goes on every shipment, document and label.</p></div>
-  <a class="btn btn-primary" href="/admin/users?add=client#invite"><%- icon('plus', 18, 2.2) %>Add client</a>
+  <label class="btn btn-primary" for="c-name" style="cursor:pointer"><%- icon('plus', 18, 2.2) %>Add client</label>
 </div>
 
 <div class="tiles">
@@ -10,6 +10,13 @@
   <div class="tile tile-amber t1"><div class="t-label">Wallets to top up</div><div class="t-num"><%= kpi.low %></div><div class="t-note">balance below pending charges</div></div>
   <div class="tile t1"><div class="t-label">Spent on shipping</div><div class="t-num"><%= money(kpi.spent, cur) %></div><div class="t-note">across <%= kpi.shipments %> shipment<%= kpi.shipments === 1 ? '' : 's' %></div></div>
 </div>
+
+<form id="add" class="tile addclient" method="post" action="/admin/clients">
+  <div class="grow"><label class="lb" for="c-name">Add a client. Their name is enough</label><input id="c-name" name="name" class="in" maxlength="80" required autocomplete="off" placeholder="Client's name"></div>
+  <div class="addclient-city"><label class="lb" for="c-city">City or country, optional</label><input id="c-city" name="city" class="in" maxlength="60" autocomplete="off"></div>
+  <button class="btn btn-primary"><%- icon('plus', 18, 2.2) %>Add client</button>
+  <p class="hint">They get their client number straight away and can be put on watches at once. Change the name any time with Edit. To let them sign in, add their email on their page, or <a class="b" href="/admin/users?add=client#invite">add a client with a sign-in now</a>.</p>
+</form>
 
 <div class="tabs">
   <% [['all', 'All clients'], ['active', 'With active shipments'], ['low', 'Wallet low']].forEach(([key, name]) => { %>
@@ -25,14 +32,14 @@
     <% rows.forEach((u) => { %>
     <tr>
       <td class="no"><%= u.number %></td>
-      <td><div class="row" style="flex-wrap:nowrap;gap:12px"><span class="<%= avClass(u.id) %>" style="width:44px;height:44px"><%= initials(u.name) %></span><span><span class="b" style="display:block"><%= u.name %></span><span class="small muted" style="display:block"><%= u.email %></span></span></div></td>
+      <td><div class="row" style="flex-wrap:nowrap;gap:12px"><span class="<%= avClass(u.id) %>" style="width:44px;height:44px"><%= initials(u.name) %></span><span><span class="b" style="display:block"><%= u.name %></span><span class="small muted" style="display:block"><%= noLogin(u) ? 'No sign-in yet' : u.email %></span></span></div></td>
       <td class="muted"><%= u.city || '—' %></td>
       <td><%= u.active %></td>
       <td><%= u.delivered %></td>
       <td class="b"><%= money(u.spent, cur) %></td>
       <td><span class="chip <%= u.wallet.available < 0 ? 'chip-coral-soft' : u.wallet.balance > 0 ? 'chip-soft2' : 'chip-amber' %>"><%= money(u.wallet.balance, cur) %></span></td>
-      <td><span class="status-line"><i class="dot <%= u.state === 'Suspended' ? 'dot-coral' : u.state === 'Invited' ? 'dot-amber' : '' %>"></i><%= u.state %></span></td>
-      <td><a class="rb rb-line rb-sm" href="/admin/users/<%= u.id %>" aria-label="Open <%= u.name %>"><%- icon('arrow', 16, 2.2) %></a></td>
+      <td><span class="status-line"><i class="dot <%= u.state === 'Suspended' ? 'dot-coral' : u.state === 'Invited' ? 'dot-amber' : u.state === 'No sign-in' ? 'dot-off' : '' %>"></i><%= u.state %></span></td>
+      <td><a class="btn btn-sm" href="/admin/users/<%= u.id %>" aria-label="Edit <%= u.name %>"><%- icon('pencil', 14, 2.2) %>Edit</a></td>
     </tr>
     <% }) %>
     </tbody>

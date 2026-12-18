@@ -2,6 +2,7 @@
 const { DatabaseSync } = require('node:sqlite');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const { hashPw } = require('./password');
 const F = require('./format');
 
@@ -204,6 +205,10 @@ addColumn('watches', 'admin_value', 'REAL');
 addColumn('watches', 'stock_no', "TEXT NOT NULL DEFAULT ''");
 // A shipment can pass through a place on the way: Dubai, via Belgium, to Germany. And it can carry our own reference.
 addColumn('shipments', 'via', "TEXT NOT NULL DEFAULT ''");
+// One shipment can carry watches of several clients, going to different places. A watch with no owner of its
+// own belongs to the shipment's client, and one with no destination of its own goes where the shipment goes.
+addColumn('watches', 'client_id', 'INTEGER REFERENCES users(id) ON DELETE SET NULL');
+addColumn('watches', 'destination', "TEXT NOT NULL DEFAULT ''");
 addColumn('shipments', 'ext_ref', "TEXT NOT NULL DEFAULT ''");
 // A cost we paid: the invoice number on it, whether it is paid yet, and when.
 addColumn('expenses', 'invoice_no', "TEXT NOT NULL DEFAULT ''");
@@ -294,7 +299,11 @@ const DEFAULTS = {
   prefix_client: 'CL-',
   prefix_watch: 'WT-',
   prefix_shipment: 'SH-',
+  // How many digits a shipment number has: 4 gives SH-0001, 3 gives SHP-001.
+  pad_shipment: '4',
   currency: 'USD',
+  // The client the company's own watches sit under (its id), once there is one.
+  own_client: '',
   // What one unit of each currency is worth in the board's currency. Changed on the Costs tab.
   rates: JSON.stringify({ USD: 1, AED: 0.272294, EUR: 1.082575, GBP: 1.297845, CHF: 1.178222, HKD: 0.128 }),
   sender_address: '',
@@ -315,7 +324,8 @@ const PAD = { client: 4, watch: 5, shipment: 4, admin: 2, staff: 2, courier: 2 }
 const FIXED_PREFIX = { admin: 'AD-', staff: 'ST-', courier: 'CR-' };
 function formatNumber(kind, n) {
   const prefix = FIXED_PREFIX[kind] || getSettings()['prefix_' + kind];
-  return prefix + String(n).padStart(PAD[kind], '0');
+  const width = Number(getSettings()['pad_' + kind]) || PAD[kind];
+  return prefix + String(n).padStart(width, '0');
 }
 function nextNumber(kind) {
   db.prepare('INSERT INTO counters(key, value) VALUES(?, 1) ON CONFLICT(key) DO UPDATE SET value = value + 1').run(kind);
@@ -344,6 +354,31 @@ function createUser({ role, name, email, password, mustChange = false, phone = '
 const getUser = (id) => db.prepare('SELECT * FROM users WHERE id = ?').get(id);
 const userCount = () => db.prepare('SELECT COUNT(*) n FROM users').get().n;
 
+// A client kept by name only. They get their number straight away and no sign-in: the email column has to hold
+// something unique, so it holds a made-up address no mail can reach, and the password is thrown away.
+// An email typed on their page later turns this into an ordinary account.
+function addClientByName(name, { city = '', phone = '', address = '' } = {}) {
+  return tx(() => {
+    const u = createUser({ role: 'client', name: String(name).trim().replace(/\s+/g, ' '), email: `no-sign-in-${crypto.randomBytes(8).toString('hex')}@clients.invalid`,
+      password: crypto.randomBytes(24).toString('hex'), city, phone, address });
+    db.prepare('UPDATE users SET status = ? WHERE id = ?').run(F.NO_LOGIN, u.id);
+    return getUser(u.id);
+  });
+}
+// Clients with exactly this name, however it is capitalised or spaced.
+const plainName = (x) => String(x || '').trim().replace(/\s+/g, ' ').toLowerCase();
+const clientsNamed = (name) => db.prepare("SELECT * FROM users WHERE role = 'client' ORDER BY id").all().filter((u) => plainName(u.name) === plainName(name));
+// The company's own watches sit under one client of their own, made the first time it is needed.
+// It is found again by its id, so it can be renamed like any other client.
+function ownClient() {
+  return tx(() => {
+    const id = Number(getSettings().own_client) || 0;
+    let u = id ? db.prepare("SELECT * FROM users WHERE id = ? AND role = 'client'").get(id) : null;
+    if (!u) { u = addClientByName('Own watches'); setSetting('own_client', u.id); }
+    return u;
+  });
+}
+
 // ---- shipments ----
 // A shipment carries one or more watches. Each watch keeps its own number for life; the shipment
 // has one number for the whole box. The watch columns on `shipments` mirror the first watch so
@@ -351,10 +386,10 @@ const userCount = () => db.prepare('SELECT COUNT(*) n FROM users').get().n;
 const EMPTY_WATCH = { stock_no: '', brand: '', watch: '', reference: '', serial: '', watch_date: '', value: null, insurance: '', accessories: [], condition: '', condition_note: '' };
 
 function insertWatch(shipmentId, w, pos) {
-  db.prepare(`INSERT INTO watches(shipment_id, watch_no, stock_no, brand, watch, reference, serial, watch_date, value, insurance, accessories,
+  db.prepare(`INSERT INTO watches(shipment_id, watch_no, client_id, destination, stock_no, brand, watch, reference, serial, watch_date, value, insurance, accessories,
       condition, condition_note, pos, created_at)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
-    shipmentId, nextNumber('watch'), w.stock_no || '', w.brand || '', w.watch, w.reference || '', w.serial || '', w.watch_date || '',
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    shipmentId, nextNumber('watch'), w.client_id || null, (w.destination || '').trim(), w.stock_no || '', w.brand || '', w.watch, w.reference || '', w.serial || '', w.watch_date || '',
     w.value ?? null, w.insurance || '', JSON.stringify(w.accessories || []), w.condition || '', w.condition_note || '', pos, now());
 }
 
@@ -368,9 +403,9 @@ function updateWatch(id, w, pos) {
     if (p && p.sent !== undefined) out.sent = p.sent;
     return out;
   });
-  db.prepare(`UPDATE watches SET stock_no=?, brand=?, watch=?, reference=?, serial=?, watch_date=?, value=?, admin_value=?, insurance=?, accessories=?,
+  db.prepare(`UPDATE watches SET client_id=?, destination=?, stock_no=?, brand=?, watch=?, reference=?, serial=?, watch_date=?, value=?, admin_value=?, insurance=?, accessories=?,
       condition=?, condition_note=?, pos=? WHERE id=?`)
-    .run(w.stock_no || '', w.brand || '', w.watch, w.reference || '', w.serial || '', w.watch_date || '', w.value ?? null, w.admin_value ?? null,
+    .run(w.client_id || null, (w.destination || '').trim(), w.stock_no || '', w.brand || '', w.watch, w.reference || '', w.serial || '', w.watch_date || '', w.value ?? null, w.admin_value ?? null,
       w.insurance || '', JSON.stringify(accessories), w.condition || '', w.condition_note || '', pos, id);
 }
 
@@ -472,7 +507,8 @@ function label(row) {
 function listShipments({ q = '', clientId = null } = {}) {
   const where = [];
   const args = [];
-  if (clientId) { where.push('s.client_id = ?'); args.push(clientId); }
+  // A client's shipments: the ones opened for them, and any that carries a watch of theirs.
+  if (clientId) { where.push('(s.client_id = ? OR EXISTS (SELECT 1 FROM watches cw WHERE cw.shipment_id = s.id AND cw.client_id = ?))'); args.push(clientId, clientId); }
   if (q) {
     const like = '%' + q.replace(/[%_]/g, '') + '%';
     where.push(`(s.shipment_no LIKE ? OR u.number LIKE ? OR u.name LIKE ? OR EXISTS
@@ -489,12 +525,15 @@ function listWatches({ q = '', clientId = null } = {}) {
   const ships = listShipments({ q, clientId });
   const byId = new Map(ships.map((s) => [s.id, s]));
   if (!ships.length) return [];
-  const rows = db.prepare(`SELECT * FROM watches WHERE shipment_id IN (${ships.map(() => '?').join(',')}) ORDER BY pos, id`)
-    .all(...ships.map((s) => s.id));
+  const rows = db.prepare(`SELECT w.*, o.name AS o_name, o.number AS o_no, o.city AS o_city FROM watches w LEFT JOIN users o ON o.id = w.client_id
+    WHERE w.shipment_id IN (${ships.map(() => '?').join(',')}) ORDER BY w.pos, w.id`).all(...ships.map((s) => s.id));
   return rows.map((w) => {
     const s = byId.get(w.shipment_id);
-    return { ...s, ...w, id: s.id, watch_row_id: w.id, created_at: s.created_at, pos: w.pos };
-  }).sort((a, b) => b.collected_at.localeCompare(a.collected_at) || a.pos - b.pos);
+    // The watch's own owner and destination win over the shipment's.
+    return { ...s, ...w, id: s.id, watch_row_id: w.id, created_at: s.created_at, pos: w.pos,
+      client_id: w.client_id || s.client_id, client_name: w.o_name || s.client_name, client_no: w.o_no || s.client_no,
+      client_city: w.client_id ? (w.o_city || '') : s.client_city, destination: (w.destination || '').trim() || s.destination };
+  }).filter((w) => !clientId || w.client_id === clientId).sort((a, b) => b.collected_at.localeCompare(a.collected_at) || a.pos - b.pos);
 }
 
 // Collection requests sent in by clients and not yet handled.
@@ -540,9 +579,70 @@ function parseAcc(text) {
   try { const a = JSON.parse(text); return Array.isArray(a) ? a : []; } catch { return []; }
 }
 
+// Each watch comes back with who owns it and where it goes, worked out from its own fields or the shipment's.
 function watchesOf(shipmentId) {
-  return db.prepare('SELECT * FROM watches WHERE shipment_id = ? ORDER BY pos, id').all(shipmentId)
-    .map((w) => ({ ...w, accessories: parseAcc(w.accessories) }));
+  const sh = db.prepare('SELECT s.client_id, s.destination, u.name, u.number FROM shipments s LEFT JOIN users u ON u.id = s.client_id WHERE s.id = ?').get(shipmentId) || {};
+  return db.prepare(`SELECT w.*, o.name AS o_name, o.number AS o_no FROM watches w LEFT JOIN users o ON o.id = w.client_id
+    WHERE w.shipment_id = ? ORDER BY w.pos, w.id`).all(shipmentId)
+    .map((w) => ({ ...w, accessories: parseAcc(w.accessories), owner_id: w.client_id || sh.client_id, owner_name: w.o_name || sh.name || '',
+      owner_no: w.o_no || sh.number || '', dest: (w.destination || '').trim() || (sh.destination || '').trim() }));
+}
+// What a client may see: a watch that is theirs, and anything about the shipment as a whole only when every watch in it is theirs.
+// ---- whose watch is whose ----
+// A shipment is opened for one client, and a watch on it can belong to another. After owners change this tidies both:
+// the shipment stays with a client who still has a watch on it (it moves to the one with the most when its own client
+// has none left), and only the watches of the other clients carry an owner of their own.
+function settleOwners(shipmentId) {
+  return tx(() => {
+    const sh = db.prepare('SELECT id, client_id FROM shipments WHERE id = ?').get(shipmentId);
+    const ws = sh ? db.prepare('SELECT id, client_id FROM watches WHERE shipment_id = ? ORDER BY pos, id').all(shipmentId) : [];
+    if (!ws.length) return;
+    const owners = ws.map((w) => w.client_id || sh.client_id);
+    const count = (id) => owners.filter((x) => x === id).length;
+    const main = owners.includes(sh.client_id) ? sh.client_id : [...new Set(owners)].sort((a, b) => count(b) - count(a))[0];
+    if (main !== sh.client_id) db.prepare('UPDATE shipments SET client_id = ? WHERE id = ?').run(main, sh.id);
+    ws.forEach((w, i) => {
+      const own = owners[i] === main ? null : owners[i];
+      if (own !== w.client_id) db.prepare('UPDATE watches SET client_id = ? WHERE id = ?').run(own, w.id);
+    });
+  });
+}
+// Gives watches of one shipment to a client. Only ids that really are on that shipment are touched. Returns how many moved.
+function giveWatches(shipmentId, watchIds, clientId) {
+  return tx(() => {
+    const ids = db.prepare('SELECT id FROM watches WHERE shipment_id = ?').all(shipmentId).map((w) => w.id).filter((id) => watchIds.includes(id));
+    for (const id of ids) db.prepare('UPDATE watches SET client_id = ? WHERE id = ?').run(clientId, id);
+    settleOwners(shipmentId);
+    return ids.length;
+  });
+}
+// Every client's part in every shipment: how many of its watches are theirs, out of how many, and what theirs are priced at.
+// Map(client id -> Map(shipment id -> { watches, of, price })). A shipment with no watches yet is its client's, whole.
+function partsByClient() {
+  const out = new Map();
+  const part = (client, ship) => {
+    if (!out.has(client)) out.set(client, new Map());
+    const m = out.get(client);
+    if (!m.has(ship)) m.set(ship, { watches: 0, of: 0, price: null });
+    return m.get(ship);
+  };
+  const inShipment = new Map();
+  for (const w of db.prepare(`SELECT w.shipment_id AS sid, COALESCE(w.client_id, s.client_id) AS owner, w.price
+      FROM watches w JOIN shipments s ON s.id = w.shipment_id`).all()) {
+    inShipment.set(w.sid, (inShipment.get(w.sid) || 0) + 1);
+    const p = part(w.owner, w.sid);
+    p.watches++;
+    if (w.price !== null) p.price = (p.price || 0) + w.price;
+  }
+  for (const m of out.values()) for (const [sid, p] of m) p.of = inShipment.get(sid);
+  for (const s of db.prepare('SELECT id, client_id FROM shipments s WHERE NOT EXISTS (SELECT 1 FROM watches w WHERE w.shipment_id = s.id)').all()) part(s.client_id, s.id);
+  return out;
+}
+function clientSees(userId, shipmentId, watchId = null) {
+  const ws = watchesOf(shipmentId);
+  if (watchId) { const w = ws.find((x) => x.id === watchId); return !!w && w.owner_id === userId; }
+  if (!ws.length) { const s = db.prepare('SELECT client_id FROM shipments WHERE id = ?').get(shipmentId); return !!s && s.client_id === userId; }
+  return ws.every((w) => w.owner_id === userId);
 }
 
 function shipmentDetail(id) {
@@ -741,8 +841,8 @@ function wallet(clientId) {
 module.exports = {
   db, tx, now, DATA_DIR, UPLOADS,
   getSettings, setSetting, DEFAULTS, nextNumber, numbering,
-  createUser, getUser, userCount,
+  createUser, getUser, userCount, addClientByName, clientsNamed, ownClient, settleOwners, giveWatches, partsByClient,
   createShipment, addEvent, undoLastEvent, listShipments, listWatches, openRequests, requestsFor, getRequest, shipmentDetail, wallet,
   saveShipmentWatches, syncShipmentWatches, watchesOf, parseAcc, label, EMPTY_WATCH,
-  chargesOf, expensesOf, syncShipmentCost, shipmentMoney, accountFor, breakdownFor, clientTotals, moneyBoard, paidByMonth, paidIn
+  clientSees, chargesOf, expensesOf, syncShipmentCost, shipmentMoney, accountFor, breakdownFor, clientTotals, moneyBoard, paidByMonth, paidIn
 };

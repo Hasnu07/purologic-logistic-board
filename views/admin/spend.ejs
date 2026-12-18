@@ -1,10 +1,14 @@
-<%- include('../partials/top', { search: { action: '/admin/spend', placeholder: 'Shipment, stock no. or reference' } }) %>
+<%- include('../partials/top', { search: { action: '/admin/spend', placeholder: 'Client name or a number' } }) %>
 <%
   const n = (c, one, many) => c + ' ' + (c === 1 ? one : many);
-  const arrows = (list) => list.map((x) => `<span>${x.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}</span>`).join('<i class="rt-arrow" aria-label="to">&rarr;</i>');
+  const esc = (x) => String(x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // Each arrow stays with the stop after it, so a line never ends on one.
+  const arrows = (list) => list.map((x, i) => `<span class="rt-step">${i ? '<i class="rt-arrow" aria-hidden="true">&rarr;</i><span class="sr"> to </span>' : ''}<span>${esc(x)}</span></span>`).join('');
+  const link = (extra) => '/admin/spend' + (() => { const p = [q ? 'q=' + encodeURIComponent(q) : '', extra].filter(Boolean).join('&'); return p ? '?' + p : ''; })();
+  const inLocQ = loc ? 'loc=' + encodeURIComponent(loc) : '';
 %>
 <div class="head">
-  <div><h1>Costs</h1><p class="sub">What every shipment cost you. Press a shipment to open its costs and its stock.</p></div>
+  <div><h1>Costs</h1><p class="sub">What every shipment cost you. Press a shipment to open its costs, its stock and its clients.</p></div>
 </div>
 
 <div class="tiles">
@@ -13,47 +17,61 @@
   <div class="tile tile-amber t1"><div class="t-label">Still to pay</div><div class="t-num"><%= money(totals.total - totals.paid, cur) %></div><div class="t-note"><%= totals.noInvoice ? n(totals.noInvoice, 'cost has', 'costs have') + ' no invoice attached' : 'Every cost has its invoice' %></div></div>
 </div>
 
-<% if (q) { %><p class="small muted">Showing matches for “<%= q %>”. <a class="b" href="/admin/spend">Show everything</a></p><% } %>
-<% if (!locations.length) { %><div class="tile empty"><%= q ? 'Nothing matches that.' : 'No shipments yet. Costs appear here as soon as there is a shipment to put them on.' %></div><% } %>
+<% if (!totals.shipCount) { %>
+<div class="tile empty">No shipments yet. Costs appear here as soon as there is a shipment to put them on.</div>
+<% } else { %>
+<div class="stack" style="gap:8px">
+  <form class="find" method="get" action="/admin/spend" role="search" data-find="#ships">
+    <span class="find-ico"><%- icon('search', 22, 2.2) %></span>
+    <label class="sr" for="find">Search the costs by client name or by number</label>
+    <input id="find" name="q" type="search" value="<%= q %>" maxlength="80" placeholder="Search by client name or number" autocomplete="off" spellcheck="false">
+    <% if (loc) { %><input type="hidden" name="loc" value="<%= loc %>"><% } %>
+    <button class="btn btn-primary">Search</button>
+  </form>
+  <p class="small muted find-note">
+    <span id="find-count" aria-live="polite" data-idle="A client’s name, or a shipment, stock, watch, serial or invoice number."><%= q ? (hits ? hits + ' of ' + n(rows.length, 'shipment matches', 'shipments match') : 'Nothing matches') + ' “' + q + '”.' : 'A client’s name, or a shipment, stock, watch, serial or invoice number.' %></span>
+    <a id="find-clear" class="b" href="<%= '/admin/spend' + (inLocQ ? '?' + inLocQ : '') %>" <%= q ? '' : 'hidden' %>>Show everything</a>
+  </p>
+</div>
 
-<%
-  const link = (extra) => '/admin/spend' + (() => { const p = [q ? 'q=' + encodeURIComponent(q) : '', extra].filter(Boolean).join('&'); return p ? '?' + p : ''; })();
-%>
 <% if (locations.length > 1) { %>
 <nav class="row" aria-label="Locations" style="gap:8px">
-  <a class="chip <%= inLoc ? 'chip-off' : 'chip-sel' %>" href="<%= link('') %>">All locations · <%= locations.reduce((a, l) => a + l.ships.length, 0) %></a>
+  <a class="chip <%= inLoc ? 'chip-off' : 'chip-sel' %>" href="<%= link('') %>">All locations · <%= totals.shipCount %></a>
   <% locations.forEach((l) => { %><a class="chip <%= inLoc && inLoc.key === l.key ? 'chip-sel' : '' %>" href="<%= link('loc=' + encodeURIComponent(l.key)) %>"><%= l.name %> · <%= l.ships.length %></a><% }) %>
 </nav>
 <% } %>
 
-<div class="locbtns">
+<div id="ships" class="locbtns">
   <% rows.forEach((s) => { const on = s.id === open; %>
-  <a class="locbtn <%= on ? 'on' : '' %>" href="<%= on ? link(loc ? 'loc=' + encodeURIComponent(loc) : '') : link([loc ? 'loc=' + encodeURIComponent(loc) : '', 'open=' + s.id].filter(Boolean).join('&')) + '#tree' %>"<%- on ? ' aria-current="true"' : '' %>>
+  <a class="locbtn <%= on ? 'on' : '' %>" data-find-text="<%= s.find %>" <%= s.hit ? '' : 'hidden' %> href="<%= on ? link(inLocQ) : link([inLocQ, 'open=' + s.id].filter(Boolean).join('&')) + '#tree' %>"<%- on ? ' aria-current="true"' : '' %>>
     <span class="locbtn-top">
-      <span class="locbtn-name"><%= s.shipment_no %><% if (s.ext_ref) { %><span class="locbtn-ref"><%= s.ext_ref %></span><% } %></span>
-      <span class="locbtn-side"><span class="locbtn-loc"><%- icon('pin', 14, 2.2) %><%= (s.destination || '').trim() || 'No destination' %></span><span class="locbtn-total"><%= money(s.total, cur) %></span></span>
+      <span class="locbtn-name"><%= s.shipment_no %><% if (s.ext_ref && s.ext_ref !== s.shipment_no) { %><span class="locbtn-ref"><%= s.ext_ref %></span><% } %></span>
+      <span class="locbtn-side"><span class="locbtn-loc"><%- icon('pin', 14, 2.2) %><span><%= s.dests.join(', ') || 'No destination' %></span></span><span class="locbtn-total"><%= money(s.total, cur) %></span></span>
     </span>
     <span class="rt"><%- arrows(s.stops.length ? s.stops : ['No route set']) %></span>
+    <span class="locbtn-who" title="<%= s.owners.length > 1 ? 'The clients on this shipment, with how many watches each' : 'The client on this shipment' %>"><%- icon(s.owners.length > 1 ? 'users' : 'user', 15, 2.2) %><% s.owners.slice(0, 4).forEach((o) => { %><span class="who"><span><%= o.name || 'No client' %></span><% if (s.owners.length > 1) { %><b><%= o.watches.length %></b><% } %></span><% }) %><% if (s.owners.length > 4) { %><span class="who">+<%= s.owners.length - 4 %> more</span><% } %></span>
     <span class="locbtn-sub"><%= fmtDate(s.collected_at) %> · <%= n(s.watches.length, 'watch', 'watches') %> · <%= say(s.status) %><%= s.total - s.paid > 0 ? ' · ' + money(s.total - s.paid, cur) + ' still to pay' : s.total ? ' · all paid' : ' · no costs yet' %></span>
   </a>
   <% }) %>
 </div>
+<div id="find-none" class="tile empty" <%= rows.length && !hits ? '' : 'hidden' %>><%= rows.length ? 'No shipment matches that. Try a client’s name, or a shipment, stock or watch number.' : '' %></div>
+<% } %>
 
 <% if (here) { %>
 <section id="tree" class="stack" style="gap:16px">
   <div class="row between" style="align-items:baseline">
     <h2 class="big"><%= here.name %> <span class="muted" style="font-weight:600"><%= money(here.total, cur) %></span></h2>
-    <a class="b" href="<%= link(loc ? 'loc=' + encodeURIComponent(loc) : '') %>">Close</a>
+    <a class="b" href="<%= link(inLocQ) %>">Close</a>
   </div>
 
   <% here.ships.forEach((s) => { %>
-  <details class="fold shipnode" id="s<%= s.id %>" <%= s.id === open || here.ships.length === 1 ? 'open' : '' %>>
+  <details class="fold shipnode" id="s<%= s.id %>" open>
     <summary>
       <span class="fold-arrow"><%- icon('down', 20, 2.4) %></span>
       <span class="grow" style="min-width:0">
-        <span class="row" style="gap:10px"><span class="b" style="font-size:18px"><%= s.shipment_no %></span><% if (s.ext_ref) { %><span class="chip"><%= s.ext_ref %></span><% } %><span class="<%= chipClass(s.status) %>"><%= say(s.status) %></span></span>
+        <span class="row" style="gap:10px"><span class="b" style="font-size:18px"><%= s.shipment_no %></span><% if (s.ext_ref && s.ext_ref !== s.shipment_no) { %><span class="chip"><%= s.ext_ref %></span><% } %><span class="<%= chipClass(s.status) %>"><%= say(s.status) %></span></span>
         <span class="rt" style="margin-top:6px"><%- arrows(s.stops.length ? s.stops : ['No route set']) %></span>
-        <span class="small muted" style="display:block;margin-top:4px"><%= fmtDate(s.collected_at) %> · <%= n(s.watches.length, 'watch', 'watches') %> · <%= s.client_name %></span>
+        <span class="small muted" style="display:block;margin-top:4px"><%= fmtDate(s.collected_at) %> · <%= n(s.watches.length, 'watch', 'watches') %> · <%= s.owners.map((o) => o.name).filter(Boolean).join(', ') %></span>
       </span>
       <span class="right-t"><span class="b" style="font-size:20px;display:block"><%= money(s.total, cur) %></span><span class="small muted"><%= s.total - s.paid > 0 ? money(s.total - s.paid, cur) + ' to pay' : s.total ? 'paid' : 'no costs yet' %></span></span>
     </summary>
@@ -86,16 +104,52 @@
             <% }) %>
           </ul>
         </li>
-        <li>
-          <span class="tree-h"><%- icon('watch', 16, 2) %>Stock <span class="muted"><%= s.watches.length %></span></span>
+        <li id="stock">
+          <span class="tree-h"><%- icon('watch', 16, 2) %>Stock <span class="muted"><%= s.watches.length %></span><% if (s.owners.length > 1) { %><span class="muted small" style="font-weight:600">· <%= s.owners.length %> clients</span><% } %></span>
           <ul>
-            <% s.watches.forEach((w) => { %>
-            <li class="costline">
-              <span class="no small" style="min-width:74px"><%= w.stock_no ? '#' + w.stock_no : w.watch_no %></span>
-              <span class="grow" style="min-width:0"><span class="b"><%= [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' ') %></span>
-                <span class="small muted" style="display:block"><%= [w.reference, w.serial ? 'serial ' + w.serial : '', w.stock_no ? w.watch_no : ''].filter(Boolean).join(' · ') || '—' %></span></span>
-              <span class="right-t small muted nowrap">value <%= money(w.admin_value ?? w.value, cur) %></span>
-              <span class="right-t nowrap" title="This watch's share of the shipment's costs"><span class="b"><%= money(w.share, cur) %></span><span class="small muted" style="display:block">its share</span></span>
+            <% if (!s.watches.length) { %><li class="muted small">No watches on this shipment yet.</li><% } %>
+            <% s.owners.filter((o) => o.watches.length).forEach((o) => { const others = clients.filter((c) => c.id !== o.id); %>
+            <li class="whogroup">
+              <div class="costline">
+                <span class="<%= avClass(o.id) %>" style="width:40px;height:40px"><%= initials(o.name) %></span>
+                <span class="grow" style="min-width:0">
+                  <span class="row" style="gap:8px"><a class="b" href="/admin/users/<%= o.id %>" style="font-size:16px"><%= o.name %></a><span class="no small"><%= o.no %></span></span>
+                  <span class="small muted" style="display:block;margin-top:2px"><%= n(o.watches.length, 'watch', 'watches') %><% if (o.dests.length) { %> &rarr; <%= o.dests.join(', ') %><% } %></span>
+                </span>
+                <span class="right-t nowrap" title="The costs of this shipment that fall on this client's watches"><span class="b" style="font-size:16px;display:block"><%= money(o.share, cur) %></span><span class="small muted">their part of the costs</span></span>
+                <a class="btn btn-sm" href="/admin/users/<%= o.id %>"><%- icon('pencil', 14, 2.2) %>Rename</a>
+              </div>
+              <details class="movewho">
+                <summary><span class="fold-arrow"><%- icon('down', 16, 2.4) %></span>Give <%= o.watches.length === 1 ? 'this watch' : (s.owners.length > 1 ? 'these ' : 'all ') + o.watches.length + ' watches' %> to another client, or to a new one</summary>
+                <form method="post" action="/admin/shipments/<%= s.id %>/owner">
+                  <input type="hidden" name="from" value="<%= o.id %>">
+                  <div><label class="lb" for="to-<%= o.id %>">A client you already have</label>
+                    <select id="to-<%= o.id %>" name="to" class="in"><option value="">Choose a client</option><% others.forEach((c) => { %><option value="<%= c.id %>"><%= c.name %> · <%= c.number %></option><% }) %></select></div>
+                  <div><label class="lb" for="nw-<%= o.id %>">Or a new client, by name</label>
+                    <input id="nw-<%= o.id %>" name="new_name" class="in" maxlength="80" autocomplete="off" placeholder="New client's name"></div>
+                  <button class="btn btn-primary">Move</button>
+                </form>
+              </details>
+              <ul>
+                <% o.watches.forEach((w) => { %>
+                <li class="costline">
+                  <span class="no small" style="min-width:74px"><%= w.stock_no ? '#' + w.stock_no : w.watch_no %></span>
+                  <span class="grow" style="min-width:0"><span class="b"><%= [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' ') %></span>
+                    <span class="small muted" style="display:block"><%= [w.reference, w.serial ? 'serial ' + w.serial : '', w.stock_no ? w.watch_no : ''].filter(Boolean).join(' · ') || '—' %><% if (o.dests.length > 1) { %> · &rarr; <%= w.dest || 'no destination' %><% } %></span></span>
+                  <span class="right-t small muted nowrap">value <%= money(w.admin_value ?? w.value, cur) %></span>
+                  <span class="right-t nowrap" title="This watch's share of the shipment's costs"><span class="b"><%= money(w.share, cur) %></span><span class="small muted" style="display:block">its share</span></span>
+                  <% if (others.length) { %>
+                  <details class="movewho moveone">
+                    <summary title="Give this watch to another client">Move</summary>
+                    <form method="post" action="/admin/shipments/<%= s.id %>/owner"><input type="hidden" name="watch" value="<%= w.id %>">
+                      <label class="sr" for="ow-<%= w.id %>">Give <%= w.stock_no ? '#' + w.stock_no : w.watch_no %> to another client</label>
+                      <select id="ow-<%= w.id %>" name="to" class="in whosel" data-go><option value="">Give it to…</option><% others.forEach((c) => { %><option value="<%= c.id %>"><%= c.name %> · <%= c.number %></option><% }) %></select>
+                      <noscript><button class="btn btn-sm">Move</button></noscript></form>
+                  </details>
+                  <% } %>
+                </li>
+                <% }) %>
+              </ul>
             </li>
             <% }) %>
           </ul>
@@ -133,7 +187,7 @@
 <% } %>
 
 <%- include('../partials/mid') %>
-<div><h1 style="font-size:28px">By type</h1><p class="sub" style="margin-top:2px">Where the money went<%= here ? ', ' + here.name : inLoc ? ', ' + inLoc.name : ', all shipments' %>.</p></div>
+<div><h1 style="font-size:28px">By type</h1><p class="sub" style="margin-top:2px">Where the money went<%= here ? ', ' + here.name : q ? ', the shipments found' : inLoc ? ', ' + inLoc.name : ', all shipments' %>.</p></div>
 <% if (!kinds.length) { %><p class="small muted">No costs recorded yet.</p><% } %>
 <% kinds.forEach((k) => { %>
 <div><div class="row between small b" style="flex-wrap:nowrap"><span><%= k.kind %> <span class="muted"><%= k.n %></span></span><span><%= money(k.total, cur) %></span></div><div class="bar on-light"><i style="width:<%= k.pct %>%"></i></div></div>
@@ -150,6 +204,10 @@
     </form>
   </div>
 </details>
-<div class="panel"><p class="hint"><strong style="color:var(--ink)">How this page counts.</strong> A cost belongs to one shipment and is filed under the place that shipment ends up. Each watch's share is the shipment's costs split by the value of the watches, or equally when values are missing. Clients never see this page.</p></div>
+<div class="panel">
+  <p class="hint"><strong style="color:var(--ink)">How this page counts.</strong> A cost belongs to one shipment. Each watch's share is the shipment's costs split by the value of the watches, or equally when values are missing, and a client's part is the shares of their watches.</p>
+  <p class="hint">One shipment can carry watches of several clients. Open a shipment to see whose watch is whose, rename a client or move watches to another. Clients never see this page.</p>
+  <a class="b" href="/admin/clients">All clients</a>
+</div>
 <script src="/static/fold.js" defer></script>
 <%- include('../partials/bottom') %>

@@ -132,6 +132,10 @@ const PAID_FROM = ['Wallet', 'Card', 'Invoice', 'Cash'];
 const COURIERS = ['Ferrari Group', "Brink's", 'Malca-Amit', 'DHL Express', 'FedEx'];
 const CURRENCIES = ['USD', 'AED', 'EUR', 'GBP', 'CHF', 'HKD'];
 const ROLE_LABEL = { admin: 'Admin', staff: 'Staff', courier: 'Courier', client: 'Client' };
+// A client can be kept by name alone: a number and a name on the board, and no way to sign in until an email is added.
+const NO_LOGIN = 'nologin';
+const noLogin = (u) => !!u && u.status === NO_LOGIN;
+const userState = (u) => (noLogin(u) ? 'No sign-in' : u.status === 'suspended' ? 'Suspended' : u.last_login ? 'Active' : 'Invited');
 
 function money(n, currency = 'USD') {
   if (n === null || n === undefined || n === '') return '—';
@@ -238,6 +242,6 @@ module.exports = {
   ACCEPTED, RECEIVED, INSPECTING, PACKING, IN_ROUTE, DELIVERED, seesInspection, isAwaiting, fmtReceived, OLD_RECEIVED, INSPECTION_TAG, say, STEPS, stepIndex, AWAIT_CONF, CONFIRMED, DECLINED, accState,
   STEP, needsApproval, QUOTE_NONE, QUOTE_SENT, QUOTE_OK, QUOTE_NO, QUOTE_LABEL, quoteLabel, quoteChip, isBillable, EXPENSE_KINDS, EXPENSE_KINDS_ALL, stops, PAY_METHODS,
   quoteRates, quoteFor, quotesOn,
-  STD_ACCESSORIES, BRANDS, BRAND_ACCESSORIES, accessoriesFor, CONDITIONS, PAID_FROM, COURIERS, CURRENCIES, ROLE_LABEL,
+  STD_ACCESSORIES, BRANDS, BRAND_ACCESSORIES, accessoriesFor, CONDITIONS, PAID_FROM, COURIERS, CURRENCIES, ROLE_LABEL, NO_LOGIN, noLogin, userState,
   money, fmtDate, fmtTime, fmtDT, toLocalInput, dur, fileSize, initials, route, icon, code39
 };

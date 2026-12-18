@@ -96,6 +96,7 @@
       <div><dt>Insurance</dt><dd><%= w.insurance || '—' %></dd></div>
       <div><dt>Watch no.</dt><dd class="no" style="font-size:17px"><%= w.watch_no %></dd></div>
       <% if (staffView && w.stock_no) { %><div><dt>Stock no.</dt><dd><%= w.stock_no %></dd></div><% } %>
+      <% if (staffView) { %><div><dt>Owner</dt><dd><%= w.owner_no %>, <%= w.owner_name %></dd></div><div><dt>Goes to</dt><dd><%= w.dest || 'Not set' %></dd></div><% } %>
     </dl>
     <%- include('partials/inspection', { w, sh, photos, canEdit, showInspection }) %>
     <% if (many) { %>
@@ -378,7 +379,7 @@
   </div>
   <% }) %>
 </div>
-<% if (!staffView && (sh.status === AWAIT_CONF || (q === 'sent' && bill.hasPrice))) { %>
+<% if (!staffView && !locals.partOwner && (sh.status === AWAIT_CONF || (q === 'sent' && bill.hasPrice))) { %>
 <div class="panel confirm-panel" id="confirm">
   <div><h2>Your turn</h2><p class="hint"><%= sh.status === AWAIT_CONF ? 'Look through the pictures and the list for each watch.' : '' %> <%= q === 'sent' && bill.hasPrice ? 'The price for this shipment is ' + money(bill.charged, cur) + '.' : '' %> If everything is right, approve and we pack it.</p></div>
   <form method="post" action="/client/shipments/<%= sh.id %>/approve"><button class="btn btn-primary btn-wide">Approve<%= q === 'sent' && bill.hasPrice ? ' ' + money(bill.charged, cur) : '' %></button></form>

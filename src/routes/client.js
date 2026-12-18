@@ -53,13 +53,15 @@ const sum = (rows, f) => rows.reduce((a, x) => a + f(x), 0);
 // What the client still has to pay us: everything billed, less everything they have sent us.
 const owedBy = (clientId) => D.accountFor(clientId).owed;
 
+// A shipment's papers cover all of its watches, so they are listed only for a client who owns every watch on it
+// (the same rule the file route applies when one is opened).
 const docsFor = (clientId) => db.prepare(`SELECT d.*, s.shipment_no, s.watch, s.id AS sid,
     (SELECT COUNT(*) FROM watches w WHERE w.shipment_id = s.id) AS watch_count
   FROM docs d JOIN shipments s ON s.id = d.shipment_id
-  WHERE s.client_id = ? ORDER BY d.id DESC`).all(clientId).map(D.label);
+  WHERE s.client_id = ? ORDER BY d.id DESC`).all(clientId).map(D.label).filter((d) => D.clientSees(clientId, d.sid));
 
 r.get('/', (req, res) => {
-  const all = D.listShipments({ clientId: req.user.id });
+  const all = ownPart(D.listShipments({ clientId: req.user.id }), req.user);
   const active = all.filter((x) => !F.isClosed(x.status));
   const delivered = all.filter((x) => x.status === 'Delivered');
   // Only what the client has approved, or what we billed straight away, counts as spent.
@@ -80,7 +82,7 @@ r.get('/', (req, res) => {
 
 r.get('/shipments', (req, res) => {
   const q = s(req.query.q);
-  const rows = D.listShipments({ clientId: req.user.id, q });
+  const rows = ownPart(D.listShipments({ clientId: req.user.id, q }), req.user);
   const tabs = { active: rows.filter((x) => !F.isClosed(x.status)), delivered: rows.filter((x) => F.isClosed(x.status)), all: rows };
   const tab = tabs[req.query.tab] ? req.query.tab : 'active';
   res.render('client/shipments', {
@@ -236,9 +238,43 @@ r.post('/shipments/:id/decline', (req, res, next) => {
   res.redirect(`/client/shipments/${sh.id}`);
 });
 
+// In the lists, a shipment shared with other clients shows only this client's part of it.
+function ownPart(rows, user) {
+  return rows.map((r) => {
+    const ws = D.watchesOf(r.id);
+    const mine = ws.filter((w) => w.owner_id === user.id);
+    if (!ws.length || mine.length === ws.length) return r;
+    if (!mine.length) return null;
+    const priced = mine.some((w) => w.price !== null && w.price !== undefined);
+    return { ...r, watch_count: mine.length, watch: mine[0].watch, watch_no: mine[0].watch_no,
+      watch_label: mine.length > 1 ? `${mine[0].watch} + ${mine.length - 1} more` : mine[0].watch,
+      watch_no_label: mine.length > 1 ? `${mine[0].watch_no} + ${mine.length - 1}` : mine[0].watch_no,
+      cost: priced ? mine.reduce((a, w) => a + (w.price || 0), 0) : null, quote_status: 'none', destination: mine[0].dest, shared: true };
+  }).filter(Boolean);
+}
+
 r.get('/shipments/:id', (req, res, next) => {
   const d = D.shipmentDetail(Number(req.params.id));
-  if (!d || d.sh.client_id !== req.user.id) return next();
+  if (!d) return next();
+  // A shipment can carry other clients' watches too. This client gets only their own watches, and the things that
+  // belong to the whole shipment (its papers, its address, its total) only when every watch in it is theirs.
+  const mine = d.watches.filter((w) => w.owner_id === req.user.id);
+  if (!mine.length) return next();
+  const whole = mine.length === d.watches.length;
+  if (!whole) {
+    const ids = new Set(mine.map((w) => w.id));
+    const bill = D.shipmentMoney(d.sh.id, { watches: mine });
+    const charged = bill.perWatch.reduce((a, w) => a + (w.price || 0), 0);
+    const priced = bill.perWatch.some((w) => w.price !== null && w.price !== undefined);
+    return res.render('shipment', { title: mine[0].watch, nav: 'shipments', ...d, staffView: false, partOwner: true, adminValue: null,
+      sh: { ...d.sh, client_name: req.user.name, client_no: req.user.number, cost: priced ? charged : null, quote_status: 'none',
+        watch: mine[0].watch, watch_no: mine[0].watch_no, destination: mine[0].dest,
+        addr_name: req.user.name, addr_lines: req.user.address || '', addr_phone: req.user.phone || '', addr_note: '' },
+      watches: mine.map((w) => ({ ...w, admin_value: null })),
+      photos: d.photos.filter((p) => p.watch_id && ids.has(p.watch_id)), docs: [],
+      totalValue: mine.some((w) => w.value !== null) ? mine.reduce((a, w) => a + (w.value || 0), 0) : null,
+      bill: { ...bill, extra: null, hasPrice: priced, charged: priced ? charged : 0 } });
+  }
   // What the shipment costs us, and the value we declare for it, are ours alone. The client's
   // copy is rebuilt without the cost lines and without our declared value.
   res.render('shipment', { title: d.sh.watch_label, nav: 'shipments', ...d, staffView: false,
@@ -316,7 +352,7 @@ r.get('/wallet', (req, res) => {
   for (const t of db.prepare('SELECT * FROM topups WHERE client_id = ?').all(req.user.id)) {
     lines.push({ at: t.created_at, what: 'Top up' + (t.note ? ', ' + t.note : ''), ref: 'Wallet', amount: t.amount, pending: false });
   }
-  const all = D.listShipments({ clientId: req.user.id });
+  const all = ownPart(D.listShipments({ clientId: req.user.id }), req.user);
   for (const sh of all) {
     if (sh.cost === null || sh.paid_from !== 'Wallet') continue;
     const pending = !F.isClosed(sh.status);

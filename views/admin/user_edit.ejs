@@ -1,7 +1,8 @@
 <%- include('../partials/top') %>
+<% const bare = noLogin(u); // a client kept by name only: no email, no sign-in %>
 <nav class="crumbs" aria-label="Breadcrumb"><a href="<%= u.role === 'client' ? '/admin/clients' : '/admin/users' %>"><%= u.role === 'client' ? 'Clients' : 'Users' %></a><%- icon('right', 16, 2.2) %><span><%= u.number %></span></nav>
 <div class="head">
-  <div><h1><%= u.name %></h1><p class="sub"><%= ROLE_LABEL[u.role] %> <%= u.number %>. Created <%= fmtDate(u.created_at) %>, last login <%= u.last_login ? fmtDT(u.last_login) : 'never' %>.</p></div>
+  <div><h1><%= u.name %></h1><p class="sub"><%= ROLE_LABEL[u.role] %> <%= u.number %>. Created <%= fmtDate(u.created_at) %>, <%= bare ? 'no sign-in yet' : 'last login ' + (u.last_login ? fmtDT(u.last_login) : 'never') %>.</p></div>
   <% if (u.role === 'client') { %><a class="btn btn-primary" href="/admin/shipments/new?client=<%= u.id %>"><%- icon('plus', 18, 2.2) %>New shipment</a><% } %>
 </div>
 <% if (error) { %><div class="flash flash-err" role="alert"><%= error %></div><% } %>
@@ -14,18 +15,27 @@
 <% } %>
 
 <form class="tile stack" method="post" action="/admin/users/<%= u.id %>" style="padding:28px">
-  <h2>Account details</h2>
+  <h2><%= bare ? 'Client details' : 'Account details' %></h2>
   <div class="grid2">
     <div><label class="lb" for="e-name">Name</label><input id="e-name" name="name" class="in" value="<%= u.name %>" required></div>
+    <% if (bare) { %>
+    <div><label class="lb" for="e-email">Email. Add one only when they should sign in</label><input id="e-email" name="email" class="in" type="email" value="" placeholder="name@company.com" autocomplete="off"></div>
+    <% } else { %>
     <div><label class="lb" for="e-email">Email, used to sign in</label><input id="e-email" name="email" class="in" type="email" value="<%= u.email %>" required></div>
+    <% } %>
   </div>
   <div class="grid3">
     <div><label class="lb" for="e-phone">Phone</label><input id="e-phone" name="phone" class="in" value="<%= u.phone %>"></div>
     <div><label class="lb" for="e-city">City</label><input id="e-city" name="city" class="in" value="<%= u.city %>"></div>
+    <% if (bare) { %>
+    <div><label class="lb" for="e-status">Access</label><select id="e-status" class="in" disabled><option>No sign-in yet</option></select></div>
+    <% } else { %>
     <div><label class="lb" for="e-status">Access</label><select id="e-status" name="status" class="in"><option value="active" <%= u.status === 'active' ? 'selected' : '' %>>Active</option><option value="suspended" <%= u.status === 'suspended' ? 'selected' : '' %>>Suspended, cannot sign in</option></select></div>
+    <% } %>
   </div>
   <div><label class="lb" for="e-addr"><%= u.role === 'client' ? 'Default delivery address' : 'Address' %></label><textarea id="e-addr" name="address" class="in" rows="3"><%= u.address %></textarea></div>
-  <div><button class="btn btn-primary">Save user</button></div>
+  <div><button class="btn btn-primary"><%= u.role === 'client' ? 'Save client' : 'Save user' %></button></div>
+  <% if (bare) { %><p class="hint">This client is on the board by name only. Change the name here whenever you like. When they should follow their own watches, type their email above and save: you are shown a temporary password to pass on.</p><% } %>
 </form>
 
 <% if (u.role === 'client') { %>
@@ -62,6 +72,9 @@
 </form>
 <% } %>
 
+<% if (bare) { %>
+<div><h2>Sign-in</h2><p class="hint" style="margin-top:4px">None yet. This client cannot sign in until you add their email under Client details.</p></div>
+<% } else { %>
 <div><h2>Password</h2><p class="hint" style="margin-top:4px">Issues a new temporary password and signs this user out everywhere.</p></div>
 <form method="post" action="/admin/users/<%= u.id %>/reset"><button class="btn">Reset password</button></form>
 
@@ -73,4 +86,5 @@
   <form method="post" action="/admin/sessions/<%= x.id %>/end" data-confirm="Sign this device out?" data-yes="Yes, sign out"><input type="hidden" name="back" value="/admin/users/<%= u.id %>"><button class="btn btn-sm">End</button></form>
 </div>
 <% }) %>
+<% } %>
 <%- include('../partials/bottom') %>
