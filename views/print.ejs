@@ -16,6 +16,9 @@
       <div class="label-name"><%= sh.addr_name || sh.client_name %></div>
       <div class="label-addr"><%= sh.addr_lines || '[No delivery address on file]' %></div>
       <div style="font-size:14px;color:#444"><%= sh.addr_phone ? 'Tel. ' + sh.addr_phone + ' · ' : '' %>Client no. <strong style="color:#111"><%= sh.client_no %></strong></div>
+      <% const sheetOwners = new Set(watches.map((w) => w.owner_id)), sheetDests = new Set(watches.map((w) => (w.dest || '').toLowerCase()).filter(Boolean)); if (sheetOwners.size > 1 || sheetDests.size > 1) { %>
+      <div style="font-size:13px;color:#111;margin-top:6px;font-weight:700">Shared shipment: <%= sheetOwners.size > 1 ? 'watches of ' + sheetOwners.size + ' clients' : 'one client' %><%= sheetDests.size > 1 ? ', going to ' + sheetDests.size + ' places' : '' %>. This label is for <%= sh.client_name %> only. Each sheet below names its own client and destination.</div>
+      <% } %>
     </div>
     <div class="label-from">
       <p class="pk">From</p>
@@ -51,8 +54,8 @@
           <tr><th>Shipment cost</th><td class="b"><%= sh.cost === null ? 'To be confirmed' : cur + ' ' + sh.cost.toLocaleString('en-US', { minimumFractionDigits: 2 }) %><%= watches.length > 1 ? ' · for all ' + watches.length + ' watches' : '' %></td></tr>
           <tr><th>Courier · AWB</th><td><%= [sh.courier, sh.awb, w.insurance].filter(Boolean).join(' · ') || '—' %></td></tr>
           <tr><th>Received</th><td><%= fmtDate(sh.collected_at) %> · <%= fmtTime(sh.collected_at) %><%= first && first.location ? ' · ' + first.location : '' %></td></tr>
-          <tr><th>Route</th><td><%= route(sh) %></td></tr>
-          <tr><th>Client</th><td><%= sh.client_no %> · <%= sh.client_name %><%= sh.client_city ? ' · ' + sh.client_city : '' %></td></tr>
+          <tr><th>Route</th><td><%= [sh.origin, w.dest || sh.destination].filter(Boolean).join(' to ') || '—' %></td></tr>
+          <tr><th>Client</th><td><%= w.owner_no || sh.client_no %> · <%= w.owner_name || sh.client_name %><%= w.owner_id === sh.client_id && sh.client_city ? ' · ' + sh.client_city : '' %></td></tr>
         </tbody>
       </table>
       <% const mine = photos.filter((p) => !p.watch_id || p.watch_id === w.id); %>

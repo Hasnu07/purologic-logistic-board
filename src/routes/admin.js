@@ -684,12 +684,14 @@ r.post('/expenses/:id/currency', admin, (req, res, next) => {
 r.post('/spend/rates', admin, (req, res) => {
   const cur = res.locals.cur;
   const now = rates();
-  for (const c of F.CURRENCIES) { const v = num(req.body['rate_' + c]); if (c !== cur && v !== null && !Number.isNaN(v) && v > 0) now[c] = v; }
-  now[cur] = 1;
+  // The table is kept against one fixed base. What is typed here is "one unit in the board's currency", so it is
+  // turned back to that base, and the board currency's own rate is left as it is.
+  const base = now[cur] || 1;
+  for (const c of F.CURRENCIES) { const v = num(req.body['rate_' + c]); if (c !== cur && v !== null && !Number.isNaN(v) && v > 0) now[c] = v * base; }
   D.setSetting('rates', JSON.stringify(now));
   let n = 0;
   for (const e of db.prepare("SELECT * FROM expenses WHERE currency <> ''").all()) {
-    db.prepare('UPDATE expenses SET amount = ? WHERE id = ?').run(Math.round(e.amount_orig * (now[e.currency] || 1) * 100) / 100, e.id); n++;
+    db.prepare('UPDATE expenses SET amount = ? WHERE id = ?').run(inBoardCurrency(e.amount_orig, e.currency, cur), e.id); n++;
   }
   res.flash(`Rates saved.${n ? ' ' + n + ' cost' + (n === 1 ? '' : 's') + ' in other currencies worked out again.' : ''}`);
   res.redirect('/admin/spend');
@@ -841,6 +843,9 @@ const cleanName = (v) => s(v).replace(/\s+/g, ' ').slice(0, 80);
 r.get('/clients', admin, (req, res) => {
   const q = s(req.query.q).toLowerCase();
   const everyone = clientRows();
+  // A shipment shared by several clients is one shipment here, however many of them have a watch on it.
+  const ships = D.listShipments();
+  const open = ships.filter((x) => !F.isClosed(x.status));
   const found = everyone.filter((u) => !q || [u.name, F.noLogin(u) ? '' : u.email, u.number, u.city].some((x) => x.toLowerCase().includes(q)));
   const tabs = { all: found, active: found.filter((u) => u.active > 0), low: found.filter((u) => u.wallet.available < 0) };
   const tab = tabs[req.query.tab] ? req.query.tab : 'all';
@@ -849,8 +854,8 @@ r.get('/clients', admin, (req, res) => {
     title: 'Clients', nav: 'clients', q: s(req.query.q), tab, tabs, rows: tabs[tab], top, topMax: top.length ? top[0].spent : 1,
     low: everyone.filter((u) => u.wallet.available < 0), numbering: D.numbering(),
     kpi: {
-      clients: everyone.length, withActive: everyone.filter((u) => u.active > 0).length, moving: sum(everyone, (u) => u.active),
-      low: everyone.filter((u) => u.wallet.available < 0).length, spent: sum(everyone, (u) => u.spent), shipments: sum(everyone, (u) => u.active + u.delivered)
+      clients: everyone.length, withActive: everyone.filter((u) => u.active > 0).length, moving: sum(open, (x) => x.watch_count),
+      low: everyone.filter((u) => u.wallet.available < 0).length, spent: sum(everyone, (u) => u.spent), shipments: open.length + ships.filter((x) => x.status === 'Delivered').length
     }
   });
 });
@@ -907,7 +912,8 @@ r.get('/spend', admin, (req, res) => {
     const worth = sum(watches, val);
     const byValue = worth > 0 && watches.every((w) => val(w) > 0);
     // A shipment can end in more than one place and belong to more than one client: both are read off its watches.
-    const uniq = (list) => list.filter((x, i, a) => x && a.indexOf(x) === i);
+    // The same place typed with other capitals is one place.
+    const uniq = (list) => list.filter((x, i, a) => x && a.findIndex((y) => String(y).toLowerCase() === String(x).toLowerCase()) === i);
     const dests = uniq(watches.map((w) => w.dest)).length ? uniq(watches.map((w) => w.dest)) : uniq([(sh.destination || '').trim()]);
     const stock = watches.map((w) => ({ ...w, share: watches.length ? (byValue ? total * (val(w) / worth) : total / watches.length) : 0 }));
     // Its clients, in the order their watches come, each with their watches and their part of the costs.
@@ -923,14 +929,14 @@ r.get('/spend', admin, (req, res) => {
     const find = [sh.shipment_no, sh.ext_ref, sh.origin, sh.via, sh.destination, ...dests, F.say(sh.status), ...owners.flatMap((o) => [o.name, o.no]),
       ...stock.flatMap((w) => [w.watch_no, w.stock_no, w.brand === 'Other' ? '' : w.brand, w.watch, w.reference, w.serial]),
       ...costs.flatMap((e) => [e.kind, e.label, e.payee, e.invoice_no])].map((x) => String(x || '').trim()).filter(Boolean).join(' ').toLowerCase();
-    const row = { ...sh, costs, total, paid: sum(costs.filter((e) => e.paid), (e) => e.amount), dests, owners, find,
+    const row = { ...sh, costs, total, paid: sum(costs.filter((e) => e.paid), (e) => e.amount), unpaid: costs.filter((e) => !e.paid).length, dests, owners, find,
       stops: [...F.stops({ origin: sh.origin, via: sh.via, destination: '' }), dests.join(' / ')].filter(Boolean), watches: stock };
     // The shipment is listed under every place it delivers to.
     for (const name of dests.length ? dests : ['']) {
       const key = name.toLowerCase() || '-';
       if (!locs.has(key)) locs.set(key, { key, name: name || 'No destination yet', ships: [], total: 0, paid: 0, watches: 0, routes: [] });
       const l = locs.get(key);
-      l.ships.push(row); l.total += row.total; l.paid += row.paid; l.watches += watches.filter((w) => (w.dest || '') === name).length;
+      l.ships.push(row); l.total += row.total; l.paid += row.paid; l.watches += watches.filter((w) => (w.dest || '').toLowerCase() === name.toLowerCase()).length;
     }
   }
   const locations = [...locs.values()].sort((a, b) => b.total - a.total || b.ships.length - a.ships.length || a.name.localeCompare(b.name));
@@ -947,7 +953,9 @@ r.get('/spend', admin, (req, res) => {
   const hits = rows.filter((x) => x.hit);
   // A button that was pressed opens its shipment; so does a search that leaves exactly one.
   const asked = Number(req.query.open) || 0;
-  const picked = (asked && everyShip.find((x) => x.id === asked)) || (words.length && hits.length === 1 ? hits[0] : null);
+  // open=0 is Close: the shipment stays shut even when the search leaves only that one.
+  const shut = req.query.open === '0';
+  const picked = (asked && everyShip.find((x) => x.id === asked)) || (!shut && words.length && hits.length === 1 ? hits[0] : null);
   const open = picked ? picked.id : 0;
   const here = picked ? { name: picked.shipment_no, total: picked.total, ships: [picked] } : null;
   const all = (picked ? [picked] : hits).flatMap((x) => x.costs);

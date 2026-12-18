@@ -43,14 +43,14 @@
 
 <div id="ships" class="locbtns">
   <% rows.forEach((s) => { const on = s.id === open; %>
-  <a class="locbtn <%= on ? 'on' : '' %>" data-find-text="<%= s.find %>" <%= s.hit ? '' : 'hidden' %> href="<%= on ? link(inLocQ) : link([inLocQ, 'open=' + s.id].filter(Boolean).join('&')) + '#tree' %>"<%- on ? ' aria-current="true"' : '' %>>
+  <a class="locbtn <%= on ? 'on' : '' %>" data-find-text="<%= s.find %>" <%= s.hit ? '' : 'hidden' %> href="<%= on ? link([inLocQ, 'open=0'].filter(Boolean).join('&')) : link([inLocQ, 'open=' + s.id].filter(Boolean).join('&')) + '#tree' %>"<%- on ? ' aria-current="true"' : '' %>>
     <span class="locbtn-top">
       <span class="locbtn-name"><%= s.shipment_no %><% if (s.ext_ref && s.ext_ref !== s.shipment_no) { %><span class="locbtn-ref"><%= s.ext_ref %></span><% } %></span>
       <span class="locbtn-side"><span class="locbtn-loc"><%- icon('pin', 14, 2.2) %><span><%= s.dests.join(', ') || 'No destination' %></span></span><span class="locbtn-total"><%= money(s.total, cur) %></span></span>
     </span>
     <span class="rt"><%- arrows(s.stops.length ? s.stops : ['No route set']) %></span>
     <span class="locbtn-who" title="<%= s.owners.length > 1 ? 'The clients on this shipment, with how many watches each' : 'The client on this shipment' %>"><%- icon(s.owners.length > 1 ? 'users' : 'user', 15, 2.2) %><% s.owners.slice(0, 4).forEach((o) => { %><span class="who"><span><%= o.name || 'No client' %></span><% if (s.owners.length > 1) { %><b><%= o.watches.length %></b><% } %></span><% }) %><% if (s.owners.length > 4) { %><span class="who">+<%= s.owners.length - 4 %> more</span><% } %></span>
-    <span class="locbtn-sub"><%= fmtDate(s.collected_at) %> · <%= n(s.watches.length, 'watch', 'watches') %> · <%= say(s.status) %><%= s.total - s.paid > 0 ? ' · ' + money(s.total - s.paid, cur) + ' still to pay' : s.total ? ' · all paid' : ' · no costs yet' %></span>
+    <span class="locbtn-sub"><%= fmtDate(s.collected_at) %> · <%= n(s.watches.length, 'watch', 'watches') %> · <%= say(s.status) %><%= s.total - s.paid > 0 ? ' · ' + money(s.total - s.paid, cur) + ' still to pay' : !s.costs.length ? ' · no costs yet' : s.unpaid ? ' · ' + n(s.unpaid, 'cost', 'costs') + ' not marked paid' : ' · all paid' %></span>
   </a>
   <% }) %>
 </div>
@@ -61,7 +61,7 @@
 <section id="tree" class="stack" style="gap:16px">
   <div class="row between" style="align-items:baseline">
     <h2 class="big"><%= here.name %> <span class="muted" style="font-weight:600"><%= money(here.total, cur) %></span></h2>
-    <a class="b" href="<%= link(inLocQ) %>">Close</a>
+    <a class="b" href="<%= link([inLocQ, 'open=0'].filter(Boolean).join('&')) %>">Close</a>
   </div>
 
   <% here.ships.forEach((s) => { %>
@@ -73,7 +73,7 @@
         <span class="rt" style="margin-top:6px"><%- arrows(s.stops.length ? s.stops : ['No route set']) %></span>
         <span class="small muted" style="display:block;margin-top:4px"><%= fmtDate(s.collected_at) %> · <%= n(s.watches.length, 'watch', 'watches') %> · <%= s.owners.map((o) => o.name).filter(Boolean).join(', ') %></span>
       </span>
-      <span class="right-t"><span class="b" style="font-size:20px;display:block"><%= money(s.total, cur) %></span><span class="small muted"><%= s.total - s.paid > 0 ? money(s.total - s.paid, cur) + ' to pay' : s.total ? 'paid' : 'no costs yet' %></span></span>
+      <span class="right-t"><span class="b" style="font-size:20px;display:block"><%= money(s.total, cur) %></span><span class="small muted"><%= s.total - s.paid > 0 ? money(s.total - s.paid, cur) + ' to pay' : !s.costs.length ? 'no costs yet' : s.unpaid ? s.unpaid + ' not marked paid' : 'paid' %></span></span>
     </summary>
     <div class="fold-body stack" style="gap:20px">
 
@@ -198,7 +198,7 @@
     <form class="stack" method="post" action="/admin/spend/rates" style="gap:12px">
       <p class="hint">What one unit is worth in <%= cur %>. A cost typed in another currency is counted in <%= cur %> at this rate.</p>
       <% CURRENCIES.filter((c) => c !== cur).forEach((c) => { %>
-      <div class="row" style="flex-wrap:nowrap;gap:10px"><label class="b" for="rate-<%= c %>" style="width:48px">1 <%= c %></label><input id="rate-<%= c %>" name="rate_<%= c %>" class="in" type="number" min="0" step="0.000001" value="<%= rates[c] %>"><span class="small muted"><%= cur %></span></div>
+      <div class="row" style="flex-wrap:nowrap;gap:10px"><label class="b" for="rate-<%= c %>" style="width:48px">1 <%= c %></label><input id="rate-<%= c %>" name="rate_<%= c %>" class="in" type="number" min="0" step="0.000001" value="<%= Math.round((rates[c] / (rates[cur] || 1)) * 1e6) / 1e6 %>"><span class="small muted"><%= cur %></span></div>
       <% }) %>
       <div><button class="btn">Save rates</button></div>
     </form>
