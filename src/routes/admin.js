@@ -260,8 +260,23 @@ function validateShipment(v) {
   if (v.watches.some((w) => !w.watch)) return 'Every watch needs its brand and model.';
   if (v.watches.some((w) => Number.isNaN(w.value))) return 'Declared value must be a number.';
   if (Number.isNaN(v.cost)) return 'Shipment cost must be a number.';
+  // A watch can belong to another client, and only to a client. The shipment itself stays with someone who has a watch on it.
+  for (const w of v.watches) {
+    const o = w.client_id && D.getUser(w.client_id);
+    if (w.client_id && (!o || o.role !== 'client')) return 'Choose a client as the owner of each watch.';
+  }
+  if (!v.watches.some((w) => !w.client_id || w.client_id === v.client_id)) {
+    return 'At least one watch must belong to the client the shipment is for. To hand the whole shipment to someone else, change the Client box.';
+  }
   return null;
 }
+// What to tell the admin when a shipment passed to another client (see D.settleOwners).
+const handOverText = (h) => (!h || !h.moved ? '' : ` The shipment is now ${h.toName}'s.`
+  + (h.addressSet ? ' Its delivery address was changed to theirs: check it.' : '')
+  + (h.askAgain ? ' The earlier approval was cleared, so ask them to approve.' : '')
+  + (h.fromWallet ? ' It is no longer marked as paid from a wallet.' : '')
+  + (h.docs || h.notes ? ` ${h.docs} document${h.docs === 1 ? '' : 's'} and ${h.notes} tracking note${h.notes === 1 ? '' : 's'} stay on it, and they can now see them.` : '')
+  + (h.payments ? ` ${h.payments} payment${h.payments === 1 ? '' : 's'} recorded against it stay${h.payments === 1 ? 's' : ''} with the earlier client.` : ''));
 function shipmentForm(res, { sh, v, error }, status = 200) {
   const clients = db.prepare("SELECT id, name, number, city FROM users WHERE role = 'client' ORDER BY name").all();
   res.status(status).render('admin/shipment_form', { title: sh ? 'Edit watch' : 'New shipment', nav: 'shipments', sh, v, error, clients, numbering: D.numbering() });
@@ -298,9 +313,13 @@ r.post('/shipments', editor, (req, res) => {
   const error = validateShipment(v);
   if (error) return shipmentForm(res, { sh: null, v, error }, 400);
   const id = D.createShipment(v, req.user.name);
+  D.settleOwners(id);
   db.prepare('UPDATE shipments SET via = ?, ext_ref = ? WHERE id = ?').run(v.via, v.ext_ref, id);
   const cost = req.user.role === 'admin' ? v.cost : null; // only admins set costs
-  db.prepare('UPDATE shipments SET courier = ?, awb = ?, cost = ?, paid_from = ? WHERE id = ?').run(v.courier, v.awb, cost, cost === null ? '' : v.paid_from, id);
+  // A cost typed here is the price for the whole box, kept as a line of its own so the total always adds up from its lines.
+  db.prepare('UPDATE shipments SET courier = ?, awb = ?, price_extra = ?, price_extra_label = ?, paid_from = ? WHERE id = ?')
+    .run(v.courier, v.awb, cost, cost === null ? '' : 'Shipping', cost === null ? '' : v.paid_from, id);
+  D.syncShipmentCost(id);
   if (v.request_id) {
     const rq = D.getRequest(v.request_id);
     if (rq && rq.client_id === v.client_id) {
@@ -344,17 +363,22 @@ r.post('/shipments/:id/edit', editor, (req, res, next) => {
   const v = readShipmentForm(req.body);
   const error = validateShipment(v);
   if (error) return shipmentForm(res, { sh, v, error }, 400);
-  D.tx(() => {
+  const old = db.prepare('SELECT client_id, addr_name, addr_lines, addr_phone FROM shipments WHERE id = ?').get(sh.id);
+  // An address typed in this very save is meant for the new client. One left as it was belonged to the earlier client.
+  const typedAddress = ['addr_name', 'addr_lines', 'addr_phone'].some((k) => (v[k] || '') !== (old[k] || ''));
+  const hand = D.tx(() => {
     db.prepare(`UPDATE shipments SET client_id=?, origin=?, destination=?, addr_name=?, addr_lines=?, addr_phone=?, addr_note=?,
       collected_at=?, eta_note=? WHERE id=?`).run(
       v.client_id, v.origin, v.destination, v.addr_name, v.addr_lines, v.addr_phone, v.addr_note, v.collected_at, v.eta_note, sh.id);
     D.saveShipmentWatches(sh.id, v.watches);
+    const out = D.settleOwners(sh.id, { was: old.client_id, keepAddress: typedAddress });
     db.prepare('UPDATE shipments SET via = ?, ext_ref = ? WHERE id = ?').run(v.via, v.ext_ref, sh.id);
     // Keep the first tracking entry in step with the collection date.
     const first = db.prepare('SELECT id FROM events WHERE shipment_id = ? ORDER BY created_at, id LIMIT 1').get(sh.id);
     if (first) db.prepare('UPDATE events SET created_at = ? WHERE id = ?').run(v.collected_at, first.id);
+    return out;
   });
-  res.flash(v.watches.length > 1 ? 'Shipment and its watches saved.' : 'Watch details saved.');
+  res.flash((v.watches.length > 1 ? 'Shipment and its watches saved.' : 'Watch details saved.') + handOverText(hand));
   res.redirect(`/admin/shipments/${sh.id}`);
 });
 
@@ -803,12 +827,12 @@ function clientRows() {
     // A client's shipments are the ones carrying a watch of theirs. On a shipment shared with others only their own watches count.
     const part = parts.get(u.id) || new Map();
     const mine = all.filter((x) => part.has(x.id));
-    const cost = (x) => { const p = part.get(x.id); return (p.watches === p.of ? x.cost : p.price) || 0; };
+    const cost = (x) => part.get(x.id).cost;
     return {
-      ...u, wallet: D.wallet(u.id),
+      ...u, wallet: D.wallet(u.id, parts),
       active: mine.filter((x) => !F.isClosed(x.status)).length,
       delivered: mine.filter((x) => x.status === 'Delivered').length,
-      spent: sum(mine.filter(F.isBillable), cost),
+      spent: sum(mine.filter((x) => F.isBillable({ cost: cost(x), quote_status: x.quote_status })), cost),
       state: F.userState(u)
     };
   });
@@ -859,12 +883,11 @@ r.post('/shipments/:id/owner', admin, (req, res, next) => {
   if (same) return fail(`There is already a client called ${same.name}, ${same.number}. Pick them from the list.`);
   const picked = name ? null : D.getUser(Number(req.body.to) || 0);
   if (!name && (!picked || picked.role !== 'client')) return fail('Choose a client, or type a new client\u2019s name.');
-  const to = D.tx(() => {
+  const { to, hand } = D.tx(() => {
     const client = name ? D.addClientByName(name) : picked;
-    D.giveWatches(sh.id, moving.map((w) => w.id), client.id);
-    return client;
+    return { to: client, hand: D.giveWatches(sh.id, moving.map((w) => w.id), client.id) };
   });
-  res.flash(`${moving.length === 1 ? 'That watch now belongs' : moving.length + ' watches now belong'} to ${to.name}${name ? ', added as ' + to.number : ''}.`);
+  res.flash(`${moving.length === 1 ? 'That watch now belongs' : moving.length + ' watches now belong'} to ${to.name}${name ? ', added as ' + to.number : ''}.` + handOverText(hand));
   res.redirect(back);
 });
 
@@ -1022,7 +1045,9 @@ r.post('/clients/:id/payment', admin, (req, res, next) => {
   const method = F.PAY_METHODS.includes(req.body.method) ? req.body.method : 'Other';
   const when = s(req.body.received_at) ? new Date(s(req.body.received_at)) : new Date();
   const ship = Number(req.body.shipment_id) || null;
-  const against = ship && db.prepare('SELECT id FROM shipments WHERE id = ? AND client_id = ?').get(ship, u.id) ? ship : null;
+  // A payment can be set against any shipment the client has a watch on.
+  const shipRow = ship ? db.prepare('SELECT id, client_id, cost, price_extra FROM shipments WHERE id = ?').get(ship) : null;
+  const against = shipRow && D.partOf(shipRow, u.id) ? ship : null;
   db.prepare(`INSERT INTO payments(client_id, shipment_id, amount, method, reference, note, received_at, by_name, created_at)
     VALUES(?,?,?,?,?,?,?,?,?)`).run(u.id, against, amount, method, s(req.body.reference).slice(0, 80), s(req.body.note).slice(0, 300),
     Number.isNaN(when.getTime()) ? D.now() : when.toISOString(), req.user.name, D.now());
@@ -1200,7 +1225,7 @@ function userView(res, id, extra = {}, status = 200) {
   const topups = u.role === 'client' ? db.prepare('SELECT * FROM topups WHERE client_id = ? ORDER BY id DESC').all(u.id) : [];
   res.status(status).render('admin/user_edit', {
     title: u.name, nav: u.role === 'client' ? 'clients' : 'users', u, topups, wallet: u.role === 'client' ? D.wallet(u.id) : null,
-    shipments: u.role === 'client' ? D.listShipments({ clientId: u.id }).slice(0, 8) : [],
+    shipments: u.role === 'client' ? D.clientShipments(u).slice(0, 8) : [],
     sessions: A.activeSessions().filter((x) => x.user_id === u.id), temp: null, error: null, ...extra
   });
 }

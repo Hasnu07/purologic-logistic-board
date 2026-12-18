@@ -42,18 +42,31 @@ function calendar(shipments, requests, monthParam) {
 }
 
 // Everything that happened today (tracking updates), plus collections requested for today.
-function today(clientId, requests, base) {
+// For a client, `mine` is their own rows (D.clientShipments): only those shipments count, named by their own watches.
+function today(clientId, requests, base, mine = null) {
+  const own = mine ? new Map(mine.map((x) => [x.id, x])) : null;
+  if (own && !own.size) return todayItems([], requests, base, own);
   const start = new Date(); start.setHours(0, 0, 0, 0);
   const end = new Date(start); end.setDate(end.getDate() + 1);
   const rows = db.prepare(`SELECT e.*, s.id AS sid, s.shipment_no, s.watch, s.watch_no,
       (SELECT COUNT(*) FROM watches w WHERE w.shipment_id = s.id) AS watch_count FROM events e JOIN shipments s ON s.id = e.shipment_id
-    WHERE e.created_at >= ? AND e.created_at < ? ${clientId ? 'AND s.client_id = ?' : ''} ORDER BY e.created_at DESC LIMIT 12`)
-    .all(start.toISOString(), end.toISOString(), ...(clientId ? [clientId] : []));
-  const items = rows.map((e) => ({
-    at: e.created_at, time: F.fmtTime(e.created_at), tone: F.toneClass(e.status),
-    icon: F.stepOf(e.status) === 1 ? 'truck' : e.status === 'Delivered' ? 'check' : F.isMoving(e.status) ? 'briefcase' : 'pin',
-    title: `${F.say(e.status)}: ${e.watch}${e.watch_count > 1 ? ' + ' + (e.watch_count - 1) + ' more' : ''}`, sub: [e.shipment_no, e.location].filter(Boolean).join(', '), href: `${base}/shipments/${e.sid}`
-  }));
+    WHERE e.created_at >= ? AND e.created_at < ? ${own ? `AND s.id IN (${[...own.keys()].map(() => '?').join(',')})` : clientId ? 'AND s.client_id = ?' : ''} ORDER BY e.created_at DESC LIMIT 12`)
+    .all(start.toISOString(), end.toISOString(), ...(own ? [...own.keys()] : clientId ? [clientId] : []));
+  return todayItems(rows, requests, base, own);
+}
+function todayItems(rows, requests, base, own) {
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  const end = new Date(start); end.setDate(end.getDate() + 1);
+  // On a shipment shared with other clients, a client gets the step and the time: not the place, and not another client's answer.
+  const items = rows.filter((e) => !(own && own.get(e.sid).shared && e.status === F.DECLINED)).map((e) => {
+    const row = own ? own.get(e.sid) : null;
+    return {
+      at: e.created_at, time: F.fmtTime(e.created_at), tone: F.toneClass(e.status),
+      icon: F.stepOf(e.status) === 1 ? 'truck' : e.status === 'Delivered' ? 'check' : F.isMoving(e.status) ? 'briefcase' : 'pin',
+      title: `${F.say(e.status)}: ${row ? row.watch_label : e.watch + (e.watch_count > 1 ? ' + ' + (e.watch_count - 1) + ' more' : '')}`,
+      sub: [e.shipment_no, row && row.shared ? '' : e.location].filter(Boolean).join(', '), href: `${base}/shipments/${e.sid}`
+    };
+  });
   for (const r of requests) {
     const at = new Date(r.preferred_at);
     if (at >= start && at < end) {

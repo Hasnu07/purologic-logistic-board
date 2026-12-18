@@ -118,11 +118,13 @@
   <% } else if (at === 0) { %>
     <h2>We are waiting for your watches</h2><p>As soon as they reach us we check them in, and you will see it here.</p>
   <% } else if (at === 1) { %>
-    <h2>We are checking your watches</h2><p>We tick off everything that came, note the condition and take pictures. You will be asked to approve what we found.</p>
+    <h2>We are checking your watches</h2><p>We tick off everything that came, note the condition and take pictures. <%= locals.partOwner ? 'We will go through what we found with you.' : 'You will be asked to approve what we found.' %></p>
+  <% } else if (locals.partOwner && (st === AWAIT_CONF || q === 'sent')) { %>
+    <h2>Being confirmed</h2><p>This shipment also carries watches of other clients, so it is not approved here. We will confirm your watches and your price with you directly.</p>
   <% } else if (st === DECLINED || q === 'declined') { %>
     <h2>We are looking into what you told us</h2><p>We will put it right and ask you to approve again.</p>
   <% } else if (at <= 3 && st !== PACKING) { %>
-    <h2>Thank you, approved</h2><p>We are getting your shipment ready to pack.</p>
+    <h2><%= locals.partOwner ? 'Confirmed' : 'Thank you, approved' %></h2><p>We are getting <%= locals.partOwner ? 'the' : 'your' %> shipment ready to pack.</p>
   <% } else if (at === 3) { %>
     <h2>We are packing your shipment</h2><p>You will see the courier and tracking number here as soon as it leaves.</p>
   <% } else { %>

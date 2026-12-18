@@ -41,7 +41,7 @@
         <% x.perWatch.forEach((w) => { if (w.price === null || w.price === undefined) return; %><div class="small"><%= w.watch_no %> <b><%= money(w.price, cur) %></b></div><% }) %>
         <% if (x.extra !== null) { %><div class="small"><%= x.extraLabel %> <b><%= money(x.extra, cur) %></b></div><% } %>
       <% } %></td>
-      <td class="b nowrap"><%= x.hasPrice ? money(x.charged, cur) : '—' %><% if (x.quote_status === 'sent') { %><div class="tiny"><span class="chip chip-amber">Needs your approval</span></div><% } else if (x.quote_status === 'declined') { %><div class="tiny"><span class="chip chip-coral">Not approved</span></div><% } %></td>
+      <td class="b nowrap"><%= x.hasPrice ? money(x.charged, cur) : '—' %><% if (x.quote_status === 'sent') { %><div class="tiny"><span class="chip chip-amber"><%= x.shared ? 'Being confirmed' : 'Needs your approval' %></span></div><% } else if (x.quote_status === 'declined') { %><div class="tiny"><span class="chip chip-coral">Not approved</span></div><% } %></td>
     </tr>
     <% }) %>
     </tbody>
