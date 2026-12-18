@@ -1,0 +1,155 @@
+<%- include('../partials/top', { search: { action: '/admin/spend', placeholder: 'Shipment, stock no. or reference' } }) %>
+<%
+  const n = (c, one, many) => c + ' ' + (c === 1 ? one : many);
+  const arrows = (list) => list.map((x) => `<span>${x.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))}</span>`).join('<i class="rt-arrow" aria-label="to">&rarr;</i>');
+%>
+<div class="head">
+  <div><h1>Costs</h1><p class="sub">What every shipment cost you. Press a shipment to open its costs and its stock.</p></div>
+</div>
+
+<div class="tiles">
+  <div class="tile t1"><div class="t-label">All costs</div><div class="t-num"><%= money(totals.total, cur) %></div><div class="t-note"><%= n(totals.lines, 'cost', 'costs') %> on <%= n(totals.ships, 'shipment', 'shipments') %></div></div>
+  <div class="tile tile-teal t1"><div class="t-label">Paid</div><div class="t-num"><%= money(totals.paid, cur) %></div></div>
+  <div class="tile tile-amber t1"><div class="t-label">Still to pay</div><div class="t-num"><%= money(totals.total - totals.paid, cur) %></div><div class="t-note"><%= totals.noInvoice ? n(totals.noInvoice, 'cost has', 'costs have') + ' no invoice attached' : 'Every cost has its invoice' %></div></div>
+</div>
+
+<% if (q) { %><p class="small muted">Showing matches for “<%= q %>”. <a class="b" href="/admin/spend">Show everything</a></p><% } %>
+<% if (!locations.length) { %><div class="tile empty"><%= q ? 'Nothing matches that.' : 'No shipments yet. Costs appear here as soon as there is a shipment to put them on.' %></div><% } %>
+
+<%
+  const link = (extra) => '/admin/spend' + (() => { const p = [q ? 'q=' + encodeURIComponent(q) : '', extra].filter(Boolean).join('&'); return p ? '?' + p : ''; })();
+%>
+<% if (locations.length > 1) { %>
+<nav class="row" aria-label="Locations" style="gap:8px">
+  <a class="chip <%= inLoc ? 'chip-off' : 'chip-sel' %>" href="<%= link('') %>">All locations · <%= locations.reduce((a, l) => a + l.ships.length, 0) %></a>
+  <% locations.forEach((l) => { %><a class="chip <%= inLoc && inLoc.key === l.key ? 'chip-sel' : '' %>" href="<%= link('loc=' + encodeURIComponent(l.key)) %>"><%= l.name %> · <%= l.ships.length %></a><% }) %>
+</nav>
+<% } %>
+
+<div class="locbtns">
+  <% rows.forEach((s) => { const on = s.id === open; %>
+  <a class="locbtn <%= on ? 'on' : '' %>" href="<%= on ? link(loc ? 'loc=' + encodeURIComponent(loc) : '') : link([loc ? 'loc=' + encodeURIComponent(loc) : '', 'open=' + s.id].filter(Boolean).join('&')) + '#tree' %>"<%- on ? ' aria-current="true"' : '' %>>
+    <span class="locbtn-top">
+      <span class="locbtn-name"><%= s.shipment_no %><% if (s.ext_ref) { %><span class="locbtn-ref"><%= s.ext_ref %></span><% } %></span>
+      <span class="locbtn-side"><span class="locbtn-loc"><%- icon('pin', 14, 2.2) %><%= (s.destination || '').trim() || 'No destination' %></span><span class="locbtn-total"><%= money(s.total, cur) %></span></span>
+    </span>
+    <span class="rt"><%- arrows(s.stops.length ? s.stops : ['No route set']) %></span>
+    <span class="locbtn-sub"><%= fmtDate(s.collected_at) %> · <%= n(s.watches.length, 'watch', 'watches') %> · <%= say(s.status) %><%= s.total - s.paid > 0 ? ' · ' + money(s.total - s.paid, cur) + ' still to pay' : s.total ? ' · all paid' : ' · no costs yet' %></span>
+  </a>
+  <% }) %>
+</div>
+
+<% if (here) { %>
+<section id="tree" class="stack" style="gap:16px">
+  <div class="row between" style="align-items:baseline">
+    <h2 class="big"><%= here.name %> <span class="muted" style="font-weight:600"><%= money(here.total, cur) %></span></h2>
+    <a class="b" href="<%= link(loc ? 'loc=' + encodeURIComponent(loc) : '') %>">Close</a>
+  </div>
+
+  <% here.ships.forEach((s) => { %>
+  <details class="fold shipnode" id="s<%= s.id %>" <%= s.id === open || here.ships.length === 1 ? 'open' : '' %>>
+    <summary>
+      <span class="fold-arrow"><%- icon('down', 20, 2.4) %></span>
+      <span class="grow" style="min-width:0">
+        <span class="row" style="gap:10px"><span class="b" style="font-size:18px"><%= s.shipment_no %></span><% if (s.ext_ref) { %><span class="chip"><%= s.ext_ref %></span><% } %><span class="<%= chipClass(s.status) %>"><%= say(s.status) %></span></span>
+        <span class="rt" style="margin-top:6px"><%- arrows(s.stops.length ? s.stops : ['No route set']) %></span>
+        <span class="small muted" style="display:block;margin-top:4px"><%= fmtDate(s.collected_at) %> · <%= n(s.watches.length, 'watch', 'watches') %> · <%= s.client_name %></span>
+      </span>
+      <span class="right-t"><span class="b" style="font-size:20px;display:block"><%= money(s.total, cur) %></span><span class="small muted"><%= s.total - s.paid > 0 ? money(s.total - s.paid, cur) + ' to pay' : s.total ? 'paid' : 'no costs yet' %></span></span>
+    </summary>
+    <div class="fold-body stack" style="gap:20px">
+
+      <ul class="tree">
+        <li>
+          <span class="tree-h"><%- icon('cost', 16, 2) %>Costs <span class="muted"><%= s.costs.length %></span></span>
+          <ul>
+            <% if (!s.costs.length) { %><li class="muted small">No costs on this shipment yet. Add the first one below.</li><% } %>
+            <% s.costs.forEach((e) => { %>
+            <li class="costline">
+              <span class="grow" style="min-width:0">
+                <span class="row" style="gap:8px"><span class="chip"><%= e.kind %></span><span class="b"><%= e.label %></span></span>
+                <span class="small muted" style="display:block;margin-top:3px"><%= [e.payee ? 'Paid to ' + e.payee : '', e.invoice_no ? 'Invoice ' + e.invoice_no : '', e.note].filter(Boolean).join(' · ') || 'No details' %></span>
+              </span>
+              <span class="right-t nowrap"><span class="b" style="font-size:16px;display:block"><%= e.currency ? money(e.amount_orig, e.currency) : money(e.amount, cur) %></span><% if (e.currency) { %><span class="small muted"><%= money(e.amount, cur) %></span><% } %></span>
+              <form method="post" action="/admin/expenses/<%= e.id %>/currency"><input type="hidden" name="back" value="costs"><label class="sr" for="cur-<%= e.id %>">Currency of <%= e.label %></label>
+                <select id="cur-<%= e.id %>" name="currency" class="in cursel" data-go title="Change the currency this amount is in"><% CURRENCIES.forEach((c) => { %><option <%= c === (e.currency || cur) ? 'selected' : '' %>><%= c %></option><% }) %></select><noscript><button class="btn btn-sm">Set</button></noscript></form>
+              <form method="post" action="/admin/expenses/<%= e.id %>/paid"><input type="hidden" name="back" value="costs"><button class="chip chipbtn <%= e.paid ? 'chip-teal' : 'chip-amber' %>" title="Press to switch"><%= e.paid ? 'Paid' : 'To pay' %></button></form>
+              <% if (e.filename) { %>
+              <a class="btn btn-sm" href="/files/expense/<%= e.id %>" data-view="<%= e.label %>" data-kind="<%= e.mime === 'application/pdf' ? 'pdf' : 'image' %>" target="_blank" rel="noopener"><%- icon('doc', 14, 2) %>Invoice</a>
+              <% } else { %>
+              <form method="post" action="/admin/expenses/<%= e.id %>/invoice" enctype="multipart/form-data"><input type="hidden" name="back" value="costs">
+                <label class="btn btn-sm" title="Attach the invoice for this cost"><%- icon('plus', 14, 2.6) %>Invoice<input class="sr" type="file" name="invoice" accept="application/pdf,image/jpeg,image/png,image/webp" data-autosubmit aria-label="Attach the invoice for <%= e.label %>"></label>
+                <noscript><button class="btn btn-sm">Upload</button></noscript></form>
+              <% } %>
+              <form method="post" action="/admin/expenses/<%= e.id %>/delete" data-confirm="Remove <%= e.label %>, <%= money(e.amount, cur) %>?"><input type="hidden" name="back" value="costs"><button class="linkish small" aria-label="Remove <%= e.label %>">Remove</button></form>
+            </li>
+            <% }) %>
+          </ul>
+        </li>
+        <li>
+          <span class="tree-h"><%- icon('watch', 16, 2) %>Stock <span class="muted"><%= s.watches.length %></span></span>
+          <ul>
+            <% s.watches.forEach((w) => { %>
+            <li class="costline">
+              <span class="no small" style="min-width:74px"><%= w.stock_no ? '#' + w.stock_no : w.watch_no %></span>
+              <span class="grow" style="min-width:0"><span class="b"><%= [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' ') %></span>
+                <span class="small muted" style="display:block"><%= [w.reference, w.serial ? 'serial ' + w.serial : '', w.stock_no ? w.watch_no : ''].filter(Boolean).join(' · ') || '—' %></span></span>
+              <span class="right-t small muted nowrap">value <%= money(w.admin_value ?? w.value, cur) %></span>
+              <span class="right-t nowrap" title="This watch's share of the shipment's costs"><span class="b"><%= money(w.share, cur) %></span><span class="small muted" style="display:block">its share</span></span>
+            </li>
+            <% }) %>
+          </ul>
+        </li>
+      </ul>
+
+      <details class="say-no addcost">
+        <summary><span class="btn btn-primary"><%- icon('plus', 18, 2.4) %>Add a cost to <%= s.shipment_no %></span></summary>
+        <form class="panel" method="post" action="/admin/shipments/<%= s.id %>/expenses" enctype="multipart/form-data" style="margin-top:14px">
+          <input type="hidden" name="back" value="costs">
+          <div class="grid2">
+            <div><label class="lb" for="k-<%= s.id %>">Type of cost</label>
+              <select id="k-<%= s.id %>" name="kind" class="in"><% EXPENSE_KINDS.forEach((k) => { %><option><%= k %></option><% }) %></select></div>
+            <div><label class="lb" for="a-<%= s.id %>">Amount</label>
+              <div class="row" style="flex-wrap:nowrap;gap:8px"><input id="a-<%= s.id %>" name="amount" class="in" type="number" min="0" step="0.01" placeholder="0.00" required>
+                <label class="sr" for="ac-<%= s.id %>">Currency</label><select id="ac-<%= s.id %>" name="currency" class="in" style="width:110px;flex:none"><% CURRENCIES.forEach((c) => { %><option <%= c === cur ? 'selected' : '' %>><%= c %></option><% }) %></select></div></div>
+          </div>
+          <div><label class="lb" for="l-<%= s.id %>">What is it for</label>
+            <input id="l-<%= s.id %>" name="label" class="in" list="cost-names" maxlength="140" required autocomplete="off" placeholder="Leg 1, Dubai to Belgium"></div>
+          <div class="grid2">
+            <div><label class="lb" for="p-<%= s.id %>">Paid to</label><input id="p-<%= s.id %>" name="payee" class="in" maxlength="120" placeholder="Ferrari"></div>
+            <div><label class="lb" for="i-<%= s.id %>">Invoice number</label><input id="i-<%= s.id %>" name="invoice_no" class="in" maxlength="60" placeholder="VK 202616925"></div>
+          </div>
+          <div><label class="lb" for="f-<%= s.id %>">Invoice or receipt, PDF or picture</label><input id="f-<%= s.id %>" name="invoice" class="in" type="file" accept="application/pdf,image/jpeg,image/png,image/webp"></div>
+          <div><label class="lb" for="n-<%= s.id %>">Note, optional</label><input id="n-<%= s.id %>" name="note" class="in" maxlength="300"></div>
+          <label class="check"><input type="checkbox" name="paid" value="1">Already paid</label>
+          <div class="row"><button class="btn btn-primary">Save this cost</button><a class="btn" href="/admin/shipments/<%= s.id %>">Open the shipment</a></div>
+        </form>
+      </details>
+    </div>
+  </details>
+  <% }) %>
+</section>
+<datalist id="cost-names"><% labels.forEach((l) => { %><option value="<%= l %>"><% }) %></datalist>
+<% } %>
+
+<%- include('../partials/mid') %>
+<div><h1 style="font-size:28px">By type</h1><p class="sub" style="margin-top:2px">Where the money went<%= here ? ', ' + here.name : inLoc ? ', ' + inLoc.name : ', all shipments' %>.</p></div>
+<% if (!kinds.length) { %><p class="small muted">No costs recorded yet.</p><% } %>
+<% kinds.forEach((k) => { %>
+<div><div class="row between small b" style="flex-wrap:nowrap"><span><%= k.kind %> <span class="muted"><%= k.n %></span></span><span><%= money(k.total, cur) %></span></div><div class="bar on-light"><i style="width:<%= k.pct %>%"></i></div></div>
+<% }) %>
+<details class="fold" data-fold="cost-rates">
+  <summary><span class="fold-arrow"><%- icon('down', 20, 2.4) %></span><span class="grow">Currency rates</span></summary>
+  <div class="fold-body">
+    <form class="stack" method="post" action="/admin/spend/rates" style="gap:12px">
+      <p class="hint">What one unit is worth in <%= cur %>. A cost typed in another currency is counted in <%= cur %> at this rate.</p>
+      <% CURRENCIES.filter((c) => c !== cur).forEach((c) => { %>
+      <div class="row" style="flex-wrap:nowrap;gap:10px"><label class="b" for="rate-<%= c %>" style="width:48px">1 <%= c %></label><input id="rate-<%= c %>" name="rate_<%= c %>" class="in" type="number" min="0" step="0.000001" value="<%= rates[c] %>"><span class="small muted"><%= cur %></span></div>
+      <% }) %>
+      <div><button class="btn">Save rates</button></div>
+    </form>
+  </div>
+</details>
+<div class="panel"><p class="hint"><strong style="color:var(--ink)">How this page counts.</strong> A cost belongs to one shipment and is filed under the place that shipment ends up. Each watch's share is the shipment's costs split by the value of the watches, or equally when values are missing. Clients never see this page.</p></div>
+<script src="/static/fold.js" defer></script>
+<%- include('../partials/bottom') %>

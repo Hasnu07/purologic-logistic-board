@@ -88,7 +88,11 @@ const quoteChip = (q) => QUOTE_CHIP[q] || 'chip';
 const isBillable = (s) => s.cost !== null && s.cost !== undefined && (s.quote_status === QUOTE_OK || !s.quote_status || s.quote_status === QUOTE_NONE);
 
 // What a shipment costs us, broken down the way the invoices arrive.
-const EXPENSE_KINDS = ['Courier invoice', 'Supplementary charge', 'Commission', 'Customs and duties', 'Insurance', 'Other'];
+// The kinds of cost we pay on a shipment. 'Courier invoice' is the older name for a delivery cost and is still shown on old lines.
+const EXPENSE_KINDS = ['Delivery cost', 'Commission', 'Customs and duties', 'Insurance', 'Supplementary charge', 'Other'];
+const EXPENSE_KINDS_ALL = [...EXPENSE_KINDS, 'Courier invoice'];
+// A shipment's journey, each stop once: Dubai, Belgium, Germany.
+const stops = (s) => [s.origin, s.via, s.destination].map((x) => (x || '').trim()).filter((x, i, a) => x && a.indexOf(x) === i);
 // The quotation a client is shown before we have inspected anything. The rates are ours to set
 // on the Quotation screen; the figure is worked out from what the client typed, nothing else.
 function quoteRates(settings) {
@@ -232,7 +236,7 @@ function code39(text, height = 56) {
 module.exports = {
   STATUSES, ALL_STATUSES, LEGACY_STATUSES, CLOSED, isClosed, chipClass, toneClass, isMoving, needsAttention, avClass, fmtDay, stepOf, NEXT_STATUS,
   ACCEPTED, RECEIVED, INSPECTING, PACKING, IN_ROUTE, DELIVERED, seesInspection, isAwaiting, fmtReceived, OLD_RECEIVED, INSPECTION_TAG, say, STEPS, stepIndex, AWAIT_CONF, CONFIRMED, DECLINED, accState,
-  STEP, needsApproval, QUOTE_NONE, QUOTE_SENT, QUOTE_OK, QUOTE_NO, QUOTE_LABEL, quoteLabel, quoteChip, isBillable, EXPENSE_KINDS, PAY_METHODS,
+  STEP, needsApproval, QUOTE_NONE, QUOTE_SENT, QUOTE_OK, QUOTE_NO, QUOTE_LABEL, quoteLabel, quoteChip, isBillable, EXPENSE_KINDS, EXPENSE_KINDS_ALL, stops, PAY_METHODS,
   quoteRates, quoteFor, quotesOn,
   STD_ACCESSORIES, BRANDS, BRAND_ACCESSORIES, accessoriesFor, CONDITIONS, PAID_FROM, COURIERS, CURRENCIES, ROLE_LABEL,
   money, fmtDate, fmtTime, fmtDT, toLocalInput, dur, fileSize, initials, route, icon, code39

@@ -51,6 +51,7 @@
         <div class="grid3">
           <div><label class="lb" for="f-ref_<%= i %>">Reference</label><input id="f-ref_<%= i %>" name="reference_<%= i %>" class="in" value="<%= wval(w, 'reference') %>" placeholder="126610LN"></div>
           <div><label class="lb" for="f-serial_<%= i %>">Serial</label><input id="f-serial_<%= i %>" name="serial_<%= i %>" class="in" value="<%= wval(w, 'serial') %>" placeholder="Serial number"></div>
+          <div><label class="lb" for="f-stock_<%= i %>">Stock no., optional</label><input id="f-stock_<%= i %>" name="stock_no_<%= i %>" class="in" maxlength="40" value="<%= wval(w, 'stock_no') %>" placeholder="1298"></div>
           <div><label class="lb" for="f-date_<%= i %>">Watch date</label><input id="f-date_<%= i %>" name="watch_date_<%= i %>" class="in" value="<%= wval(w, 'watch_date') %>" placeholder="Year or card date"></div>
         </div>
         <div class="grid2">
@@ -89,7 +90,9 @@
     </div>
     <div class="grid2">
       <div><label class="lb" for="f-origin">From (city)</label><input id="f-origin" name="origin" class="in" value="<%= val('origin') %>" placeholder="Dubai"></div>
-      <div><label class="lb" for="f-dest">To (city)</label><input id="f-dest" name="destination" class="in" value="<%= val('destination') %>" placeholder="Lisbon"></div>
+      <div><label class="lb" for="f-dest">To (city or country)</label><input id="f-dest" name="destination" class="in" value="<%= val('destination') %>" placeholder="Germany"></div>
+      <div><label class="lb" for="f-via">Via, optional</label><input id="f-via" name="via" class="in" maxlength="80" value="<%= val('via') %>" placeholder="Belgium"></div>
+      <div><label class="lb" for="f-ref">Your own reference, optional</label><input id="f-ref" name="ext_ref" class="in" maxlength="60" value="<%= val('ext_ref') %>" placeholder="SHP-006"></div>
     </div>
   </section>
 

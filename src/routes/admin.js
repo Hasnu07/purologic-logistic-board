@@ -49,6 +49,9 @@ const removeFile = (filename) => fs.unlink(path.join(D.UPLOADS, path.basename(fi
 const getShipment = (req) => db.prepare('SELECT * FROM shipments WHERE id = ?').get(Number(req.params.id));
 
 // The cost names offered on the shipment screen. Editable, and anything typed is kept for next time.
+// Currency rates, and a cost's worth in the board's currency.
+const rates = () => { try { return { ...JSON.parse(D.DEFAULTS.rates), ...JSON.parse(D.getSettings().rates) }; } catch { return JSON.parse(D.DEFAULTS.rates); } };
+const inBoardCurrency = (amount, currency, cur) => (!currency || currency === cur ? amount : Math.round(amount * ((rates()[currency] || 1) / (rates()[cur] || 1)) * 100) / 100);
 const costLabels = () => D.getSettings().cost_labels.split(',').map((x) => x.trim()).filter(Boolean);
 function rememberLabel(label) {
   const list = costLabels();
@@ -220,6 +223,7 @@ function readWatchBlocks(body) {
     }
     out.push({
       id: Number(body['watch_id_' + i]) || 0, brand,
+      stock_no: s(body['stock_no_' + i]).slice(0, 40),
       watch: s(body['watch_' + i]), reference: s(body['reference_' + i]), serial: s(body['serial_' + i]),
       watch_date: s(body['watch_date_' + i]), value: num(body['value_' + i]),
       // What we declare for the shipment, which is not the client's declared value and is never shown to them.
@@ -239,7 +243,7 @@ function readShipmentForm(body) {
   return {
     client_id: Number(body.client_id) || 0,
     watches,
-    origin: s(body.origin), destination: s(body.destination),
+    origin: s(body.origin), via: s(body.via).slice(0, 80), destination: s(body.destination), ext_ref: s(body.ext_ref).slice(0, 60),
     addr_name: s(body.addr_name), addr_lines: s(body.addr_lines), addr_phone: s(body.addr_phone), addr_note: s(body.addr_note),
     collected_at: Number.isNaN(collected.getTime()) ? D.now() : collected.toISOString(),
     collected_from: s(body.collected_from), eta_note: s(body.eta_note),
@@ -293,6 +297,7 @@ r.post('/shipments', editor, (req, res) => {
   const error = validateShipment(v);
   if (error) return shipmentForm(res, { sh: null, v, error }, 400);
   const id = D.createShipment(v, req.user.name);
+  db.prepare('UPDATE shipments SET via = ?, ext_ref = ? WHERE id = ?').run(v.via, v.ext_ref, id);
   const cost = req.user.role === 'admin' ? v.cost : null; // only admins set costs
   db.prepare('UPDATE shipments SET courier = ?, awb = ?, cost = ?, paid_from = ? WHERE id = ?').run(v.courier, v.awb, cost, cost === null ? '' : v.paid_from, id);
   if (v.request_id) {
@@ -343,6 +348,7 @@ r.post('/shipments/:id/edit', editor, (req, res, next) => {
       collected_at=?, eta_note=? WHERE id=?`).run(
       v.client_id, v.origin, v.destination, v.addr_name, v.addr_lines, v.addr_phone, v.addr_note, v.collected_at, v.eta_note, sh.id);
     D.saveShipmentWatches(sh.id, v.watches);
+    db.prepare('UPDATE shipments SET via = ?, ext_ref = ? WHERE id = ?').run(v.via, v.ext_ref, sh.id);
     // Keep the first tracking entry in step with the collection date.
     const first = db.prepare('SELECT id FROM events WHERE shipment_id = ? ORDER BY created_at, id LIMIT 1').get(sh.id);
     if (first) db.prepare('UPDATE events SET created_at = ? WHERE id = ?').run(v.collected_at, first.id);
@@ -605,7 +611,8 @@ r.post('/shipments/:id/quote/reopen', admin, (req, res, next) => {
 r.post('/shipments/:id/expenses', admin, docUpload.single('invoice'), (req, res, next) => {
   const sh = getShipment(req);
   if (!sh) { if (req.file) removeFile(req.file.filename); return next(); }
-  const back = `/admin/shipments/${sh.id}#spend`;
+  // The same form sits on the shipment page and on the Costs tab; each goes back to where it came from.
+  const back = s(req.body.back) === 'costs' ? `/admin/spend?open=${sh.id}#tree` : `/admin/shipments/${sh.id}#spend`;
   const amount = num(req.body.amount);
   const label = s(req.body.label).slice(0, 140);
   if (amount === null || Number.isNaN(amount) || !label) {
@@ -613,23 +620,73 @@ r.post('/shipments/:id/expenses', admin, docUpload.single('invoice'), (req, res,
     res.flash('Say what the cost is for and how much it was.', 'err');
     return res.redirect(back);
   }
-  const kind = F.EXPENSE_KINDS.includes(req.body.kind) ? req.body.kind : 'Other';
+  const kind = F.EXPENSE_KINDS_ALL.includes(req.body.kind) ? req.body.kind : 'Other';
+  const paid = req.body.paid === '1' ? 1 : 0;
+  const currency = F.CURRENCIES.includes(req.body.currency) && req.body.currency !== res.locals.cur ? req.body.currency : '';
+  const worth = inBoardCurrency(amount, currency, res.locals.cur);
   rememberLabel(label);
-  db.prepare(`INSERT INTO expenses(shipment_id, kind, label, payee, amount, note, filename, mime, size, by_name, created_at)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(
-    sh.id, kind, label, s(req.body.payee).slice(0, 120), amount, s(req.body.note).slice(0, 300),
-    req.file ? req.file.filename : '', req.file ? req.file.mimetype : '', req.file ? req.file.size : 0, req.user.name, D.now());
-  res.flash(`${label}, ${F.money(amount, res.locals.cur)}, recorded against ${sh.shipment_no}${req.file ? ', with the invoice attached' : ''}.`);
+  db.prepare(`INSERT INTO expenses(shipment_id, kind, label, payee, amount, note, filename, mime, size, by_name, created_at, invoice_no, paid, paid_at, currency, amount_orig)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    sh.id, kind, label, s(req.body.payee).slice(0, 120), worth, s(req.body.note).slice(0, 300),
+    req.file ? req.file.filename : '', req.file ? req.file.mimetype : '', req.file ? req.file.size : 0, req.user.name, D.now(),
+    s(req.body.invoice_no).slice(0, 60), paid, paid ? D.now() : null, currency, currency ? amount : null);
+  res.flash(`${label}, ${currency ? F.money(amount, currency) + ' (' + F.money(worth, res.locals.cur) + ')' : F.money(amount, res.locals.cur)}, recorded against ${sh.shipment_no}${req.file ? ', with the invoice attached' : ''}.`);
   res.redirect(back);
 });
 
+const expenseBack = (req, e) => (s(req.body.back) === 'costs' ? `/admin/spend?open=${e.shipment_id}#tree` : `/admin/shipments/${e.shipment_id}#spend`);
 r.post('/expenses/:id/delete', admin, (req, res, next) => {
   const e = db.prepare('SELECT * FROM expenses WHERE id = ?').get(Number(req.params.id));
   if (!e) return next();
   db.prepare('DELETE FROM expenses WHERE id = ?').run(e.id);
   if (e.filename) removeFile(e.filename);
   res.flash('Cost removed.');
-  res.redirect(`/admin/shipments/${e.shipment_id}#spend`);
+  res.redirect(expenseBack(req, e));
+});
+// The figure stays as typed; only the currency it is read in changes, and its worth is worked out again.
+r.post('/expenses/:id/currency', admin, (req, res, next) => {
+  const e = db.prepare('SELECT * FROM expenses WHERE id = ?').get(Number(req.params.id));
+  if (!e) return next();
+  const cur = res.locals.cur;
+  const to = F.CURRENCIES.includes(req.body.currency) ? req.body.currency : cur;
+  const typed = e.currency ? e.amount_orig : e.amount;
+  const worth = inBoardCurrency(typed, to === cur ? '' : to, cur);
+  db.prepare('UPDATE expenses SET currency = ?, amount_orig = ?, amount = ? WHERE id = ?').run(to === cur ? '' : to, to === cur ? null : typed, worth, e.id);
+  res.flash(`${e.label}: ${F.money(typed, to)}${to === cur ? '' : ', which is ' + F.money(worth, cur)}.`);
+  res.redirect(expenseBack(req, e));
+});
+// The rates used to turn a cost in another currency into the board's own. Changing one works every such cost out again.
+r.post('/spend/rates', admin, (req, res) => {
+  const cur = res.locals.cur;
+  const now = rates();
+  for (const c of F.CURRENCIES) { const v = num(req.body['rate_' + c]); if (c !== cur && v !== null && !Number.isNaN(v) && v > 0) now[c] = v; }
+  now[cur] = 1;
+  D.setSetting('rates', JSON.stringify(now));
+  let n = 0;
+  for (const e of db.prepare("SELECT * FROM expenses WHERE currency <> ''").all()) {
+    db.prepare('UPDATE expenses SET amount = ? WHERE id = ?').run(Math.round(e.amount_orig * (now[e.currency] || 1) * 100) / 100, e.id); n++;
+  }
+  res.flash(`Rates saved.${n ? ' ' + n + ' cost' + (n === 1 ? '' : 's') + ' in other currencies worked out again.' : ''}`);
+  res.redirect('/admin/spend');
+});
+// Paid or still to pay, switched with one press.
+r.post('/expenses/:id/paid', admin, (req, res, next) => {
+  const e = db.prepare('SELECT * FROM expenses WHERE id = ?').get(Number(req.params.id));
+  if (!e) return next();
+  const paid = e.paid ? 0 : 1;
+  db.prepare('UPDATE expenses SET paid = ?, paid_at = ? WHERE id = ?').run(paid, paid ? D.now() : null, e.id);
+  res.flash(`${e.label}: marked as ${paid ? 'paid' : 'still to pay'}.`);
+  res.redirect(expenseBack(req, e));
+});
+// The invoice can arrive after the cost is written down: attach it, or replace the one that is there.
+r.post('/expenses/:id/invoice', admin, docUpload.single('invoice'), (req, res, next) => {
+  const e = db.prepare('SELECT * FROM expenses WHERE id = ?').get(Number(req.params.id));
+  if (!e) { if (req.file) removeFile(req.file.filename); return next(); }
+  if (!req.file) { res.flash('No file added. Use a PDF or an image.', 'err'); return res.redirect(expenseBack(req, e)); }
+  db.prepare('UPDATE expenses SET filename = ?, mime = ?, size = ? WHERE id = ?').run(req.file.filename, req.file.mimetype, req.file.size, e.id);
+  if (e.filename) removeFile(e.filename);
+  res.flash(`Invoice attached to ${e.label}.`);
+  res.redirect(expenseBack(req, e));
 });
 
 // ---------- deleting a shipment (admin only) ----------
@@ -766,6 +823,51 @@ r.get('/clients', admin, (req, res) => {
       low: everyone.filter((u) => u.wallet.available < 0).length, spent: sum(everyone, (u) => u.spent), shipments: sum(everyone, (u) => u.active + u.delivered)
     }
   });
+});
+
+// ---------- what shipments cost us, by where they went (admin) ----------
+r.get('/spend', admin, (req, res) => {
+  const q = s(req.query.q);
+  const ships = D.listShipments({ q });
+  const costsBy = new Map(), watchesBy = new Map();
+  for (const e of db.prepare('SELECT * FROM expenses ORDER BY id').all()) (costsBy.get(e.shipment_id) || costsBy.set(e.shipment_id, []).get(e.shipment_id)).push(e);
+  for (const w of db.prepare('SELECT * FROM watches ORDER BY shipment_id, pos, id').all()) (watchesBy.get(w.shipment_id) || watchesBy.set(w.shipment_id, []).get(w.shipment_id)).push(w);
+  const locs = new Map();
+  for (const sh of ships) {
+    const costs = costsBy.get(sh.id) || [];
+    const watches = watchesBy.get(sh.id) || [];
+    const total = sum(costs, (e) => e.amount);
+    // Each watch carries its part of the shipment's costs: by value, or equally when the values are not all there.
+    const val = (w) => w.admin_value ?? w.value ?? 0;
+    const worth = sum(watches, val);
+    const byValue = worth > 0 && watches.every((w) => val(w) > 0);
+    const row = { ...sh, costs, total, paid: sum(costs.filter((e) => e.paid), (e) => e.amount), stops: F.stops(sh),
+      watches: watches.map((w) => ({ ...w, share: watches.length ? (byValue ? total * (val(w) / worth) : total / watches.length) : 0 })) };
+    const key = (sh.destination || '').trim().toLowerCase() || '-';
+    if (!locs.has(key)) locs.set(key, { key, name: (sh.destination || '').trim() || 'No destination yet', ships: [], total: 0, paid: 0, watches: 0, routes: [] });
+    const l = locs.get(key);
+    l.ships.push(row); l.total += row.total; l.paid += row.paid; l.watches += watches.length;
+    if (row.stops.length > 1 && !l.routes.some((r) => r.join('|') === row.stops.join('|'))) l.routes.push(row.stops);
+  }
+  const locations = [...locs.values()].sort((a, b) => b.total - a.total || b.ships.length - a.ships.length || a.name.localeCompare(b.name));
+  // One big button per shipment, newest first. A location can narrow them; pressing a button opens that shipment's tree.
+  const loc = s(req.query.loc).toLowerCase();
+  const inLoc = locations.find((l) => l.key === loc) || null;
+  const rows = (inLoc ? inLoc.ships : locations.flatMap((l) => l.ships)).slice().sort((a, b) => b.collected_at.localeCompare(a.collected_at) || b.id - a.id);
+  const open = Number(req.query.open) || 0;
+  const picked = (open && locations.flatMap((l) => l.ships).find((x) => x.id === open)) || null;
+  const here = picked ? { name: picked.shipment_no, total: picked.total, ships: [picked] } : null;
+  const all = (picked ? [picked] : rows).flatMap((x) => x.costs);
+  const kindTotal = sum(all, (e) => e.amount);
+  const kinds = [...new Set(all.map((e) => e.kind || 'Other'))].map((kind) => {
+    const rows = all.filter((e) => (e.kind || 'Other') === kind);
+    const total = sum(rows, (e) => e.amount);
+    return { kind, n: rows.length, total, pct: kindTotal ? Math.round((total / kindTotal) * 100) : 0 };
+  }).sort((a, b) => b.total - a.total);
+  const every = locations.flatMap((l) => l.ships).flatMap((x) => x.costs);
+  res.render('admin/spend', { title: 'Costs', nav: 'spend', q, loc, here, open, locations, rows, inLoc, kinds, labels: costLabels(), rates: rates(),
+    totals: { total: sum(every, (e) => e.amount), paid: sum(every.filter((e) => e.paid), (e) => e.amount), lines: every.length,
+      ships: locations.reduce((a, l) => a + l.ships.filter((x) => x.costs.length).length, 0), noInvoice: every.filter((e) => !e.filename).length } });
 });
 
 // ---------- costs (admin) ----------

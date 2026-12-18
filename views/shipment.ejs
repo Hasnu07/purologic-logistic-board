@@ -95,6 +95,7 @@
       <% if (isAdmin) { %><div><dt>We declare</dt><dd><%= w.admin_value === null || w.admin_value === undefined ? 'Not set' : money(w.admin_value, cur) %></dd></div><% } %>
       <div><dt>Insurance</dt><dd><%= w.insurance || '—' %></dd></div>
       <div><dt>Watch no.</dt><dd class="no" style="font-size:17px"><%= w.watch_no %></dd></div>
+      <% if (staffView && w.stock_no) { %><div><dt>Stock no.</dt><dd><%= w.stock_no %></dd></div><% } %>
     </dl>
     <%- include('partials/inspection', { w, sh, photos, canEdit, showInspection }) %>
     <% if (many) { %>

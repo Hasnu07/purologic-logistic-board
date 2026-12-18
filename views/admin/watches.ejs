@@ -64,7 +64,7 @@
       <div class="wcard-body">
         <div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:8px">
           <h3><%= [r.brand === 'Other' ? '' : r.brand, r.watch].filter(Boolean).join(' ') %></h3>
-          <span class="no small"><%= r.watch_no %></span>
+          <span class="no small"><%= r.stock_no ? '#' + r.stock_no : r.watch_no %></span>
         </div>
         <dl class="wcard-facts">
           <div><dt>Reference</dt><dd><%= r.reference || '—' %></dd></div>
@@ -75,6 +75,7 @@
         <div class="wcard-route" title="From, to">
           <%- icon('pin', 16, 2) %>
           <span><%= r.origin || r.client_city || 'Not set' %></span>
+          <% if (r.via) { %><span class="wcard-arrow" aria-label="to">&rarr;</span><span><%= r.via %></span><% } %>
           <span class="wcard-arrow" aria-label="to">&rarr;</span>
           <span class="b"><%= r.destination || 'Not set' %></span>
         </div>
@@ -106,7 +107,7 @@
     <tr>
       <td>
         <span class="l1"><%= [r.brand === 'Other' ? '' : r.brand, r.watch].filter(Boolean).join(' ') %></span>
-        <span class="l2"><a class="no" href="<%= qs('view=list&tab=' + tab + '&w=' + encodeURIComponent(r.watch_no)) %>"><%= r.watch_no %></a> · <%= r.shipment_no %><%= r.watch_count > 1 ? ', ' + r.watch_count + ' watches' : '' %></span>
+        <span class="l2"><a class="no" href="<%= qs('view=list&tab=' + tab + '&w=' + encodeURIComponent(r.watch_no)) %>"><%= r.watch_no %></a><%= r.stock_no ? ' · stock ' + r.stock_no : '' %> · <%= r.shipment_no %><%= r.watch_count > 1 ? ', ' + r.watch_count + ' watches' : '' %></span>
       </td>
       <td>
         <span class="l1"><%= r.reference || '—' %></span>

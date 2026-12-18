@@ -200,6 +200,20 @@ CREATE INDEX IF NOT EXISTS payments_client ON payments(client_id);`);
 // Two declared values. `value` is what the client declared and is all they ever see.
 // `admin_value` is what we declare for the shipment itself, and is ours alone.
 addColumn('watches', 'admin_value', 'REAL');
+// Our own stock number for a watch (the one on the tag and in the stock book), beside the board's watch number.
+addColumn('watches', 'stock_no', "TEXT NOT NULL DEFAULT ''");
+// A shipment can pass through a place on the way: Dubai, via Belgium, to Germany. And it can carry our own reference.
+addColumn('shipments', 'via', "TEXT NOT NULL DEFAULT ''");
+addColumn('shipments', 'ext_ref', "TEXT NOT NULL DEFAULT ''");
+// A cost we paid: the invoice number on it, whether it is paid yet, and when.
+addColumn('expenses', 'invoice_no', "TEXT NOT NULL DEFAULT ''");
+addColumn('expenses', 'paid', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('expenses', 'paid_at', 'TEXT');
+addColumn('expenses', 'spent_on', 'TEXT');
+// A cost can be typed in the currency of its invoice. `amount` is always its worth in the board's own currency,
+// so every total keeps adding up; `amount_orig` and `currency` keep what was typed.
+addColumn('expenses', 'currency', "TEXT NOT NULL DEFAULT ''");
+addColumn('expenses', 'amount_orig', 'REAL');
 // What the client is charged for this watch. Set by us, usually not what the shipment cost us.
 addColumn('watches', 'price', 'REAL');
 // One more line on the price, covering the whole box rather than any one watch.
@@ -250,8 +264,13 @@ UPDATE shipments SET price_extra_label = 'For the whole shipment' WHERE price_ex
 
 const now = () => new Date().toISOString();
 
+// One transaction at a time. A piece of work that is already inside one simply joins it, so the whole
+// thing is saved together or not at all.
+let txOpen = false;
 function tx(fn) {
+  if (txOpen) return fn();
   db.exec('BEGIN IMMEDIATE');
+  txOpen = true;
   try {
     const out = fn();
     db.exec('COMMIT');
@@ -259,6 +278,8 @@ function tx(fn) {
   } catch (e) {
     db.exec('ROLLBACK');
     throw e;
+  } finally {
+    txOpen = false;
   }
 }
 
@@ -274,6 +295,8 @@ const DEFAULTS = {
   prefix_watch: 'WT-',
   prefix_shipment: 'SH-',
   currency: 'USD',
+  // What one unit of each currency is worth in the board's currency. Changed on the Costs tab.
+  rates: JSON.stringify({ USD: 1, AED: 0.272294, EUR: 1.082575, GBP: 1.297845, CHF: 1.178222, HKD: 0.128 }),
   sender_address: '',
   receiving_address: 'Recipient: Ummay Abbas\nBuilding: Grand Address\nApartment: 3902, Creek Harbour, Tower 1\nCity/Country: Dubai/UAE'
 };
@@ -325,13 +348,13 @@ const userCount = () => db.prepare('SELECT COUNT(*) n FROM users').get().n;
 // A shipment carries one or more watches. Each watch keeps its own number for life; the shipment
 // has one number for the whole box. The watch columns on `shipments` mirror the first watch so
 // that a shipment row still reads on its own.
-const EMPTY_WATCH = { brand: '', watch: '', reference: '', serial: '', watch_date: '', value: null, insurance: '', accessories: [], condition: '', condition_note: '' };
+const EMPTY_WATCH = { stock_no: '', brand: '', watch: '', reference: '', serial: '', watch_date: '', value: null, insurance: '', accessories: [], condition: '', condition_note: '' };
 
 function insertWatch(shipmentId, w, pos) {
-  db.prepare(`INSERT INTO watches(shipment_id, watch_no, brand, watch, reference, serial, watch_date, value, insurance, accessories,
+  db.prepare(`INSERT INTO watches(shipment_id, watch_no, stock_no, brand, watch, reference, serial, watch_date, value, insurance, accessories,
       condition, condition_note, pos, created_at)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
-    shipmentId, nextNumber('watch'), w.brand || '', w.watch, w.reference || '', w.serial || '', w.watch_date || '',
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+    shipmentId, nextNumber('watch'), w.stock_no || '', w.brand || '', w.watch, w.reference || '', w.serial || '', w.watch_date || '',
     w.value ?? null, w.insurance || '', JSON.stringify(w.accessories || []), w.condition || '', w.condition_note || '', pos, now());
 }
 
@@ -345,9 +368,9 @@ function updateWatch(id, w, pos) {
     if (p && p.sent !== undefined) out.sent = p.sent;
     return out;
   });
-  db.prepare(`UPDATE watches SET brand=?, watch=?, reference=?, serial=?, watch_date=?, value=?, admin_value=?, insurance=?, accessories=?,
+  db.prepare(`UPDATE watches SET stock_no=?, brand=?, watch=?, reference=?, serial=?, watch_date=?, value=?, admin_value=?, insurance=?, accessories=?,
       condition=?, condition_note=?, pos=? WHERE id=?`)
-    .run(w.brand || '', w.watch, w.reference || '', w.serial || '', w.watch_date || '', w.value ?? null, w.admin_value ?? null,
+    .run(w.stock_no || '', w.brand || '', w.watch, w.reference || '', w.serial || '', w.watch_date || '', w.value ?? null, w.admin_value ?? null,
       w.insurance || '', JSON.stringify(accessories), w.condition || '', w.condition_note || '', pos, id);
 }
 
@@ -454,8 +477,8 @@ function listShipments({ q = '', clientId = null } = {}) {
     const like = '%' + q.replace(/[%_]/g, '') + '%';
     where.push(`(s.shipment_no LIKE ? OR u.number LIKE ? OR u.name LIKE ? OR EXISTS
       (SELECT 1 FROM watches w WHERE w.shipment_id = s.id AND
-        (w.watch_no LIKE ? OR w.serial LIKE ? OR w.reference LIKE ? OR w.watch LIKE ?)))`);
-    args.push(like, like, like, like, like, like, like);
+        (w.watch_no LIKE ? OR w.serial LIKE ? OR w.reference LIKE ? OR w.watch LIKE ? OR w.stock_no LIKE ?)) OR s.ext_ref LIKE ?)`);
+    args.push(like, like, like, like, like, like, like, like, like);
   }
   const sql = SHIP_SELECT + (where.length ? ' WHERE ' + where.join(' AND ') : '') + ' ORDER BY s.collected_at DESC, s.id DESC';
   return db.prepare(sql).all(...args).map(label);
