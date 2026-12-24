@@ -1,0 +1,68 @@
+<%
+  // "What we received" for one watch. Each accessory is received, not received, or not checked yet.
+  // Staff set the state and can add pictures of the item. The client sees the result from
+  // "Awaiting confirmation" onwards, and before that only what they said they were sending.
+  const told = w.accessories.filter((a) => a.sent);
+  const picsOf = (a) => photos.filter((p) => p.watch_id === w.id && p.accessory === a.label);
+  const formId = 'acc-check-' + w.id;
+%>
+<section class="tile t1 stack" style="padding:30px;flex-basis:320px;gap:18px">
+  <div><h2>What we received</h2>
+    <% if (w.brand && (showInspection || canEdit)) { %><p class="small muted" style="margin-top:4px"><%= w.brand %> list<%= canEdit ? '. Mark each item as you check it in, and add pictures.' : '' %></p><% } %></div>
+
+  <% if (!showInspection) { %>
+    <p class="small muted">We are still checking this watch. Everything we received is listed here when we ask you to confirm it.</p>
+    <% if (told.length) { %>
+    <div><p class="lb" style="margin-bottom:8px">You told us you are sending</p>
+      <ul class="acc"><% told.forEach((a) => { %><li><span class="acc-mark acc-open"><%- icon('tick', 13, 3) %></span><span><%= a.label %></span></li><% }) %></ul></div>
+    <% } %>
+  <% } else if (!w.accessories.length) { %>
+    <p class="small muted">None recorded.</p>
+  <% } else { %>
+    <ul class="acc acc-rows">
+      <% w.accessories.forEach((a, n) => { const st = accState(a); const pics = picsOf(a); %>
+      <li class="acc-row">
+        <div class="acc-head">
+          <span class="acc-mark <%= st === 'yes' ? '' : st === 'no' ? 'acc-no' : 'acc-open' %>"><% if (st === 'open') { %><b aria-hidden="true">?</b><% } else { %><%- icon(st === 'no' ? 'cross' : 'tick', 13, 3) %><% } %></span>
+          <span class="grow"><span class="b" style="font-weight:600"><%= a.label %></span>
+            <span class="small muted" style="display:block">
+              <%= st === 'yes' ? 'Received' : st === 'no' ? 'Not received' : 'Not checked yet' %><% if (a.sent !== undefined) { %> &middot; <%= staffView ? 'client' : 'you' %> <%= a.sent ? 'listed it' : 'did not list it' %><% } %>
+            </span>
+          </span>
+          <% if (canEdit) { %>
+          <span class="seg" role="radiogroup" aria-label="<%= a.label %>">
+            <label title="Received"><input type="radio" form="<%= formId %>" name="a_<%= n %>" value="yes" <%= st === 'yes' ? 'checked' : '' %>><span><%- icon('tick', 14, 3) %><span class="sr">Received</span></span></label>
+            <label title="Not received"><input type="radio" form="<%= formId %>" name="a_<%= n %>" value="no" <%= st === 'no' ? 'checked' : '' %>><span class="seg-no"><%- icon('cross', 14, 3) %><span class="sr">Not received</span></span></label>
+            <label title="Not checked yet"><input type="radio" form="<%= formId %>" name="a_<%= n %>" value="open" <%= st === 'open' ? 'checked' : '' %>><span class="seg-open">?<span class="sr">Not checked yet</span></span></label>
+          </span>
+          <% } %>
+        </div>
+        <% if (pics.length || canEdit) { %>
+        <div class="acc-pics">
+          <% pics.forEach((p) => { %>
+          <span class="acc-pic">
+            <a href="/files/photo/<%= p.id %>" data-view="<%= a.label %>" target="_blank" rel="noopener"><img src="/files/photo/<%= p.id %>" alt="<%= a.label %>" loading="lazy"></a>
+            <% if (canEdit) { %><form method="post" action="/admin/photos/<%= p.id %>/delete" data-confirm="Remove this picture? It cannot be brought back."><button aria-label="Remove picture of <%= a.label %>" title="Remove picture">&times;</button></form><% } %>
+          </span>
+          <% }) %>
+          <% if (canEdit) { %>
+          <form method="post" action="/admin/shipments/<%= sh.id %>/photos" enctype="multipart/form-data" class="acc-add">
+            <input type="hidden" name="watch_id" value="<%= w.id %>"><input type="hidden" name="accessory" value="<%= a.label %>">
+            <label class="btn btn-sm" title="Add a picture of the <%= a.label.toLowerCase() %>"><%- icon('plus', 14, 2.6) %>Picture
+              <input class="sr" type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple data-autosubmit aria-label="Add a picture of <%= a.label %>"></label>
+            <noscript><button class="btn btn-sm">Upload</button></noscript>
+          </form>
+          <% } %>
+        </div>
+        <% } %>
+      </li>
+      <% }) %>
+    </ul>
+    <% if (canEdit) { %>
+    <form id="<%= formId %>" method="post" action="/admin/watches/<%= w.id %>/check" class="row" style="margin-top:auto">
+      <button class="btn btn-primary">Save check</button>
+      <button class="btn" name="all" value="yes" title="Mark every item as received">All received</button>
+    </form>
+    <% } %>
+  <% } %>
+</section>

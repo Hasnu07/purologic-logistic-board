@@ -1,0 +1,13 @@
+<%
+  // Where a shipment is, as six plain steps. Everything before the current one is done.
+  const at = stepIndex(status);
+  const done = isClosed(status);
+%>
+<ol class="steps" aria-label="Progress">
+  <% STEPS.forEach((name, i) => { const state = done || i < at ? 'done' : i === at ? 'now' : 'todo'; %>
+  <li class="step step-<%= state %>"<%- state === 'now' ? ' aria-current="step"' : '' %>>
+    <span class="step-dot"><% if (state === 'done') { %><%- icon('tick', 12, 3.2) %><% } else { %><%= i + 1 %><% } %></span>
+    <span class="step-name"><%= name %></span>
+  </li>
+  <% }) %>
+</ol>

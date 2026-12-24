@@ -1,0 +1,40 @@
+<%
+  // Shipping billed over the last six months, as a line with the area under it.
+  const W = 640, H = 190, padT = 16, padB = 8;
+  const max = Math.max(...billed6.map((m) => m.sum), 1);
+  const pts = billed6.map((m, i) => [
+    billed6.length > 1 ? (i * W) / (billed6.length - 1) : W / 2,
+    padT + (1 - m.sum / max) * (H - padT - padB)
+  ]);
+  // A soft curve through the points: each stretch bends half-way between its two ends.
+  const line = pts.map((p, i) => {
+    if (!i) return `M${p[0].toFixed(1)} ${p[1].toFixed(1)}`;
+    const q = pts[i - 1], mx = ((q[0] + p[0]) / 2).toFixed(1);
+    return `C${mx} ${q[1].toFixed(1)} ${mx} ${p[1].toFixed(1)} ${p[0].toFixed(1)} ${p[1].toFixed(1)}`;
+  }).join(' ');
+  const total = billed6.reduce((a, m) => a + m.sum, 0);
+  const now = billed6[billed6.length - 1], before = billed6[billed6.length - 2];
+  const delta = before && before.sum ? Math.round(((now.sum - before.sum) / before.sum) * 100) : null;
+  const last = pts[pts.length - 1];
+%>
+<section class="tile chart" aria-label="Shipping billed, last six months">
+  <div class="chart-top">
+    <div>
+      <h3 style="font-size:18px">Shipping billed</h3>
+      <div class="chart-total" style="margin-top:4px"><%= money(total, cur) %><% if (delta !== null) { %><span class="chart-delta <%= delta < 0 ? 'down' : '' %>" title="<%= now.long %> against <%= before.long %>"><%= delta < 0 ? '↓' : '↑' %> <%= Math.abs(delta) %>%</span><% } %></div>
+    </div>
+    <div class="right-t"><div class="small muted b">Last 6 months</div><div class="b" style="margin-top:4px"><%= now.long %>: <%= money(now.sum, cur) %></div><div class="small muted"><%= now.count %> shipment<%= now.count === 1 ? '' : 's' %> with a cost</div></div>
+  </div>
+  <% if (!total) { %>
+  <p class="small muted" style="margin-top:14px">Nothing billed yet. Costs you enter on shipments show up here month by month.</p>
+  <% } else { %>
+  <svg viewBox="0 0 <%= W %> <%= H %>" role="img" style="color:var(--accent)" aria-label="<%= billed6.map((m) => m.long + ' ' + money(m.sum, cur)).join(', ') %>">
+    <defs><linearGradient id="billed-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="currentColor" stop-opacity=".3"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
+    <% [0.25, 0.5, 0.75].forEach((g) => { %><line x1="0" x2="<%= W %>" y1="<%= (padT + g * (H - padT - padB)).toFixed(1) %>" y2="<%= (padT + g * (H - padT - padB)).toFixed(1) %>" stroke="currentColor" stroke-opacity=".1" stroke-dasharray="3 6" vector-effect="non-scaling-stroke"/><% }) %>
+    <path class="chart-area" d="<%= line %> L<%= W %> <%= H %> L0 <%= H %> Z" fill="url(#billed-fill)"/>
+    <path class="chart-line" pathLength="1" d="<%= line %>" vector-effect="non-scaling-stroke"/>
+    <circle cx="<%= last[0].toFixed(1) %>" cy="<%= last[1].toFixed(1) %>" r="5" fill="var(--panel)" stroke="currentColor" class="chart-dot" stroke-width="3" vector-effect="non-scaling-stroke"/>
+  </svg>
+  <div class="chart-x" aria-hidden="true"><% billed6.forEach((m) => { %><span title="<%= m.long %>: <%= money(m.sum, cur) %>, <%= m.count %> shipment<%= m.count === 1 ? '' : 's' %>"><%= m.label %></span><% }) %></div>
+  <% } %>
+</section>

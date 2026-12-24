@@ -1,0 +1,74 @@
+<%- include('../partials/top') %>
+<div class="head">
+  <div><h1>Quotation</h1><p class="sub">What a client is quoted the moment they ask for a shipment, worked out from what they type. You set the rates; the client never sets them.</p></div>
+  <span class="<%= on ? 'chip chip-teal' : 'chip chip-amber' %>"><%= on ? 'Clients see a quotation' : 'Switched off' %></span>
+</div>
+
+<div class="tiles">
+  <div class="tile t1"><div class="t-label">Base, every shipment</div><div class="t-num"><%= money(rates.base, cur) %></div><div class="t-note">charged once per shipment</div></div>
+  <div class="tile t1"><div class="t-label">For each watch</div><div class="t-num"><%= money(rates.per, cur) %></div><div class="t-note">times the number of watches</div></div>
+  <div class="tile t1"><div class="t-label">Of the declared value</div><div class="t-num"><%= rates.pct %>%</div><div class="t-note">on the total the client declares</div></div>
+  <div class="tile tile-amber t1"><div class="t-label">Never less than</div><div class="t-num"><%= money(rates.min, cur) %></div><div class="t-note">the floor under every quotation</div></div>
+</div>
+
+<form class="panel" method="post" action="/admin/quotation">
+  <div><h2>The rates</h2><p class="hint">A quotation is the base, plus the fee for each watch, plus the slice of the declared value &mdash; and never below the minimum. Set everything to zero to stop showing clients a quotation at all.</p></div>
+  <div class="grid2">
+    <div><label class="lb" for="q-base">Base for every shipment, <%= cur %></label>
+      <input id="q-base" name="quote_base" class="in" type="number" min="0" step="0.01" value="<%= rates.base %>"></div>
+    <div><label class="lb" for="q-per">For each watch, <%= cur %></label>
+      <input id="q-per" name="quote_per_watch" class="in" type="number" min="0" step="0.01" value="<%= rates.per %>"></div>
+  </div>
+  <div class="grid2">
+    <div><label class="lb" for="q-pct">Percentage of the declared value</label>
+      <input id="q-pct" name="quote_pct" class="in" type="number" min="0" step="0.01" value="<%= rates.pct %>">
+      <p class="hint" style="margin-top:6px">0.4 means 0.4% &mdash; <%= money(400, cur) %> on a <%= money(100000, cur) %> shipment.</p></div>
+    <div><label class="lb" for="q-min">Minimum quotation, <%= cur %></label>
+      <input id="q-min" name="quote_min" class="in" type="number" min="0" step="0.01" value="<%= rates.min %>"></div>
+  </div>
+  <div><label class="lb" for="q-note">The line shown under the client's quotation</label>
+    <textarea id="q-note" name="quote_note" class="in" rows="2" maxlength="400"><%= note %></textarea>
+    <p class="hint" style="margin-top:6px">Say plainly that it is an estimate and that you confirm the real cost after the inspection.</p></div>
+  <button class="btn btn-primary btn-wide">Save the rates</button>
+</form>
+
+<section class="tile stack" style="padding:28px 24px">
+  <div><h2>What that quotes</h2><p class="hint">The rates above, applied to a few shapes of shipment.</p></div>
+  <div class="scroll"><table>
+    <thead><tr><th>Watches</th><th>Declared value</th><th>Base</th><th>Watches</th><th>Of the value</th><th>Quoted</th></tr></thead>
+    <tbody>
+    <% examples.forEach((e) => { %>
+    <tr>
+      <td class="b"><%= e.n %></td>
+      <td><%= money(e.value, cur) %></td>
+      <td class="muted"><%= money(rates.base, cur) %></td>
+      <td class="muted"><%= money(rates.per * e.n, cur) %></td>
+      <td class="muted"><%= money((rates.pct / 100) * e.value, cur) %></td>
+      <td class="b nowrap"><%= money(e.total, cur) %><% if (e.total === rates.min && rates.min > 0) { %><div class="tiny muted">the minimum</div><% } %></td>
+    </tr>
+    <% }) %>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="tile stack" style="padding:28px 24px">
+  <div class="row between"><h2>Requests waiting, at these rates</h2><span class="small muted b"><%= waiting.length %></span></div>
+  <% if (!waiting.length) { %><p class="small muted">No requests are waiting. When one comes in, what the client was quoted shows here.</p><% } else { %>
+  <div class="scroll"><table>
+    <thead><tr><th>Client</th><th>Watches</th><th>They declared</th><th>They were quoted</th><th></th></tr></thead>
+    <tbody>
+    <% waiting.forEach((q) => { %>
+    <tr>
+      <td class="b"><%= q.client_name %><div class="tiny muted"><%= q.client_no %></div></td>
+      <td><%= q.watch_items.length %><div class="small muted"><%= q.watch_label %></div></td>
+      <td><%= q.declared === null ? '—' : money(q.declared, cur) %></td>
+      <td class="b nowrap"><%= money(q.quote, cur) %></td>
+      <td><a class="btn btn-sm" href="/admin/shipments/new?request=<%= q.id %>">Make shipment</a></td>
+    </tr>
+    <% }) %>
+    </tbody>
+  </table></div>
+  <% } %>
+  <p class="hint">A quotation is never what the client is billed. The price they pay is set on the shipment itself, after the inspection.</p>
+</section>
+<%- include('../partials/bottom') %>
