@@ -1,7 +1,7 @@
 <%- include('../partials/top') %>
-<% const canEdit = user.role !== 'courier'; const next = requests[0]; %>
+<% const canEdit = user.role !== 'courier', boss = user.role === 'admin', many = (n, one, more) => n + ' ' + (n === 1 ? one : more || one + 's'); %>
 <div class="head">
-  <h1>Hello, <%= hello(user.name) %></h1>
+  <div><h1>Hello, <%= hello(user.name) %></h1><p class="sub"><%= cal.isThisMonth ? cal.weekday + ', ' : '' %><%= fmtDay(new Date().toISOString()) %></p></div>
   <span class="live" data-live="60"><i></i>Live<span class="live-at"></span></span>
 </div>
 
@@ -11,164 +11,88 @@
   <span class="grow"><span class="bigbar-t">New shipment</span><span class="bigbar-s">Start here when watches arrive, or when a client asks you to collect.</span></span>
   <span class="bigbar-go"><%- icon('arrow', 22, 2.4) %></span>
 </a>
-<% } %>
+<nav class="qbtns" aria-label="Quick buttons">
+  <a class="btn" href="/admin/update"><%- icon('pin', 18, 2) %>Post an update</a>
+  <% if (boss) { %><a class="btn" href="/admin/spend"><%- icon('wallet', 18, 2) %>Add a cost</a>
+  <a class="btn" href="/admin/costs#pay"><%- icon('cost', 18, 2) %>A client paid</a><% } %>
+</nav>
 
-<% if (canEdit) { %>
-<section class="tile stack todo-tile">
-  <div class="row between"><h2>What to do now</h2><% if (todo.length) { %><span class="chip chip-amber"><%= todo.length %></span><% } %></div>
+<%
+  const item = (t) => `<li><span class="todo-dot ${t.tone || ''}">${icon(t.icon, 18, 2)}</span><span class="grow"><span class="b todo-t">${esc(t.title)}</span><span class="small muted">${esc(t.sub)}</span></span><a class="btn btn-sm" href="${t.link}">${t.action}</a></li>`;
+  const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+%>
+<section class="tile stack todo-tile" id="todo">
+  <div class="row between"><h2>What to do now</h2><% if (todo.length) { %><span class="small muted b"><%= many(todo.length, 'thing') %>, most urgent first</span><% } %></div>
   <% if (!todo.length) { %><p class="row" style="gap:10px"><span class="acc-mark"><%- icon('tick', 13, 3) %></span>All done. Nothing needs you right now.</p><% } else { %>
-  <ol class="todolist"><% todo.forEach((t) => { %><li><span class="grow"><span class="b" style="display:block"><%= t.title %></span><span class="small muted"><%= t.sub %></span></span><a class="btn btn-sm" href="<%= t.link %>"><%= t.action %></a></li><% }) %></ol><% } %>
+  <ol class="todolist"><%- todo.slice(0, 5).map(item).join('') %></ol>
+  <% if (todo.length > 5) { %><details class="movewho" data-fold="home-todo"><summary><span class="fold-arrow"><%- icon('down', 16, 2.4) %></span>Show <%= todo.length - 5 %> more</summary><ol class="todolist" style="margin-top:8px"><%- todo.slice(5).map(item).join('') %></ol></details><% } %><% } %>
 </section>
 <% } %>
 
+<section class="tile stack" id="where">
+  <div><h2>Where your watches are</h2>
+  <p class="hint" style="margin-top:4px"><% if (care.n) { %><b class="care"><%= many(care.n, 'watch', 'watches') %><%= canEdit && care.worth ? ', worth ' + money(care.worth, cur) + ',' : '' %></b> <%= care.n === 1 ? 'is' : 'are' %> in your hands or on the way.<% } else { %>No watch is in your hands or on the way right now.<% } %> Press a box to see them.</p></div>
+  <div class="flow">
+    <% places.forEach((p) => { %><a class="flow-i <%= p.n ? 'has' : '' %> f-<%= p.key %>" href="/admin/watches?view=list&tab=<%= p.key %>"><span class="flow-n"><%= p.n %></span><span class="flow-k"><%= p.name %></span><span class="flow-s"><%= canEdit && p.n && p.worth && p.key !== 'delivered' ? money(Math.round(p.worth), cur) : p.short %></span></a><% }) %>
+  </div>
+</section>
+
 <% if (purse) { %>
+<section class="stack" id="money" style="gap:12px">
+<div class="row between"><h2>Money</h2><a class="more" href="/admin/spend">See every cost<%- icon('right', 18, 2.2) %></a></div>
 <div class="tiles money-cards">
   <a class="tile t1 stack" href="/admin/spend">
-    <div class="t-label">Spent on shipments</div>
+    <div class="t-label">Shipments cost you</div>
     <div class="t-num"><%= money(purse.spent, cur) %></div>
-    <div class="t-note"><%= purse.spentCount ? purse.spentCount + ' shipment' + (purse.spentCount === 1 ? '' : 's') + ' with costs, see each one' : 'nothing paid out yet' %></div>
+    <div class="t-note"><%= purse.spentMonth ? money(purse.spentMonth, cur) + ' of it in ' + month : 'nothing new in ' + month %></div>
   </a>
-  <a class="tile tile-amber t1 stack" href="/admin/costs#clients">
-    <div class="t-label">Clients owe us</div>
-    <div class="t-num"><%= money(purse.owed, cur) %></div>
-    <div class="t-note"><%= purse.owing ? 'across ' + purse.owing + ' client' + (purse.owing === 1 ? '' : 's') + ', see who' : 'everyone is settled' %></div>
+  <a class="tile <%= purse.toPay ? 'tile-amber' : '' %> t1 stack" href="/admin/spend?show=topay">
+    <div class="t-label">Not marked as paid</div>
+    <div class="t-num"><%= money(purse.toPay, cur) %></div>
+    <div class="t-note"><%= purse.toPay ? 'costs you still pay, or did not mark yet' : 'every cost is paid' %></div>
   </a>
-  <a class="tile <%= purse.profit < 0 ? '' : 'tile-teal' %> t1 stack" href="/admin/costs">
-    <div class="t-label">You made, all shipments</div>
-    <div class="t-num"><%= purse.charged ? money(purse.profit, cur) : 'No prices yet' %></div>
-    <div class="t-note"><%= purse.margin === null ? 'set what clients pay to see it' : Math.round(purse.margin * 100) + '% margin on ' + money(purse.charged, cur) %></div>
+  <a class="tile <%= purse.owed ? 'tile-amber' : '' %> t1 stack" href="/admin/costs#clients">
+    <div class="t-label">Clients owe you</div>
+    <div class="t-num"><%= purse.priced ? money(purse.owed, cur) : 'No prices yet' %></div>
+    <div class="t-note"><%= purse.priced ? (purse.owing ? 'from ' + many(purse.owing, 'client') : 'everyone has paid') : 'type what clients pay to see it' %><%= purse.paidMonth ? '. You received ' + money(purse.paidMonth, cur) + ' in ' + month : '' %></div>
   </a>
-  <a class="tile t1 stack" href="/admin/costs#paid">
-    <div class="t-label">Clients paid, <%= kpi.month %></div>
-    <div class="t-num"><%= money(purse.paidMonth, cur) %></div>
-    <div class="t-note"><%= money(purse.paidAll, cur) %> all time</div>
-  </a>
-</div>
-
-<div class="strip">
-  <a class="strip-item" href="/admin/shipments?tab=active">
-    <span class="strip-n"><%= kpi.moving %></span>
-    <span class="strip-k">shipment<%= kpi.moving === 1 ? '' : 's' %> in transit</span>
-  </a>
-  <a class="strip-item" href="/admin?tab=delivered">
-    <span class="strip-n"><%= kpi.deliveredMonth %></span>
-    <span class="strip-k">completed in <%= kpi.month %></span>
+  <a class="tile <%= purse.priced && purse.profit >= 0 ? 'tile-teal' : '' %> t1 stack" href="/admin/costs">
+    <div class="t-label">You <%= purse.priced && purse.profit < 0 ? 'lost' : 'made' %></div>
+    <div class="t-num"><%= purse.priced ? money(Math.abs(purse.profit), cur) : 'No prices yet' %></div>
+    <div class="t-note"><%= purse.priced ? 'on ' + (purse.priced === purse.ships ? many(purse.ships, 'shipment') : purse.priced + ' of ' + purse.ships + ' shipments, the ones with a price') : 'type what clients pay to see it' %></div>
   </a>
 </div>
+</section>
 <% } %>
 
-<% if (requests.length) { %>
-<div class="tile stack">
-  <div class="row between" style="align-items:flex-start"><div><h2>Shipment requests</h2><p class="hint">Sent by clients from their portal. Make the shipment once you have the watches.</p></div><a class="b" href="/admin/requests">See all requests</a></div>
-  <% requests.forEach((q) => { %>
-  <div class="file-row">
-    <span class="ico ico-soft"><%- icon('truck') %></span>
-    <div class="grow"><div class="b"><%= q.watch_label %> · <%= q.client_no %> <%= q.client_name %></div><div class="small muted"><%= q.watch_items.length %> watch<%= q.watch_items.length === 1 ? '' : 'es' %><%= q.declared !== null ? ' · ' + money(q.declared, cur) : '' %> · <%= q.kind === 'dropoff' ? 'client sends them in' : 'collect ' + fmtDT(q.preferred_at) %><%= q.d_city ? ' · to ' + q.d_city : '' %></div></div>
-    <% if (canEdit) { %>
-    <a class="btn btn-sm" href="/admin/requests#r<%= q.id %>">Open</a>
-    <a class="btn btn-sm" href="/admin/shipments/new?request=<%= q.id %>">Make shipment</a>
-    <form method="post" action="/admin/requests/<%= q.id %>/dismiss" data-confirm="Dismiss this request? The client will see it was not taken up." data-yes="Yes, dismiss"><button class="btn btn-sm btn-danger">Close</button></form>
-    <% } %>
-  </div>
-  <% }) %>
-</div>
-<% } %>
-
-<div class="tabs">
-  <% [['active', 'Active'], ['delivered', 'Delivered'], ['history', 'History']].forEach(([key, label]) => { %>
-  <a class="<%= tab === key ? 'on' : '' %>" href="/admin?tab=<%= key %>"><%= label %></a>
-  <% }) %>
-</div>
-
-<div class="head" style="margin-top:6px">
-  <h2 class="big"><%= listTitle %></h2>
-  <a class="more" href="/admin/shipments?tab=<%= tab %>">Check all<%- icon('right', 18, 2.2) %></a>
-</div>
+<section class="stack" id="open" style="gap:12px">
+<div class="row between"><h2><%= openCount ? many(openCount, 'open shipment') : 'Open shipments' %></h2><a class="more" href="/admin/shipments?tab=<%= openCount ? 'active' : 'delivered' %>"><%= openCount > rows.length ? 'See all ' + openCount : 'All shipments' %><%- icon('right', 18, 2.2) %></a></div>
 <% if (!rows.length) { %>
-<div class="tile empty"><%= tab === 'active' ? 'No shipments are moving right now.' : 'Nothing here yet.' %><% if (canEdit) { %> <a class="b" href="/admin/shipments/new">Create a shipment</a><% } %></div>
+<div class="tile empty">No shipments are open right now.<% if (canEdit) { %> <a class="b" href="/admin/shipments/new">Create a shipment</a><% } %></div>
 <% } else { %>
-<div class="cards"><% rows.forEach((s) => { %><%- include('../partials/shipcard', { s }) %><% }) %></div>
-<% if (totalShown > rows.length) { %><p class="small muted">Showing <%= rows.length %> of <%= totalShown %>. <a class="b" href="/admin/shipments?tab=<%= tab %>">See them all</a></p><% } %>
+<div class="tile hrows"><% rows.forEach((s) => { %><%- include('../partials/homerow', { s, canEdit }) %><% }) %></div>
 <% } %>
-
-<details class="fold" data-fold="admin-kpis">
-  <summary>
-    <span class="fold-arrow"><%- icon('down', 20, 2.4) %></span>
-    <span class="grow">Numbers and charts</span>
-    <span class="small muted fold-peek"><%= kpi.active %> active<%= purse && purse.charged ? ' \u00b7 ' + (purse.profit < 0 ? 'lost ' : 'made ') + money(Math.abs(purse.profit), cur) : '' %><%= kpi.attention ? ' \u00b7 ' + kpi.attention + ' need attention' : '' %></span>
-  </summary>
-  <div class="fold-body">
-<% if (canEdit) { %><%- include('../partials/billed', { billed6 }) %><% } %>
-
-<div class="tiles">
-  <div class="t2 stack" style="gap:20px">
-    <div class="tiles">
-      <% if (canEdit) { // money is not for couriers %>
-      <div class="tile t1 stack" style="gap:6px">
-        <div class="t-label">Shipping billed, <%= kpi.month %></div>
-        <div class="t-num"><%= money(kpi.billed, cur) %></div>
-        <svg viewBox="0 0 140 48" width="100%" height="48" aria-hidden="true" preserveAspectRatio="none"><polyline class="spark" pathLength="1" points="<%= spark %>" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></polyline></svg>
-        <% if (purse) { %>
-        <div class="dash"></div>
-        <div class="row between small b"><span class="muted">Charged to clients, all time</span><span class="nowrap"><%= money(purse.charged, cur) %></span></div>
-        <div class="row between small b"><span class="muted">What it cost us</span><span class="nowrap"><%= money(purse.spent, cur) %></span></div>
-        <div class="row between small b"><span class="muted">Profit<%= purse.margin === null ? '' : ', ' + Math.round(purse.margin * 100) + '% margin' %></span><span class="nowrap"><%= purse.charged ? money(purse.profit, cur) : 'No prices yet' %></span></div>
-        <a class="b small" href="/admin/costs" style="margin-top:4px">Open the money page</a>
-        <% } %>
-      </div>
-      <% } %>
-      <a class="tile tile-amber t1 stack" href="/admin/shipments?tab=attention" style="gap:4px;justify-content:center;align-items:center;text-align:center;color:var(--ink)">
-        <div class="b">Needs attention</div>
-        <div class="t-big" style="font-size:56px"><%= kpi.attention %></div>
-        <div class="t-note"><%= kpi.attention ? kpi.holds + ' customs hold' + (canEdit ? ', ' + kpi.noCost + ' without a price' : '') : 'Everything is on track' %></div>
-      </a>
-    </div>
-    <div class="tile tile-teal row" style="flex:1;padding:26px 28px;gap:18px">
-      <% if (kpi.oldest) { %>
-      <div style="flex:1 1 220px;min-width:0">
-        <div style="font-size:26px;font-weight:700;line-height:1.15">Longest open: <%= kpi.oldestDur %></div>
-        <div class="muted" style="font-size:14px;margin-top:6px"><%= kpi.oldest.shipment_no %>, <%= kpi.oldest.watch_label %> is <%= say(kpi.oldest.status).toLowerCase() %>, <%= isAwaiting(kpi.oldest.status) ? 'accepted' : 'received' %> <%= fmtDay(kpi.oldest.collected_at) %>.</div>
-      </div>
-      <a class="btn btn-ghost" href="/admin/shipments/<%= kpi.oldest.id %>">Post update</a>
-      <% } else { %>
-      <div><div style="font-size:26px;font-weight:700">Nothing open</div><div class="muted" style="font-size:14px;margin-top:6px">Every shipment has been delivered.</div></div>
-      <% } %>
-    </div>
-  </div>
-
-  <div class="tile tile-teal t1 stack" style="padding:26px 24px;gap:16px;flex-basis:200px">
-    <div class="b" style="opacity:.9">In transit now</div>
-    <div class="t-big"><%= kpi.moving %></div>
-    <div class="muted" style="font-size:14px;margin-top:-8px">watch<%= kpi.moving === 1 ? '' : 'es' %> between cities</div>
-    <div class="stack" style="gap:12px;margin-top:6px">
-      <% kpi.routes.forEach((r) => { %>
-      <div><div class="row between small b" style="flex-wrap:nowrap"><span><%= r.name %></span><span><%= r.n %></span></div><div class="bar"><i style="width:<%= r.pct %>%"></i></div></div>
-      <% }) %>
-    </div>
-    <a class="rb rb-amber" href="/admin/shipments?tab=active" aria-label="Open active shipments" style="margin-top:auto;align-self:flex-end"><%- icon('arrow', 18, 2.4) %></a>
-  </div>
-
-  <div class="t1 stack" style="gap:20px">
-    <div class="tile stack" style="padding:20px 22px;flex:1;justify-content:space-evenly">
-      <div class="row between"><div><div class="tiny muted b">Active shipments</div><div style="font-size:22px;font-weight:700"><%= kpi.active %></div></div><span class="dot"></span></div>
-      <div class="dash"></div>
-      <div class="row between"><div><div class="tiny muted b">Delivered this month</div><div style="font-size:22px;font-weight:700"><%= kpi.deliveredMonth %></div></div><span class="dot dot-amber"></span></div>
-      <div class="dash"></div>
-      <div class="row between"><div><div class="tiny muted b">Collection to delivery</div><div style="font-size:22px;font-weight:700"><%= kpi.avg %></div></div><span class="dot dot-coral"></span></div>
-    </div>
-    <div class="tile tile-teal stack" style="padding:20px 22px;gap:10px">
-      <div class="b" style="font-size:16px">Next collection</div>
-      <% if (next) { %>
-      <div class="small muted"><%= fmtDT(next.preferred_at) %>, <%= next.watch_label %> for <%= next.client_no %></div>
-      <div class="row between" style="margin-top:4px"><span class="av av-coral" style="border-color:var(--teal)"><%= initials(next.client_name) %></span><% if (canEdit) { %><a class="rb rb-amber rb-sm" href="/admin/shipments/new?request=<%= next.id %>" aria-label="Create the shipment for this collection"><%- icon('arrow', 16, 2.4) %></a><% } %></div>
-      <% } else { %><div class="small muted">No collection requests waiting.</div><% } %>
-    </div>
-  </div>
-</div>
-  </div>
-</details>
+</section>
 
 <%- include('../partials/mid') %>
-<%- include('../partials/calendar') %>
+<% if (locations.length) { %>
+<section class="tile stack aside-list"><div><h2>Where they are going</h2><p class="hint">Watches still to deliver, by place.</p></div>
+  <% locations.forEach((l) => { %><a href="/admin/watches?dest=<%= encodeURIComponent(l.key) %>"><span class="row between" style="flex-wrap:nowrap"><b><%= l.name %></b><b><%= l.toDeliver %></b></span><span class="bar"><i style="width:<%= Math.max(4, Math.round((l.toDeliver / locations[0].toDeliver) * 100)) %>%"></i></span></a><% }) %>
+</section>
+<% } %>
+<% if (waitingClients.length) { %>
+<section class="tile stack aside-list"><div><h2>Clients waiting for watches</h2><p class="hint">Not delivered to them yet.</p></div>
+  <% waitingClients.slice(0, 6).forEach((c) => { %><a class="row between" style="flex-wrap:nowrap" href="<%= boss ? '/admin/clients/' + c.id : '/admin/watches?view=list&q=' + encodeURIComponent(c.no) %>"><span style="min-width:0"><b><%= c.name %></b><span class="small muted" style="display:block"><%= many(c.n, 'watch', 'watches') %><%= canEdit && c.worth ? ', ' + money(c.worth, cur) : '' %></span></span><%- icon('right', 18, 2.2) %></a><% }) %>
+  <% if (waitingClients.length > 6) { %><p class="small muted">And <%= waitingClients.length - 6 %> more.</p><% } %>
+</section>
+<% } %>
+<section class="tile stack aside-list"><h2>Latest updates</h2>
+  <% if (!latest.length) { %><p class="small muted">Tracking updates show up here as they happen.</p><% } %>
+  <% latest.forEach((e) => { %><a href="/admin/shipments/<%= e.sid %>"><b><%= e.shipment_no %></b> <%= say(e.status).toLowerCase() %><span class="small muted" style="display:block"><%= [e.when, e.location].filter(Boolean).join(', ') %></span></a><% }) %>
+</section>
+<details class="fold" id="cal" <%= calOpen ? 'open' : '' %>>
+  <summary><span class="fold-arrow"><%- icon('down', 20, 2.4) %></span><span class="grow">Calendar</span></summary>
+  <div class="fold-body stack"><%- include('../partials/calendar', { calOnly: true }) %></div>
+</details>
 <script src="/static/fold.js?v=<%= ASSET_V %>" defer></script>
 <%- include('../partials/bottom') %>

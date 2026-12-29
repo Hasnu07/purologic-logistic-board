@@ -8,7 +8,7 @@
 <div class="tiles">
   <div class="tile t1"><div class="t-label">Charged to clients</div><div class="t-num"><%= money(kpi.charged, cur) %></div><div class="t-note"><%= money(kpi.monthBilled, cur) %> of it in <%= month %></div></div>
   <div class="tile tile-amber t1"><div class="t-label">What it cost us</div><div class="t-num"><%= money(kpi.spent, cur) %></div><div class="t-note">trips, invoices and commission</div></div>
-  <div class="tile <%= kpi.profit < 0 ? '' : 'tile-teal' %> t1"><div class="t-label"><%= kpi.charged && kpi.profit < 0 ? 'You lost' : 'You made' %></div><div class="t-num"><%= kpi.charged ? money(Math.abs(kpi.profit), cur) : 'No prices yet' %></div><div class="t-note"><%= kpi.margin === null ? 'type what clients pay to see it' : Math.round(kpi.margin * 100) + '% margin' %></div></div>
+  <div class="tile <%= kpi.profit < 0 ? '' : 'tile-teal' %> t1"><div class="t-label"><%= kpi.charged && kpi.profit < 0 ? 'You lost' : 'You made' %></div><div class="t-num"><%= kpi.charged ? money(Math.abs(kpi.profit), cur) : 'No prices yet' %></div><div class="t-note"><%= kpi.margin === null ? 'type what clients pay to see it' : Math.round(kpi.margin * 100) + '% margin' + (kpi.priced < kpi.ships ? ', on ' + kpi.priced + ' of ' + kpi.ships + ' shipments, the ones with a price' : '') %></div></div>
   <div class="tile t1"><div class="t-label">Owed by clients</div><div class="t-num"><%= money(kpi.owed, cur) %></div><div class="t-note"><%= money(kpi.paid, cur) %> received so far</div></div>
 </div>
 
@@ -26,7 +26,7 @@
 <% } %>
 
 <% if (waiting.length) { %>
-<section class="tile stack">
+<section class="tile stack" id="prices">
   <div><h2>No price yet</h2><p class="hint">Set what the client pays for each watch, or save one amount for the whole shipment here.</p></div>
   <div><% waiting.forEach((x) => { %>
   <div class="costline" id="s<%= x.id %>">

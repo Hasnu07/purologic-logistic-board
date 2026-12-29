@@ -117,63 +117,111 @@ r.use((req, res, next) => {
 
 r.get('/help', (req, res) => res.render('help', { title: 'Help', nav: 'help' }));
 
+// ---------- where the watches are, for Home and the Watches page ----------
+// Where a watch stands, in the four places it can be while it is ours to look after, then the two after.
+const placeOf = (x) => (F.isClosed(x.status) ? 'delivered' : F.isMoving(x.status) ? 'moving' : F.isAwaiting(x.status) ? 'incoming'
+  : x.status === F.PACKING || x.status === 'Packed' || (x.status === F.CONFIRMED && x.quote_status === F.QUOTE_OK) ? 'ready'
+  : F.stepIndex(x.status) === 1 ? 'received' : 'stock');
+// Spelling of a place is matched loosely: "Dubai" and "dubai " are one place.
+const placeKey = (x) => (x.destination || '').trim().toLowerCase() || '-';
+// How many watches go to each delivery location: still to deliver, ready to go now, and in all.
+function deliveryPlaces(watches) {
+  const by = new Map();
+  for (const x of watches) {
+    const k = placeKey(x);
+    if (!by.has(k)) by.set(k, { key: k, name: (x.destination || '').trim() || 'No delivery location yet', total: 0, toDeliver: 0, ready: 0, value: 0 });
+    const l = by.get(k);
+    l.total++;
+    if (!F.isClosed(x.status)) { l.toDeliver++; l.value += x.value || 0; }
+    if (placeOf(x) === 'ready') l.ready++;
+  }
+  return [...by.values()].sort((a, b) => b.toDeliver - a.toDeliver || a.name.localeCompare(b.name));
+}
+// One picture per watch for its card: its own first, or else one of the whole shipment.
+function watchPictures(watches) {
+  const thumbs = new Map();
+  if (!watches.length) return thumbs;
+  const ids = [...new Set(watches.map((x) => x.id))];
+  const pics = db.prepare(`SELECT id, shipment_id, watch_id, label = ? AS catalogue FROM photos WHERE accessory = '' AND shipment_id IN (${ids.map(() => '?').join(',')}) ORDER BY label = ?, id`).all(F.CATALOGUE_TAG, ...ids, F.CATALOGUE_TAG);
+  for (const x of watches) {
+    const p = pics.find((p) => p.watch_id === x.watch_row_id) || pics.find((p) => p.shipment_id === x.id && !p.watch_id);
+    if (p) thumbs.set(x.watch_row_id, p);
+  }
+  return thumbs;
+}
+
 // ---------- overview ----------
+// After this many days on the way we ask whether it arrived.
+const LATE_DAYS = 7;
+const many = (n, one, more) => n + ' ' + (n === 1 ? one : more || one + 's');
+const daysSince = (iso) => Math.max(0, Math.round((dayStart() - new Date(iso).setHours(0, 0, 0, 0)) / 86400000));
+
+// What waits on the person looking, most urgent first, each with one button. Prices and costs are an admin's job.
+function todoList(open, all, requests, boss) {
+  const out = [], page = (x) => '/admin/shipments/' + x.id, is = (...st) => open.filter((x) => st.includes(x.status));
+  const add = (tone, icon, title, sub, link, action) => out.push({ tone, icon, title, sub, link, action });
+  const to = (x) => many(x.watch_count, 'watch', 'watches') + (x.goes || x.destination ? ' to ' + (x.goes || x.destination) : '');
+  for (const x of is('Customs hold')) add('bad', 'lock', `${x.shipment_no} is held at customs`, `${to(x)}, for ${many(x.days, 'day')}. Post an update when it moves.`, page(x), 'Open');
+  for (const x of open.filter((x) => x.status === F.DECLINED || x.quote_status === F.QUOTE_NO)) add('bad', 'cross', `${x.shipment_no}: the client said no`, 'Read their reason, put it right and ask again.', page(x), 'See why');
+  for (const x of open.filter((x) => x.late)) add('bad', 'truck', `${x.shipment_no}: did it arrive?`, `${to(x)}, on the way for ${x.days} days. If it arrived, press Delivered.`, page(x), 'Check it');
+  if (requests.length) add('wait', 'inbox', requests.length === 1 ? `${requests[0].client_name} asks for a shipment` : requests.length + ' clients ask for a shipment', 'Open the request and turn it into a shipment.', '/admin/requests', 'See requests');
+  for (const x of is(F.RECEIVED, F.OLD_RECEIVED, 'Collected', F.INSPECTING)) add('wait', 'watch', `${x.shipment_no}: check the watches`, `${many(x.watch_count, 'watch', 'watches')}. Tick what came with them, note the condition, add pictures.`, page(x), 'Check them');
+  for (const x of open.filter((x) => placeOf(x) === 'ready')) add('wait', 'briefcase', `${x.shipment_no}: pack it and send it`, `${to(x)}. The client approved.`, page(x), 'Open');
+  for (const x of open.filter((x) => (x.status === F.AWAIT_CONF || x.quote_status === F.QUOTE_SENT) && x.days >= 2)) add('wait', 'clock', `${x.shipment_no}: no answer from the client yet`, `Asked ${x.days} days ago. Call or message them.`, page(x), 'Open');
+  for (const x of open.filter((x) => F.isAwaiting(x.status) && x.days >= 2)) add('wait', 'clock', `${x.shipment_no}: are the watches here?`, `Accepted ${x.days} days ago, not received yet.`, page(x), 'Open');
+  if (!boss) return out;
+  // Our own watches are nobody's bill, so a shipment with only those needs no price.
+  const ours = Number(D.getSettings().own_client) || 0;
+  const free = all.filter((x) => x.cost === null && !F.isAwaiting(x.status) && D.watchesOf(x.id).some((w) => w.owner_id !== ours));
+  if (free.length === 1) add('', 'tag', `${free[0].shipment_no} has no price yet`, 'Type what the client pays, then you see what you made.', `/admin/spend?open=${free[0].id}#made`, 'Set the price');
+  if (free.length > 1) add('', 'tag', free.length + ' shipments have no price yet', `Type what the clients pay, then you see what you made: ${free.slice(0, 3).map((x) => x.shipment_no).join(', ')}${free.length > 3 ? ' and ' + (free.length - 3) + ' more' : ''}.`, '/admin/costs#prices', 'Set the prices');
+  const costs = all.map((x) => ({ x, c: D.shipmentCosts(x.id) }));
+  const bk = costs.filter((o) => F.brokerWaiting(o.c));
+  if (bk.length) add('', 'cost', `Type what the broker gets for ${many(sum(bk, (o) => F.brokerWaiting(o.c)), 'watch', 'watches')}`, `The ones under ${F.money(F.BROKER_LINE, D.getSettings().currency)}, on ${bk.map((o) => o.x.shipment_no).slice(0, 4).join(', ')}${bk.length > 4 ? ' and ' + (bk.length - 4) + ' more' : ''}.`, `/admin/spend?open=${bk[0].x.id}#broker`, 'Type it');
+  const unpaid = costs.filter((o) => o.c.unpaid);
+  if (unpaid.length) add('', 'wallet', `${F.money(sum(unpaid, (o) => o.c.total - o.c.paid), D.getSettings().currency)} of costs not marked as paid`, `On ${many(unpaid.length, 'shipment')}. Press Mark as paid on each one you paid.`, '/admin/spend?show=topay', 'Open costs');
+  const bare = costs.filter((o) => o.c.noFile);
+  if (bare.length) add('', 'clip', many(bare.length, 'shipment is', 'shipments are') + ' missing an invoice', 'Attach the PDF or a picture of it.', '/admin/spend?show=nofile', 'Attach');
+  return out;
+}
+
 r.get('/', (req, res) => {
-  const tab = ['active', 'delivered', 'history'].includes(req.query.tab) ? req.query.tab : 'active';
-  const all = D.listShipments();
-  const active = all.filter((x) => !F.isClosed(x.status));
-  const delivered = all.filter((x) => x.status === 'Delivered' && x.delivered_at);
-  const month = monthStart();
-  const requests = D.openRequests();
-  const moving = active.filter((x) => F.isMoving(x.status));
-  const routeCount = {};
-  for (const x of moving) routeCount[F.route(x)] = (routeCount[F.route(x)] || 0) + 1;
-  const routes = Object.entries(routeCount).sort((a, b) => b[1] - a[1]).slice(0, 3)
-    .map(([name, n]) => ({ name, n, pct: Math.round((n / moving.length) * 100) }));
-  // One date for both ends means the time was never typed, not that it took no time.
-  const transit = delivered.map((x) => ms(x.delivered_at) - ms(x.collected_at)).filter((t) => t >= 3600 * 1000);
-  const oldest = active.slice().sort((a, b) => a.collected_at.localeCompare(b.collected_at))[0];
-  const holds = active.filter((x) => x.status === 'Customs hold').length;
-  const noCost = active.filter((x) => x.cost === null).length;
-  const shown = tab === 'active' ? active : tab === 'delivered' ? delivered : all;
+  const boss = req.user.role === 'admin', all = D.listShipments(), watches = D.listWatches(), requests = D.openRequests(), month = monthStart();
+  // When each shipment came to the step it is at now. On the way counts from the day it left, not from the last update.
+  const since = new Map();
+  for (const e of db.prepare('SELECT shipment_id sid, status, created_at at FROM events ORDER BY created_at, id').all()) {
+    const was = since.get(e.sid);
+    if (!was || (was.status !== e.status && !(F.isMoving(was.status) && F.isMoving(e.status)))) since.set(e.sid, { status: e.status, at: e.at });
+  }
+  const thumbs = watchPictures(watches.filter((w) => !F.isClosed(w.status)));
+  const open = withNames(all.filter((x) => !F.isClosed(x.status))).map((x) => {
+    const mine = watches.filter((w) => w.id === x.id), days = daysSince((since.get(x.id) || { at: x.collected_at }).at);
+    return { ...x, days, late: F.isMoving(x.status) && days >= LATE_DAYS, worth: sum(mine, (w) => w.value || 0), pics: [...new Set(mine.map((w) => thumbs.get(w.watch_row_id)).filter(Boolean).map((p) => p.id))] };
+  }).sort((a, b) => b.late - a.late || b.days - a.days);
+  const places = [['incoming', 'Incoming', 'coming to you'], ['received', 'Received', 'being checked'], ['stock', 'In stock', 'client to answer'], ['ready', 'Ready to deliver', 'pack and send'], ['moving', 'On the way', 'left you'], ['delivered', 'Delivered', 'handed over']]
+    .map(([key, name, short]) => { const on = watches.filter((w) => placeOf(w) === key); return { key, name, short, n: on.length, worth: sum(on, (w) => w.value || 0) }; });
+  const care = places.filter((p) => !['incoming', 'delivered'].includes(p.key));
+  // Who still waits for a watch of theirs.
+  const who = new Map();
+  for (const w of watches.filter((w) => !F.isClosed(w.status))) {
+    const c = who.get(w.client_id) || { id: w.client_id, name: w.client_name, no: w.client_no, n: 0, worth: 0 };
+    c.n++; c.worth += w.value || 0; who.set(w.client_id, c);
+  }
   // What the shipments cost us, and what is left of what we charged. Admins only.
   let purse = null;
-  if (req.user.role === 'admin') {
-    const board = D.moneyBoard();
-    const charged = sum(board.filter((x) => x.billable), (x) => x.cost);
-    const spentAll = sum(board, (x) => x.spent);
-    const totals = D.clientTotals();
-    let owed = 0;
-    for (const [id, c] of totals.charged) owed += Math.max(0, c - (totals.paid.get(id) || 0));
-    const ym = new Date().toISOString().slice(0, 7);
-    purse = { charged, spent: spentAll, profit: charged - spentAll, owed,
-      margin: charged > 0 ? (charged - spentAll) / charged : null,
-      spentMonth: sum(board.filter((x) => new Date(x.collected_at) >= month), (x) => x.spent),
-      spentCount: board.filter((x) => x.spent > 0).length,
-      owing: [...totals.charged.keys()].filter((id) => (totals.charged.get(id) || 0) - (totals.paid.get(id) || 0) > 0).length,
-      paidMonth: D.paidIn(ym), paidAll: sum([...totals.paid.values()], (x) => x) };
-  }
-  // The short list at the top of Home: what waits on the person looking, each with one button.
-  const boss = req.user.role === 'admin', many = (n, one, more) => n + ' ' + (n === 1 ? one : more);
-  const todo = attentionCards(active, boss);
-  if (requests.length) todo.unshift({ title: many(requests.length, 'client asks', 'clients ask') + ' for a shipment', sub: 'Open the request and turn it into a shipment.', link: '/admin/requests', action: 'See requests' });
   if (boss) {
-    const costs = all.map((x) => D.shipmentCosts(x.id)), unpaid = costs.filter((c) => c.unpaid).length, bare = costs.filter((c) => c.noFile).length;
-    if (unpaid) todo.push({ title: many(unpaid, 'shipment has', 'shipments have') + ' costs that are not marked as paid', sub: 'Press Mark as paid on each cost you have already paid.', link: '/admin/spend?show=topay', action: 'Open costs' });
-    if (bare) todo.push({ title: many(bare, 'shipment is', 'shipments are') + ' missing an invoice', sub: 'Attach the PDF or a picture of it.', link: '/admin/spend?show=nofile', action: 'Attach' });
+    const board = D.moneyBoard(), totals = D.clientTotals(), priced = board.filter((x) => x.billable);
+    const owing = [...totals.charged].map(([id, c]) => c - (totals.paid.get(id) || 0)).filter((x) => x > 0);
+    purse = { spent: sum(board, (x) => x.spent), spentMonth: sum(board.filter((x) => new Date(x.collected_at) >= month), (x) => x.spent),
+      toPay: sum(board, (x) => { const c = D.shipmentCosts(x.id); return c.total - c.paid; }), owed: sum(owing, (x) => x), owing: owing.length,
+      priced: priced.length, ships: board.length, profit: sum(priced, (x) => x.profit), paidMonth: D.paidIn(new Date().toISOString().slice(0, 7)) };
   }
+  const latest = db.prepare('SELECT e.status, e.location, e.created_at, s.id AS sid, s.shipment_no FROM events e JOIN shipments s ON s.id = e.shipment_id ORDER BY e.created_at DESC, e.id DESC LIMIT 6').all()
+    .map((e) => { const d = daysSince(e.created_at); return { ...e, when: d === 0 ? 'today ' + F.fmtTime(e.created_at) : d === 1 ? 'yesterday' : F.fmtDay(e.created_at) }; });
   res.render('admin/dashboard', {
-    title: 'Overview', nav: 'overview', todo: todo.slice(0, 6), tab, rows: withNames(shown.slice(0, 6)), totalShown: shown.length, requests, purse,
-    listTitle: tab === 'active' ? 'Active shipments' : tab === 'delivered' ? 'Delivered' : 'All shipments',
-    kpi: {
-      billed: sum(all.filter((x) => F.isBillable(x) && new Date(x.collected_at) >= month), (x) => x.cost),
-      month: monthName(), attention: active.filter(F.needsAttention).length, holds, noCost,
-      moving: moving.length, routes, active: active.length,
-      deliveredMonth: delivered.filter((x) => new Date(x.delivered_at) >= month).length,
-      avg: transit.length ? F.dur(sum(transit, (x) => x) / transit.length) : '—',
-      oldest, oldestDur: oldest ? F.dur(Date.now() - ms(oldest.collected_at)) : ''
-    },
-    spark: B.spark(all), billed6: B.months(all), cal: B.calendar(all, requests, req.query.m), todayItems: B.today(null, requests, '/admin')
+    title: 'Home', nav: 'overview', todo: req.user.role === 'courier' ? [] : todoList(open, all, requests, boss), rows: open.slice(0, 6), openCount: open.length, places, purse, latest,
+    care: { n: sum(care, (p) => p.n), worth: sum(care, (p) => p.worth) }, locations: deliveryPlaces(watches).filter((l) => l.toDeliver).slice(0, 6),
+    waitingClients: [...who.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)), month: monthName(), cal: B.calendar(all, requests, req.query.m), calOpen: !!req.query.m
   });
 });
 
@@ -1099,27 +1147,13 @@ r.get('/shipments/:id/print', (req, res, next) => {
 r.get('/watches', (req, res) => {
   const q = s(req.query.q);
   const allRows = D.listWatches({ q });
-  // Watches can be narrowed to one delivery location. Spelling is matched loosely: "Dubai" and "dubai " are one place.
-  const destKey = (x) => (x.destination || '').trim().toLowerCase() || '-';
+  const destKey = placeKey;
   const dest = s(req.query.dest).toLowerCase();
   const rows = dest ? allRows.filter((x) => destKey(x) === dest) : allRows;
   // Cards are the usual way to look at the watches; the table is one click away.
   const view = req.query.view === 'list' ? 'list' : 'cards';
-  // Where each watch stands, in the four places it can be while it is ours to look after, then the two after.
-  const place = (x) => (F.isClosed(x.status) ? 'delivered' : F.isMoving(x.status) ? 'moving' : F.isAwaiting(x.status) ? 'incoming'
-    : x.status === F.PACKING || x.status === 'Packed' || (x.status === F.CONFIRMED && x.quote_status === F.QUOTE_OK) ? 'ready'
-    : F.stepIndex(x.status) === 1 ? 'received' : 'stock');
-  // How many watches go to each delivery location: still to deliver, ready to go now, and in all.
-  const locMap = new Map();
-  for (const x of allRows) {
-    const k = destKey(x);
-    if (!locMap.has(k)) locMap.set(k, { key: k, name: (x.destination || '').trim() || 'No delivery location yet', total: 0, toDeliver: 0, ready: 0, value: 0 });
-    const l = locMap.get(k);
-    l.total++;
-    if (!F.isClosed(x.status)) { l.toDeliver++; l.value += x.value || 0; }
-    if (place(x) === 'ready') l.ready++;
-  }
-  const locations = [...locMap.values()].sort((a, b) => b.toDeliver - a.toDeliver || a.name.localeCompare(b.name));
+  const place = placeOf;
+  const locations = deliveryPlaces(allRows);
   const groups = [
     ['ready', 'Ready to deliver', 'Approved by the client, packed or being packed.'],
     ['incoming', 'Incoming', 'Accepted, on their way to you.'],
@@ -1128,16 +1162,7 @@ r.get('/watches', (req, res) => {
     ['moving', 'On the way', 'Left you, not delivered yet.'],
     ['delivered', 'Delivered', 'Handed over.']
   ].map(([key, name, hint]) => ({ key, name, hint, rows: rows.filter((x) => place(x) === key) }));
-  // One picture per watch for its card: its own first, or else one of the whole shipment.
-  const thumbs = new Map();
-  if (rows.length) {
-    const ids = [...new Set(rows.map((x) => x.id))];
-    const pics = db.prepare(`SELECT id, shipment_id, watch_id, label = ? AS catalogue FROM photos WHERE accessory = '' AND shipment_id IN (${ids.map(() => '?').join(',')}) ORDER BY label = ?, id`).all(F.CATALOGUE_TAG, ...ids, F.CATALOGUE_TAG);
-    for (const x of rows) {
-      const p = pics.find((p) => p.watch_id === x.watch_row_id) || pics.find((p) => p.shipment_id === x.id && !p.watch_id);
-      if (p) thumbs.set(x.watch_row_id, p);
-    }
-  }
+  const thumbs = watchPictures(rows);
   // The list has the same sections as the cards, as tabs, with All in front.
   const tabs = { all: rows };
   for (const g of groups) tabs[g.key] = g.rows;
@@ -1391,7 +1416,7 @@ r.get('/costs', admin, (req, res) => {
     pendingQuotes: board.filter((x) => x.quote_status === F.QUOTE_SENT),
     labels: costLabels(), paid: D.paidByMonth(12), thisMonth: D.paidIn(new Date().toISOString().slice(0, 7)),
     kpi: {
-      charged, spent, profit: charged - spent, margin: charged > 0 ? (charged - spent) / charged : null,
+      charged, spent, profit: sum(billable, (x) => x.profit), priced: billable.length, ships: board.length, margin: charged > 0 ? sum(billable, (x) => x.profit) / charged : null,
       monthBilled: monthBilledSum, monthCount: monthBilled.length,
       spentMonth: sum(board.filter(inMonth), (x) => x.spent),
       paid: sum(clients, (x) => x.paid), owed: sum(clients, (x) => Math.max(0, x.balance)),

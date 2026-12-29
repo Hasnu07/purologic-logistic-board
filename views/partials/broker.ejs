@@ -3,7 +3,7 @@
   // percentage of its worth from it. Admins only: clients never see it.
   const list = costs.clients.flatMap((c) => c.watches.map((w) => ({ ...w, who: c.name }))), sum = costs.clients.reduce((a, c) => a + c.commission, 0);
   const small = costs.calc.commission_small, none = !costs.calc.commission_rate && !small && !costs.calc.watch_commissions, box = { rate: pct(costs.calc.commission_rate), small: small === null ? '' : small };
-  const waiting = small === null ? list.filter((w) => w.price_usd < BROKER_LINE && w.commission_fixed === null).length : 0;
+  const waiting = brokerWaiting(costs);
   const same = !costs.calc.watch_commissions, tuck = list.length > 3 && same; // all alike: the long list waits behind one press
 %>
 <section class="tile stack" id="broker">

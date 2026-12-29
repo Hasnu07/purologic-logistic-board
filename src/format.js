@@ -265,6 +265,9 @@ function code39(text, height = 56) {
 const APP_NAME = 'PuroLogic';
 // A rate as people write it: 0.009 is "0.9".
 const { BROKER_LINE } = require('./calc');
+// How many watches still wait for the fixed amount we pay the broker (wants what D.shipmentCosts returns).
+const brokerWaiting = ({ calc, clients }) => (calc.commission_small !== null || (!calc.commission_rate && !calc.watch_commissions) ? 0
+  : clients.flatMap((c) => c.watches).filter((w) => w.price_usd < BROKER_LINE && w.commission_fixed === null).length);
 // The broker's pay on a shipment in a few words (wants the calculation and the currency).
 const brokerText = (calc, cur) => {
   const p = pct(calc.commission_rate) + '% of ', line = money(BROKER_LINE, cur);
@@ -291,7 +294,7 @@ module.exports = {
   STATUSES, ALL_STATUSES, LEGACY_STATUSES, CLOSED, isClosed, chipClass, toneClass, isMoving, needsAttention, avClass, fmtDay, stepOf, NEXT_STATUS,
   ACCEPTED, RECEIVED, INSPECTING, PACKING, IN_ROUTE, DELIVERED, seesInspection, isAwaiting, fmtReceived, OLD_RECEIVED, INSPECTION_TAG, say, STEPS, stepIndex, AWAIT_CONF, CONFIRMED, DECLINED, accState,
   STEP, needsApproval, QUOTE_NONE, QUOTE_SENT, QUOTE_OK, QUOTE_NO, QUOTE_LABEL, quoteLabel, quoteChip, isBillable, priceHeld, courierNote, clientNote, sayYou, sayShared, EXPENSE_KINDS, EXPENSE_KINDS_ALL, DOC_TYPES, stops, PAY_METHODS,
-  BROKER_LINE, brokerText, quoteRates, quoteFor, quotesOn,
+  BROKER_LINE, brokerText, brokerWaiting, quoteRates, quoteFor, quotesOn,
   STD_ACCESSORIES, BRANDS, BRAND_ACCESSORIES, accessoriesFor, CONDITIONS, PAID_FROM, COURIERS, CURRENCIES, ROLE_LABEL, NO_LOGIN, noLogin, userState,
   money, fmtDate, fmtTime, fmtDT, toLocalInput, dur, fileSize, initials, route, icon, code39
 };

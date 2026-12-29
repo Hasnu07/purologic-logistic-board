@@ -1,0 +1,21 @@
+<%
+  // One open shipment on Home (wants s): its pictures, where it goes, whose watches, how long it has been at this step, and the one next press.
+  const step = stepOf(s.status), want = NEXT_STATUS[s.status];
+  const next = want === DELIVERED || s.status === RECEIVED || s.status === AWAIT_CONF || (want === PACKING && s.quote_status !== 'accepted') || (want === AWAIT_CONF) ? null : want;
+  const words = { [RECEIVED]: 'Watches are here', [PACKING]: 'Start packing', [IN_ROUTE]: 'It has left' };
+  const where = route(s);
+%>
+<article class="hrow">
+  <a class="hrow-main" href="/admin/shipments/<%= s.id %>">
+    <span class="hrow-pics" aria-hidden="true"><% s.pics.slice(0, 3).forEach((id) => { %><img src="/files/photo/<%= id %>?w=200" alt="" loading="lazy"><% }) %><% if (!s.pics.length) { %><span><%- icon('watch', 22) %></span><% } %></span>
+    <span class="hrow-text">
+      <span class="hrow-t"><b><%= s.shipment_no %></b><span class="<%= chipClass(s.status) %>"><%= say(s.status) %></span></span>
+      <% if (where && where !== '—') { %><span class="hrow-way"><%= where.replace(/ to /, ' → ') %></span><% } %>
+      <span class="small muted"><%= s.names.slice(0, 3).map((x) => x.name + (s.names.length > 1 && x.n ? ' ' + x.n : '')).join(', ') %><%= s.names.length > 3 ? ' and ' + (s.names.length - 3) + ' more' : '' %></span>
+    </span>
+    <span class="hrow-n"><b><%= s.watch_count %> watch<%= s.watch_count === 1 ? '' : 'es' %></b><% if (canEdit && s.worth) { %><span class="small muted"><%= money(s.worth, cur) %></span><% } %></span>
+    <span class="hrow-n <%= s.late ? 'late' : '' %>"><b><%= s.days ? s.days + ' day' + (s.days === 1 ? '' : 's') : 'Today' %></b><span class="small muted"><%= s.days ? 'at this step' : 'new step' %></span></span>
+  </a>
+  <span class="hrow-steps" role="img" aria-label="Step <%= step %> of 5"><% for (let i = 1; i <= 5; i++) { %><i class="<%= i <= step ? 'on' : '' %>"></i><% } %></span>
+  <% if (next) { %><form method="post" action="/admin/shipments/<%= s.id %>/events" data-confirm="<%= s.shipment_no %>: <%= (words[next] || say(next)).toLowerCase() %>? The client sees it right away." data-yes="Yes"><input type="hidden" name="status" value="<%= next %>"><input type="hidden" name="back" value="overview"><button class="btn btn-sm"><%= words[next] || say(next) %></button></form><% } %>
+</article>
