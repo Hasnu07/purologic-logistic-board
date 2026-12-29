@@ -36,7 +36,7 @@
       <td class="b"><a href="/client/shipments/<%= x.id %>#money" style="color:var(--ink)"><%= x.shipment_no %></a></td>
       <td><%= x.watch_count %><div class="small muted"><%= x.watch_label %></div></td>
       <td class="muted nowrap"><%= fmtDay(x.collected_at) %></td>
-      <td><span class="<%= chipClass(x.status) %>"><%= x.status %></span></td>
+      <td><span class="<%= chipClass(x.status) %>"><%= say(x.status) %></span></td>
       <td><% if (!x.hasPrice) { %><span class="muted small">To be confirmed</span><% } else { %>
         <% x.perWatch.forEach((w) => { if (w.price === null || w.price === undefined) return; %><div class="small"><%= w.watch_no %> <b><%= money(w.price, cur) %></b></div><% }) %>
         <% if (x.extra !== null) { %><div class="small"><%= x.extraLabel %> <b><%= money(x.extra, cur) %></b></div><% } %>

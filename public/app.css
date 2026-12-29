@@ -438,8 +438,6 @@ html.theming *{transition:background-color .3s,color .3s,border-color .3s!import
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes rise{from{opacity:0;transform:translateY(8px)}}
 @keyframes draw{from{stroke-dashoffset:1}}
-.anim .left>*,.anim .right>*,.anim .auth-card>*{animation:rise .35s var(--ease) both}
-.left>*:nth-child(2),.right>*:nth-child(2){animation-delay:.04s}.left>*:nth-child(3),.right>*:nth-child(3){animation-delay:.08s}.left>*:nth-child(n+4),.right>*:nth-child(n+4){animation-delay:.12s}
 .anim .chart-line,.anim .spark{stroke-dasharray:1;animation:draw 1.2s ease-out both}
 dialog.ask[open],.jump.on .jump-box,.sec-in{animation:rise .2s var(--ease)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -496,4 +494,6 @@ tr[data-row] a.l1::after{content:'';position:absolute;inset:0}
 .btn-paid{background:var(--green-soft);color:var(--green-ink);border-color:transparent}
 .helpsteps{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px;font-size:16px}
 .wordlist{margin:0;display:flex;flex-direction:column;gap:10px}.wordlist dt{font-weight:700}.wordlist dd{margin:0;color:var(--muted);font-size:14.5px}
+.broker{display:flex;flex-direction:column}.broker-h,.broker-r{display:grid;grid-template-columns:minmax(0,1fr) 92px 104px 124px 84px;gap:12px;align-items:center}.broker-h{font-size:13px;color:var(--muted);padding-bottom:8px}.broker-r{padding:10px 0;border-top:1px solid var(--line)}.broker-w b,.broker-w small{display:block}.broker-w small{color:var(--muted);font-size:13px}.broker-v{white-space:nowrap}.broker-l{display:none}
+@media (max-width:700px){.broker-h{display:none}.broker-r{grid-template-columns:1fr 1fr}.broker-w,.broker-r .linkish{grid-column:1/-1}.broker-v{grid-column:1/-1;color:var(--muted);margin-top:-8px}.broker-l{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}}
 .extra>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:14px;font-weight:700;color:var(--accent)}.extra>summary::-webkit-details-marker{display:none}

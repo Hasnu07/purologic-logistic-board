@@ -14,7 +14,6 @@
 
   <% if (costs.leg1Pending) { %>
   <form class="note note-amber row" method="post" action="<%= act %>/calc-settings"><%- from %>
-    <input type="hidden" name="commission_pct" value="<%= ship.commission_rate === null || ship.commission_rate === undefined ? '' : ship.commission_rate * 100 %>">
     <div class="grow" style="flex:1 1 220px"><div class="t">The first trip has no amount yet</div><div class="s">It is left out of the total until you type it.</div></div>
     <label class="sr" for="lg1-<%= ship.id %>">First trip in US dollars</label><input id="lg1-<%= ship.id %>" name="leg1_usd" class="in" type="number" min="0" step="0.01" placeholder="Amount in USD" required style="width:150px">
     <button class="btn">Save</button></form>
@@ -38,7 +37,7 @@
           <form method="post" action="/admin/expenses/<%= x.id %>/currency"><%- from %><label class="sr" for="cur-<%= x.id %>">Currency of <%= x.title %></label><select id="cur-<%= x.id %>" name="currency" class="in cursel" data-go title="The currency this amount was typed in"><% CURRENCIES.forEach((c) => { %><option <%= c === (x.currency || cur) ? 'selected' : '' %>><%= c %></option><% }) %></select><noscript><button class="btn btn-sm">Set</button></noscript></form>
           <form method="post" action="/admin/expenses/<%= x.id %>/delete" data-confirm="Remove <%= x.title %>, <%= money(x.amount, cur) %>?"><%- from %><button class="linkish small">Remove</button></form>
           <% } else if (x.lines) { %><a class="linkish small" href="<%= act %>#inv-<%= x.id %>">Edit the invoice</a>
-          <% } else { %><a class="linkish small" href="<%= act %>#calc">Change</a><% } %>
+          <% } else { %><a class="linkish small" href="<%= x.item === 'commission' ? '#broker' : act + '#calc' %>">Change</a><% } %>
         </span>
         <% if (x.lines && x.lines.length) { %>
         <details class="movewho" style="flex:1 1 100%"><summary><span class="fold-arrow"><%- icon('down', 16, 2.4) %></span><%= x.lines.length %> line<%= x.lines.length === 1 ? '' : 's' %> on this invoice</summary>

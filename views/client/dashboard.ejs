@@ -1,7 +1,7 @@
 <%- include('../partials/top') %>
 <% const moving = active.reduce((n, s) => n + (s.watch_count || 1), 0), arrived = delivered.reduce((n, s) => n + (s.watch_count || 1), 0); %>
 <div class="head">
-  <div><h1>Hello, <%= user.name.split(/\s+/)[0] %> <span class="live" data-live="60"><i></i>Live<span class="live-at"></span></span></h1><p class="sub">Client <%= user.number %><%= user.city ? ', ' + user.city : '' %>. <%= moving ? (moving === 1 ? 'One watch is' : moving + ' watches are') + ' with us or on the way.' : 'No watches are on the way right now.' %></p></div>
+  <div><h1>Hello, <%= hello(user.name) %> <span class="live" data-live="60"><i></i>Live<span class="live-at"></span></span></h1><p class="sub">Client <%= user.number %><%= user.city ? ', ' + user.city : '' %>. <%= moving ? (moving === 1 ? 'One watch is' : moving + ' watches are') + ' with us or on the way.' : 'No watches are on the way right now.' %></p></div>
 </div>
 
 <div class="hero-cta">

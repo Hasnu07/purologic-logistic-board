@@ -249,7 +249,18 @@ function code39(text, height = 56) {
   return `<svg class="barcode" viewBox="0 0 ${x} ${height}" preserveAspectRatio="none" role="img" aria-label="Barcode ${clean}" fill="#111">${rects}</svg>`;
 }
 
+// The name of the app itself. The company name in the settings is the sender printed on labels.
+const APP_NAME = 'PuroLogic';
+// A rate as people write it: 0.009 is "0.9".
+const pct = (rate) => String(Math.round(Number(rate || 0) * 1e5) / 1e3);
+// The name to greet someone by. "M. Alvarez" has no first name to use, so all of it is said.
+const hello = (name) => { const first = String(name || '').trim().split(/\s+/)[0]; return /^.\.?$/.test(first) ? String(name).trim() : first; };
+
+// The caption of a product picture used until there is a photo of the watch itself. A real photo always goes before it.
+const CATALOGUE_TAG = 'Catalogue picture, not this exact watch';
+
 module.exports = {
+  CATALOGUE_TAG, APP_NAME, pct, hello,
   STATUSES, ALL_STATUSES, LEGACY_STATUSES, CLOSED, isClosed, chipClass, toneClass, isMoving, needsAttention, avClass, fmtDay, stepOf, NEXT_STATUS,
   ACCEPTED, RECEIVED, INSPECTING, PACKING, IN_ROUTE, DELIVERED, seesInspection, isAwaiting, fmtReceived, OLD_RECEIVED, INSPECTION_TAG, say, STEPS, stepIndex, AWAIT_CONF, CONFIRMED, DECLINED, accState,
   STEP, needsApproval, QUOTE_NONE, QUOTE_SENT, QUOTE_OK, QUOTE_NO, QUOTE_LABEL, quoteLabel, quoteChip, isBillable, EXPENSE_KINDS, EXPENSE_KINDS_ALL, DOC_TYPES, stops, PAY_METHODS,

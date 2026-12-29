@@ -17,6 +17,8 @@
 
 <%- include('../partials/costs', { ship: s, costs: s.costs, back: 'costs', labels }) %>
 
+<%- include('../partials/broker', { ship: s, costs: s.costs, back: 'costs' }) %>
+
 <section class="tile stack" id="who">
   <div><h2>How it is split between the clients</h2><p class="hint">Watches worth more carry more of the cost. Press a name to see their watches or move one to someone else. Clients never see this.</p></div>
   <% s.owners.forEach((o) => { const others = clients.filter((c) => c.id !== o.id), c = o.cost; %>
@@ -25,7 +27,7 @@
       <span class="grow"><span style="display:block"><%= o.name %></span><span class="small muted" style="font-weight:500"><%= n(o.watches.length, 'watch', 'watches') %><%= o.dests.length ? ', to ' + o.dests.join(', ') : '' %></span></span>
       <span class="nowrap" style="font-size:17px"><%= money(c ? c.total : 0, cur) %></span></summary>
     <div class="fold-body stack">
-      <% if (c) { %><dl class="facts"><% [['First trip', c.leg1], ['Import', c.import], ['Export', c.export], ['Other costs', c.other], ['Commission', c.commission]].filter((x) => x[1]).forEach(([k, v]) => { %><div><dt><%= k %></dt><dd><%= money(v, cur) %></dd></div><% }) %></dl><% } %>
+      <% if (c) { %><dl class="facts"><% [['First trip', c.leg1], ['Import', c.import], ['Export', c.export], ['Other costs', c.other], ['Broker commission', c.commission]].filter((x) => x[1]).forEach(([k, v]) => { %><div><dt><%= k %></dt><dd><%= money(v, cur) %></dd></div><% }) %></dl><% } %>
       <div><% o.watches.forEach((w) => { %>
         <div class="costline">
           <span class="grow" style="flex:1 1 200px"><span class="b"><%= [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' ') %></span><span class="small muted" style="display:block"><%= [w.stock_no ? 'Stock ' + w.stock_no : w.watch_no, w.reference, w.serial ? 'serial ' + w.serial : '', 'worth ' + money(w.admin_value ?? w.value, cur)].filter(Boolean).join(', ') %></span></span>
@@ -89,7 +91,7 @@
   <% kinds.forEach((k) => { %><div><div class="row between b" style="flex-wrap:nowrap"><span><%= k.kind %></span><span class="nowrap"><%= money(k.total, cur) %></span></div><div class="bar"><i style="width:<%= k.pct %>%"></i></div></div><% }) %>
 </div>
 <details class="fold" data-fold="cost-help"><summary><span class="fold-arrow"><%- icon('down', 18, 2.4) %></span><span class="grow">How it is counted</span></summary>
-  <div class="fold-body stack"><p class="hint">The total is the first trip, every invoice, any cost you add and the commission. The commission works itself out from what the watches are worth. An invoice in another currency is counted at your rate below.</p><p class="hint">This is the same total as on the shipment, on Home and on each client's page.</p></div></details>
+  <div class="fold-body stack"><p class="hint">The total is the first trip, every invoice, any cost you add and the broker commission. The commission is a percentage of what each watch is worth: change it on the shipment, for all watches or for one. An invoice in another currency is counted at your rate below.</p><p class="hint">This is the same total as on the shipment, on Home and on each client's page.</p></div></details>
 <details class="fold" data-fold="cost-rates"><summary><span class="fold-arrow"><%- icon('down', 18, 2.4) %></span><span class="grow">Currency rates</span></summary>
   <div class="fold-body"><form class="stack" method="post" action="/admin/spend/rates">
     <p class="hint">What one unit is worth in <%= cur %>.</p>

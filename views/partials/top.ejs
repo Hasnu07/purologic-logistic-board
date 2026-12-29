@@ -15,12 +15,12 @@
 <div class="wrap">
 <div class="frame app">
 <nav class="side" id="side" aria-label="Main">
-  <a class="brand" href="/" aria-label="<%= settings.company_name %> home">
+  <a class="brand" href="/" aria-label="<%= APP_NAME %> home">
     <span class="logo"><svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 6h8l5 6-5 6H3l5-6z"/><path d="M13 6h3l5 6-5 6h-3l5-6z" opacity=".55"/></svg></span>
-    <span class="brand-name"><%= settings.company_name %></span>
+    <span class="brand-name"><%= APP_NAME %></span>
   </a>
   <% if (user.must_change) { %>
-    <%- link('account', '/account', 'user', 'My account') %>
+    <%- link('me', '/account', 'user', 'My account') %>
   <% } else if (isClient) { %>
     <%- link('overview', '/client', 'home', 'Home') %>
     <%- link('shipments', '/client/shipments', 'truck', 'My shipments') %>
@@ -45,7 +45,7 @@
   <% } %>
   <div class="side-foot">
     <% if (!user.must_change) { %><%- link('help', isClient ? '/client/help' : '/admin/help', 'help', 'Help') %><% } %>
-    <% if (!user.must_change) { %><%- link(isClient ? 'me' : 'account', '/account', 'user', 'My account') %><% } %>
+    <% if (!user.must_change) { %><%- link('me', '/account', 'user', 'My account') %><% } %>
     <form method="post" action="/logout"><button class="side-out"><%- icon('logout', 19, 2) %><span>Sign out</span></button></form>
   </div>
 </nav>

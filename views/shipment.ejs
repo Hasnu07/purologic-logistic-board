@@ -204,12 +204,12 @@
   </div>
   <% } else { %>
 
-  <form class="stack" method="post" action="/admin/shipments/<%= sh.id %>/price" style="gap:14px">
+  <form class="stack" method="post" action="/admin/shipments/<%= sh.id %>/price" style="gap:14px" data-sum="<%= cur %>">
     <% watches.forEach((w) => { %>
     <div class="price-row">
       <div class="grow" style="min-width:0">
         <label class="lb" for="pr-<%= w.id %>"><span class="no"><%= w.watch_no %></span> <%= [w.brand, w.watch].filter(Boolean).join(' ') %></label>
-        <div class="small muted"><%= w.value === null ? 'No declared value' : 'Client declared ' + money(w.value, cur) %><%= w.admin_value === null || w.admin_value === undefined ? '' : ' · we declare ' + money(w.admin_value, cur) %></div>
+        <div class="small muted"><%= w.value === null ? 'No declared value' : 'Client declared ' + money(w.value, cur) %><%= w.admin_value === null || w.admin_value === undefined ? '' : ' · we declare ' + money(w.admin_value, cur) %><br>Costs us <%= money(costs.byWatch.get(w.id) || 0, cur) %></div>
       </div>
       <div style="flex:0 0 150px"><input id="pr-<%= w.id %>" name="price_<%= w.id %>" class="in" type="number" min="0" step="0.01" value="<%= num(w.price) %>" placeholder="0.00"></div>
     </div>
@@ -222,7 +222,7 @@
       <div style="flex:0 0 150px"><label class="sr" for="pr-extra">Amount for the whole shipment</label>
         <input id="pr-extra" name="extra" class="in" type="number" min="0" step="0.01" value="<%= num(sh.price_extra) %>" placeholder="0.00"></div>
     </div>
-    <div class="charge-total row between"><span>The client pays</span><b><%= bill.hasPrice ? money(bill.charged, cur) : '—' %></b></div>
+    <div class="charge-total row between"><span>The client pays</span><b data-total><%= bill.hasPrice ? money(bill.charged, cur) : '—' %></b></div>
     <div class="row"><button class="btn btn-primary">Save the price</button>
       <% if (bill.hasPrice && bill.spent) { %><span class="small muted">Against <%= money(bill.spent, cur) %> paid out<%= bill.realMargin === null ? '' : ', ' + Math.round(bill.realMargin * 100) + '% margin' %></span><% } %></div>
     <p class="hint" style="margin:0">An empty box means nothing is charged for that watch.</p>
@@ -341,12 +341,12 @@
     <tfoot><tr class="b"><td>Total</td><td><%= costs.leg1Pending ? 'Not set' : money(calc.leg1_usd, 'USD') %></td><td><%= money(calc.import_usd, 'USD') %></td><td><%= money(calc.export_usd, 'USD') %></td><td><%= money(calc.other_usd, 'USD') %></td><td><%= money(calc.total_commission, 'USD') %></td><td><%= money(costs.total, cur) %></td></tr></tfoot>
   </table></div>
 </section>
+<%- include('partials/broker', { ship: sh, costs, back: '' }) %>
 <details class="fold" id="calc">
-  <summary><span class="fold-arrow"><%- icon('down', 20, 2.4) %></span><span class="grow">Trips, commission and invoices</span></summary>
+  <summary><span class="fold-arrow"><%- icon('down', 20, 2.4) %></span><span class="grow">Trips and invoices</span></summary>
   <div class="fold-body stack" style="gap:26px">
     <form class="row" method="post" action="/admin/shipments/<%= sh.id %>/calc-settings" style="align-items:flex-end">
       <div style="flex:1 1 160px"><label class="lb" for="c-leg1">First trip, in US dollars</label><input id="c-leg1" name="leg1_usd" class="in" type="number" min="0" step="0.01" placeholder="Not known yet" value="<%= sh.leg1_usd ?? '' %>"></div>
-      <div style="flex:1 1 160px"><label class="lb" for="c-comm">Commission, % of the value</label><input id="c-comm" name="commission_pct" class="in" type="number" min="0" step="0.01" value="<%= sh.commission_rate !== null && sh.commission_rate !== undefined ? (sh.commission_rate * 100) : '' %>" placeholder="<%= (calc.commission_rate * 100) %>, automatic"></div>
       <button class="btn">Save</button>
     </form>
     <div class="stack" style="gap:12px">

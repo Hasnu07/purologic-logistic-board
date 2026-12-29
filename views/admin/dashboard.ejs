@@ -1,7 +1,7 @@
 <%- include('../partials/top') %>
 <% const canEdit = user.role !== 'courier'; const next = requests[0]; %>
 <div class="head">
-  <h1>Hello, <%= user.name.split(/\s+/)[0] %></h1>
+  <h1>Hello, <%= hello(user.name) %></h1>
   <span class="live" data-live="60"><i></i>Live<span class="live-at"></span></span>
 </div>
 

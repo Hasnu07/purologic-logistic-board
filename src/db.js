@@ -233,6 +233,10 @@ addColumn('shipments', 'quote_note', "TEXT NOT NULL DEFAULT ''");
 addColumn('shipments', 'quote_by', "TEXT NOT NULL DEFAULT ''");
 addColumn('shipments', 'leg1_usd', 'REAL');
 addColumn('shipments', 'commission_rate', 'REAL');
+// The broker's commission of one watch when it differs from the rest of the shipment: its own rate, or a fixed amount
+// in the board's currency. Both empty follows shipments.commission_rate, and that empty follows `commission_rate_default`.
+addColumn('watches', 'commission_rate', 'REAL');
+addColumn('watches', 'commission_fixed', 'REAL');
 
 addColumn('expenses', 'leg_id', 'INTEGER REFERENCES legs(id) ON DELETE SET NULL');
 addColumn('expenses', 'watch_id', 'INTEGER REFERENCES watches(id) ON DELETE SET NULL');
@@ -413,7 +417,7 @@ const DEFAULTS = {
   pad_shipment: '4',
   currency: 'USD',
   fx_eur_to_usd: '1.07',
-  commission_rate_default: '0.003',
+  commission_rate_default: '0.009',
   // The client the company's own watches sit under (its id), once there is one.
   own_client: '',
   // What one unit of each currency is worth in the board's currency. Changed on the Costs tab.
@@ -1050,7 +1054,8 @@ function shipmentCalc(shipmentId, preloaded = {}) {
     client_id: w.owner_id || sh.client_id,
     client_name: w.owner_name || '',
     destination: w.dest || sh.destination || '',
-    price_usd: w.value ?? 0
+    price_usd: w.value ?? 0,
+    commission_fixed_usd: w.commission_fixed === null || w.commission_fixed === undefined ? null : w.commission_fixed * usdRate(s.currency, s)
   }));
   const legs = (preloaded.legs || legsOf(shipmentId)).map((l) => ({ ...l, fx_rate: l.fx_rate ?? usdRate(l.currency, s) }));
   const invoices = (preloaded.invoices || invoicesOf(shipmentId)).map((i) => ({ ...i, fx_rate: i.fx_used }));
@@ -1067,7 +1072,7 @@ function shipmentCalc(shipmentId, preloaded = {}) {
     legs,
     settings: {
       fx_eur_to_usd: Number(s.fx_eur_to_usd || 1.07),
-      commission_rate_default: Number(s.commission_rate_default || 0.003)
+      commission_rate_default: Number(s.commission_rate_default || 0.009)
     }
   });
 }
@@ -1119,7 +1124,7 @@ function shipmentCosts(shipmentId) {
       amount: C.round2(e.amount), orig: e.currency ? e.amount_orig : null, currency: e.currency, paid: !!e.paid, files: filesOf('expense:' + e.id, e), row: e });
   }
   if (calc.total_commission) {
-    items.push({ item: 'commission', kind: 'Commission', title: 'Commission', sub: Math.round(calc.commission_rate * 1e5) / 1e3 + '% of what the watches are worth',
+    items.push({ item: 'commission', kind: 'Commission', title: 'Broker commission', sub: calc.watch_commissions ? 'Set watch by watch' : Math.round(calc.commission_rate * 1e5) / 1e3 + '% of what the watches are worth',
       amount: own(calc.total_commission), paid: marks.get('commission') || false, files: filesOf('commission') });
   }
   const total = C.round2(sumRows(items, (x) => x.amount));
@@ -1127,7 +1132,7 @@ function shipmentCosts(shipmentId) {
   const clients = calc.clients.map((c) => ({ id: c.client_id, name: c.client_name, value: c.watch_value, watches: c.watches, leg1: own(c.leg1_usd), import: own(c.import_usd), export: own(c.export_usd),
     other: own(c.other_usd), commission: own(c.commission_usd), total: own(c.total_usd) }));
   const byWatch = new Map();
-  for (const c of clients) for (const w of c.watches) byWatch.set(w.id, c.total * (c.value > 0 ? w.price_usd / c.value : 1 / c.watches.length));
+  for (const c of clients) for (const w of c.watches) byWatch.set(w.id, (c.total - c.commission) * (c.value > 0 ? w.price_usd / c.value : 1 / c.watches.length) + own(w.commission_usd));
   const out = { shipment_id: id, calc, items, old, total, paid: C.round2(sumRows(items.filter((x) => x.paid), (x) => x.amount)), unpaid: items.filter((x) => !x.paid).length,
     noFile: items.filter((x) => !x.files.length && x.item !== 'commission').length, leg1Pending: calc.leg1_pending, clients, byWatch };
   costCache.by.set(id, out);

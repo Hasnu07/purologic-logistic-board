@@ -67,7 +67,7 @@ function calculateShipment({
   settings = {}
 } = {}) {
   const fxDefault = Number(settings.fx_eur_to_usd ?? 1.07);
-  const rateDefault = Number(settings.commission_rate_default ?? 0.003);
+  const rateDefault = Number(settings.commission_rate_default ?? 0.009);
   const commRate = shipment.commission_rate !== null && shipment.commission_rate !== undefined && shipment.commission_rate !== ''
     ? Number(shipment.commission_rate)
     : rateDefault;
@@ -101,7 +101,8 @@ function calculateShipment({
     }
     const c = clientMap.get(cid);
     const price = round2(w.price_usd ?? w.value ?? 0);
-    const wComm = round2(price * commRate);
+    // A watch can have its own commission: a fixed amount, or its own rate. Otherwise it follows the shipment.
+    const wComm = round2(w.commission_fixed_usd ?? price * (w.commission_rate ?? commRate));
     c.watches.push({ ...w, price_usd: price, commission_usd: wComm });
     c.watch_value = round2(c.watch_value + price);
     c.commission_usd = round2(c.commission_usd + wComm);
@@ -273,6 +274,7 @@ function calculateShipment({
 
   return {
     commission_rate: commRate,
+    watch_commissions: watches.filter((w) => (w.commission_rate ?? w.commission_fixed_usd ?? null) !== null).length,
     fx_eur_to_usd: fxDefault,
     leg1_pending: leg1Pending,
     leg1_usd: leg1Usd,

@@ -6,7 +6,7 @@
 </div>
 <div class="sheet">
   <div class="sheet-top">
-    <div class="b"><%- icon('truck', 16) %><%= settings.company_name %> · Logistic Board · Auto print</div>
+    <div class="b"><%- icon('truck', 16) %><%= APP_NAME %></div>
     <div>Shipment <strong style="color:#111"><%= sh.shipment_no %></strong> · printed <%= fmtDate(new Date().toISOString()) %> · <%= fmtTime(new Date().toISOString()) %> · by <%= user.name %></div>
   </div>
 
@@ -23,7 +23,7 @@
     <div class="label-from">
       <p class="pk">From</p>
       <div style="line-height:1.45;white-space:pre-line"><strong><%= settings.company_name %></strong>
-<%= settings.sender_address || '[Add your sender address in Users → Settings]' %></div>
+<%= settings.sender_address || '[Add your sender address in Team and settings]' %></div>
       <%- code39(sh.shipment_no) %>
       <div class="barcode-text"><%= sh.shipment_no %> · <%= watches.map((w) => w.watch_no).join(' · ') %></div>
       <% if (watches.length > 1) { %><div style="font-size:13px;color:#444;margin-top:4px"><strong style="color:#111"><%= watches.length %> watches</strong> in this shipment · one sheet each below</div><% } %>

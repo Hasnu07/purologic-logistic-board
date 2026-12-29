@@ -1,0 +1,32 @@
+<%
+  // What we pay the broker on one shipment, watch by watch (wants ship, costs, back). Admins only: clients never see it.
+  const list = costs.clients.flatMap((c) => c.watches.map((w) => ({ ...w, who: c.name })));
+  const sum = costs.clients.reduce((a, c) => a + c.commission, 0), all = pct(costs.calc.commission_rate);
+%>
+<section class="tile stack" id="broker">
+  <div class="row between" style="align-items:flex-start;flex-wrap:nowrap">
+    <div><h2>Broker commission</h2><p class="hint" style="margin-top:4px">What we pay the broker, as a part of what each watch is worth. It counts as a cost. Only admins see it.</p></div>
+    <div class="t-num nowrap" style="margin:0" data-broker-total><%= money(sum, cur) %></div>
+  </div>
+  <form class="stack" method="post" action="/admin/shipments/<%= ship.id %>/commission" data-broker="<%= cur %>" style="gap:14px">
+    <% if (back) { %><input type="hidden" name="back" value="<%= back %>"><% } %>
+    <div class="note note-plain row" style="align-items:flex-end">
+      <div style="flex:0 1 170px"><label class="lb" for="bk-all">For all watches, %</label><input id="bk-all" name="pct_all" class="in" type="number" min="0" max="100" step="0.001" value="<%= all %>" required></div>
+      <button type="button" class="btn" data-broker-all>Put it on every watch</button>
+    </div>
+    <div class="broker">
+      <div class="broker-h" aria-hidden="true"><span>Watch</span><span>Worth</span><span>Percent</span><span>Amount, <%= cur %></span><span></span></div>
+      <% list.forEach((w) => { const mode = w.commission_fixed !== null && w.commission_fixed !== undefined ? 'fixed' : w.commission_rate !== null && w.commission_rate !== undefined ? 'rate' : 'same', name = [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' '); %>
+      <div class="broker-r" data-worth="<%= w.price_usd %>">
+        <input type="hidden" name="mode_<%= w.id %>" value="<%= mode %>">
+        <span class="broker-w"><b><%= name %></b><small><%= [w.watch_no, w.serial, costs.clients.length > 1 ? w.who : ''].filter(Boolean).join(', ') %></small></span>
+        <span class="broker-v"><%= w.price_usd ? money(w.price_usd, cur) : 'No value yet' %></span>
+        <label><span class="broker-l">Percent</span><input class="in" name="rate_<%= w.id %>" type="number" min="0" max="100" step="any" inputmode="decimal" aria-label="Percent for <%= name %>" value="<%= mode === 'fixed' ? (w.price_usd ? pct(w.commission_usd / w.price_usd) : '') : mode === 'rate' ? pct(w.commission_rate) : all %>"></label>
+        <label><span class="broker-l">Amount, <%= cur %></span><input class="in" name="fixed_<%= w.id %>" type="number" min="0" step="any" inputmode="decimal" aria-label="Amount for <%= name %>" value="<%= mode === 'fixed' ? w.commission_fixed : w.commission_usd %>"></label>
+        <button type="button" class="linkish small" data-broker-same <%= mode === 'same' ? 'hidden' : '' %>>Same as all</button>
+      </div>
+      <% }) %>
+    </div>
+    <div class="row"><button class="btn btn-primary">Save the commission</button><span class="small muted" data-broker-note aria-live="polite"></span></div>
+  </form>
+</section>

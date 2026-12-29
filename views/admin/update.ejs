@@ -1,6 +1,6 @@
 <%- include('../partials/top') %>
 <div class="phone">
-  <div><h1>Update portal</h1><p class="sub"><%= user.name %>, <%= ROLE_LABEL[user.role].toLowerCase() %> <%= user.number %></p></div>
+  <div><h1>Post an update</h1><p class="sub"><%= user.name %>, <%= ROLE_LABEL[user.role].toLowerCase() %> <%= user.number %></p></div>
 
   <form class="search" method="get" action="/admin/update" style="margin:0;max-width:none;flex:none">
     <label class="sr" for="u-w">Watch or shipment number</label>

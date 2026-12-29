@@ -370,6 +370,8 @@ r.post('/shipments', editor, (req, res) => {
   // A cost typed here is the price for the whole box, kept as a line of its own so the total always adds up from its lines.
   db.prepare('UPDATE shipments SET courier = ?, awb = ?, price_extra = ?, price_extra_label = ?, paid_from = ? WHERE id = ?')
     .run(v.courier, v.awb, cost, cost === null ? '' : 'Shipping', cost === null ? '' : v.paid_from, id);
+  const rate = req.user.role === 'admin' ? ratePct(req.body.commission_pct) : null;
+  if (rate !== null && !Number.isNaN(rate)) db.prepare('UPDATE shipments SET commission_rate = ? WHERE id = ?').run(rate, id);
   D.syncShipmentCost(id);
   if (v.request_id) {
     const rq = D.getRequest(v.request_id);
@@ -539,7 +541,7 @@ r.get('/update', (req, res) => {
   const found = w ? D.listShipments({ q: w })[0] : null;
   const recent = db.prepare(`SELECT e.*, s.watch_no, s.id AS sid FROM events e JOIN shipments s ON s.id = e.shipment_id
     WHERE e.by_name = ? ORDER BY e.created_at DESC, e.id DESC LIMIT 6`).all(req.user.name);
-  res.render('admin/update', { title: 'Update portal', nav: 'update', w, found, recent });
+  res.render('admin/update', { title: 'Post an update', nav: 'update', w, found, recent });
 });
 
 // ---------- photos and documents ----------
@@ -803,17 +805,41 @@ r.post('/expenses/:id/delete', admin, (req, res, next) => {
   res.redirect(expenseBack(req, e));
 });
 
-// Calculation settings (Leg 1 USD & Commission rate %) on a shipment
+// What the first trip cost, in US dollars
 r.post('/shipments/:id/calc-settings', admin, (req, res, next) => {
   const sh = getShipment(req);
   if (!sh) return next();
   const leg1 = s(req.body.leg1_usd) === '' ? null : num(req.body.leg1_usd);
-  const commPct = s(req.body.commission_pct) === '' ? null : num(req.body.commission_pct);
-  if (Number.isNaN(leg1) || Number.isNaN(commPct)) { res.flash('Type a number, or leave the box empty.', 'err'); return res.redirect(costBack(req, sh.id)); }
-  const commRate = commPct === null ? null : Math.max(0, commPct / 100);
-  db.prepare('UPDATE shipments SET leg1_usd = ?, commission_rate = ? WHERE id = ?').run(leg1, commRate, sh.id);
+  if (Number.isNaN(leg1)) { res.flash('Type a number, or leave the box empty.', 'err'); return res.redirect(costBack(req, sh.id)); }
+  db.prepare('UPDATE shipments SET leg1_usd = ? WHERE id = ?').run(leg1, sh.id);
   res.flash('Saved.');
   res.redirect(s(req.body.back) === 'costs' ? costBack(req, sh.id) : `/admin/shipments/${sh.id}#calc`);
+});
+
+// What we pay the broker, as a percentage of each watch's value: one for the whole shipment, and where a watch differs,
+// its own percentage or a fixed amount. A watch marked "same" follows the shipment.
+const ratePct = (v) => { const n = num(v); return n === null ? null : n >= 0 && n <= 100 ? n / 100 : NaN; };
+r.post('/shipments/:id/commission', admin, (req, res, next) => {
+  const sh = getShipment(req);
+  if (!sh) return next();
+  const back = s(req.body.back) === 'costs' ? `/admin/spend?open=${sh.id}#broker` : `/admin/shipments/${sh.id}#broker`;
+  const all = ratePct(req.body.pct_all), rows = [];
+  let bad = all === null || Number.isNaN(all);
+  for (const w of D.watchesOf(sh.id)) {
+    const mode = s(req.body['mode_' + w.id]);
+    if (!['same', 'rate', 'fixed'].includes(mode)) continue; // not on the form: left as it is
+    const rate = mode === 'rate' ? ratePct(req.body['rate_' + w.id]) : null, fixed = mode === 'fixed' ? num(req.body['fixed_' + w.id]) : null;
+    if (Number.isNaN(rate) || Number.isNaN(fixed) || (fixed !== null && fixed < 0)) bad = true;
+    rows.push([rate, fixed, w.id]);
+  }
+  if (bad) { res.flash('A percentage has to be between 0 and 100, and an amount 0 or more. Nothing was changed.', 'err'); return res.redirect(back); }
+  D.tx(() => {
+    db.prepare('UPDATE shipments SET commission_rate = ? WHERE id = ?').run(all, sh.id);
+    for (const row of rows) db.prepare('UPDATE watches SET commission_rate = ?, commission_fixed = ? WHERE id = ?').run(...row);
+  });
+  const c = D.shipmentCosts(sh.id);
+  res.flash(`Saved. The broker commission on ${sh.shipment_no} is ${F.money(c.clients.reduce((a, x) => a + x.commission, 0), res.locals.cur)}.`);
+  res.redirect(back);
 });
 
 // A watch or leg picked in a form, only when it is on this shipment.
@@ -1094,7 +1120,7 @@ r.get('/watches', (req, res) => {
   const thumbs = new Map();
   if (view === 'cards' && rows.length) {
     const ids = [...new Set(rows.map((x) => x.id))];
-    const pics = db.prepare(`SELECT id, shipment_id, watch_id FROM photos WHERE accessory = '' AND shipment_id IN (${ids.map(() => '?').join(',')}) ORDER BY id`).all(...ids);
+    const pics = db.prepare(`SELECT id, shipment_id, watch_id FROM photos WHERE accessory = '' AND shipment_id IN (${ids.map(() => '?').join(',')}) ORDER BY label = ?, id`).all(...ids, F.CATALOGUE_TAG);
     for (const x of rows) {
       const p = pics.find((p) => p.watch_id === x.watch_row_id) || pics.find((p) => p.shipment_id === x.id && !p.watch_id);
       if (p) thumbs.set(x.watch_row_id, p.id);
@@ -1186,7 +1212,7 @@ r.get('/clients/:id', admin, (req, res, next) => {
     .filter((x) => (x.watch_id ? ids.has(x.watch_id) : whole.has(x.shipment_id)))
     .map((x) => ({ ...x, shipment_no: byShip.get(x.shipment_id).shipment_no, watch_no: (watches.find((w) => w.id === x.watch_id) || { watch_no: '' }).watch_no }));
   const docs = onShips('docs'), photos = onShips('photos');
-  for (const w of watches) w.thumb = photos.filter((p) => p.watch_id === w.id && !p.accessory).pop() || null;
+  for (const w of watches) { const own = photos.filter((p) => p.watch_id === w.id && !p.accessory); w.thumb = own.find((p) => p.label !== F.CATALOGUE_TAG) || own[0] || null; }
   const account = D.accountFor(u.id, ships);
   const tab = ['shipments', 'watches', 'files', 'money'].includes(req.query.tab) ? req.query.tab : 'shipments';
   res.render('admin/client', { title: u.name, nav: 'clients', u, tab, ships, watches, docs, photos, account, wallet: D.wallet(u.id),
@@ -1507,7 +1533,7 @@ function usersView(req, res, extra = {}, status = 200) {
   const rows = everyone.filter((u) => (role === 'all' || u.role === role) && (!q || [u.name, F.noLogin(u) ? '' : u.email, u.number].some((x) => x.toLowerCase().includes(ql))));
   const sessions = A.activeSessions();
   res.status(status).render('admin/users', {
-    title: 'Users and logins', nav: 'users', role, q, rows, counts, sessions, currentSession: req.sessionId,
+    title: 'Team and settings', nav: 'users', role, q, rows, counts, sessions, currentSession: req.sessionId,
     online: new Set(sessions.filter((x) => A.isOnline(x.last_seen)).map((x) => x.user_id)).size,
     numbering: D.numbering(), error: null, v: { role: s(req.query.add) }, ...extra
   });
@@ -1612,8 +1638,13 @@ r.post('/settings', admin, (req, res) => {
   if (req.body.receiving_address !== undefined) D.setSetting('receiving_address', s(req.body.receiving_address).slice(0, 400));
   const fxEur = num(req.body.fx_eur_to_usd);
   if (fxEur !== null && fxEur > 0) D.setSetting('fx_eur_to_usd', String(fxEur));
-  const defCommPct = num(req.body.commission_rate_default_pct);
-  if (defCommPct !== null && defCommPct >= 0) D.setSetting('commission_rate_default', String(defCommPct / 100));
+  const usual = ratePct(req.body.commission_rate_default_pct), was = Number(D.getSettings().commission_rate_default);
+  if (usual !== null && !Number.isNaN(usual) && usual !== was) {
+    // The new percentage is for shipments made from now on: the ones that followed the old one keep it. A shipment with
+    // a commission typed as a cost of its own has no automatic one, and stays that way.
+    db.prepare("UPDATE shipments SET commission_rate = ? WHERE commission_rate IS NULL AND NOT EXISTS (SELECT 1 FROM expenses e WHERE e.shipment_id = shipments.id AND e.kind = 'Commission' AND e.category <> 'ignored')").run(was);
+    D.setSetting('commission_rate_default', String(usual));
+  }
   res.flash('Settings saved. New prefixes apply to numbers issued from now on.');
   res.redirect('/admin/users#settings');
 });

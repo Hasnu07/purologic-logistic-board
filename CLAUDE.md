@@ -13,7 +13,7 @@ Watch shipment portal: admins run the board, clients follow their own watches. S
 
 - `npm run demo` starts on http://localhost:3100 with sample data in `./data-demo`. Demo sign-ins are at the top of `scripts/seed.js`.
 - `npm start` runs against real local data in `./data` on port 3000.
-- There is no test suite. After a change, load the affected pages as each role (admin, staff, courier, client).
+- `npm run check` signs in to a throwaway copy with sample data as every role, in a real Chrome (Playwright), and opens every kind of page on a computer and a phone. Run it after a change, and look at the pages you touched.
 
 ## Rules that matter
 
@@ -21,6 +21,8 @@ Watch shipment portal: admins run the board, clients follow their own watches. S
 - One shipment can carry watches of several clients: `watches.client_id` names another owner, empty means the shipment's own client. `D.clientSees()` in `src/db.js` is the one rule: a client sees a watch only if it is theirs, and anything that belongs to the whole shipment (its documents) only if every watch on it is theirs.
 - Everything a client is shown or billed comes from their part of a shipment: `D.clientShipments()` / `D.partOf()` in `src/db.js`. On a shipment shared by several clients each one is billed their own watches' prices, the line for the whole box goes to the client the shipment is opened for, the tracking shows steps and times only, and nobody approves in the portal: the admin records each client's answer.
 - What a shipment cost us is worked out in one place, `D.shipmentCosts(id)` in `src/db.js`. Every page and export uses it; never add costs up again in a view or route. Files on a cost live in `cost_files`, paid marks in `cost_marks`. One euro rate (`fx_eur_to_usd`) serves the whole board.
+- The broker commission is what we pay the broker: a percentage of each watch's value, counted as a cost, for admins only. `shipments.commission_rate` holds for the whole shipment (empty follows the setting, 0.9% by default); `watches.commission_rate` or `watches.commission_fixed` is for one watch that differs. It has nothing to do with what a client pays us.
+- The app is called PuroLogic (`APP_NAME` in `src/format.js`). The company name in the settings is only the sender printed on labels.
 - `/admin/clients/:id` shows one client only. Pages opened from it carry `?client=ID` and must keep showing only that client's part, also after a save.
 - A document marked internal (`docs.internal`) and everything in `cost_files` is for the team: clients never see or download it.
 - The people using this are not technical. Plain words, one clear next step per page, optional fields folded away, buttons that look like buttons. When a feature changes, change its steps in `views/help.ejs` too.

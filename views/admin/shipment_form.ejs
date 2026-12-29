@@ -121,6 +121,7 @@
     <div class="grid2">
       <div><label class="lb" for="f-cost">The client pays, <%= cur %>, optional</label><input id="f-cost" name="cost" class="in" type="number" min="0" step="0.01" value="<%= val('cost') %>" placeholder="0.00"></div>
       <div><label class="lb" for="f-paid">Paid from</label><select id="f-paid" name="paid_from" class="in"><% PAID_FROM.forEach((p) => { %><option <%= p === v.paid_from ? 'selected' : '' %>><%= p %></option><% }) %></select></div>
+      <div><label class="lb" for="f-comm">Broker commission, % of each watch's value</label><input id="f-comm" name="commission_pct" class="in" type="number" min="0" max="100" step="0.001" value="<%= pct(settings.commission_rate_default) %>"><p class="hint" style="margin-top:6px">What we pay the broker. The client never sees it.</p></div>
     </div>
     <% } %>
   <% } %>

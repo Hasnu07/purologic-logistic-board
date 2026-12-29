@@ -73,7 +73,7 @@ r.post('/logout', (req, res) => {
 function accountView(req, res, error = null, status = 200) {
   const sessions = db.prepare('SELECT id, device, created_at, last_seen FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY last_seen DESC')
     .all(req.user.id, D.now());
-  res.status(status).render('account', { title: 'My account', nav: 'account', error, sessions, currentSession: req.sessionId });
+  res.status(status).render('account', { title: 'My account', nav: 'me', error, sessions, currentSession: req.sessionId });
 }
 r.get('/account', A.requireUser, (req, res) => accountView(req, res));
 r.post('/account/password', A.requireUser, (req, res) => {

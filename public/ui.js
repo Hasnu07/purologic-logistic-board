@@ -237,6 +237,39 @@
     if (q) { e.preventDefault(); q.focus(); q.select(); }
   });
 
+  // ---- prices: added up while typing ----
+  var cash = function (n, cur) { return new Intl.NumberFormat('en-US', { style: 'currency', currency: cur, minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }).format(n); };
+  document.querySelectorAll('form[data-sum]').forEach(function (f) {
+    var out = f.querySelector('[data-total]'), boxes = f.querySelectorAll('input[type=number]');
+    f.addEventListener('input', function () {
+      var sum = 0, any = false; boxes.forEach(function (b) { if (b.value !== '') { any = true; sum += Number(b.value) || 0; } });
+      out.textContent = any ? cash(Math.round(sum * 100) / 100, f.dataset.sum) + ', not saved yet' : '—';
+    });
+  });
+
+  // ---- the broker's commission: one percentage for all, or another percentage or amount on a single watch ----
+  document.querySelectorAll('form[data-broker]').forEach(function (f) {
+    var all = f.querySelector('[name=pct_all]'), box = f.closest('section');
+    var rows = [].map.call(f.querySelectorAll('.broker-r'), function (r) { return { worth: Number(r.dataset.worth) || 0, mode: r.querySelector('[name^=mode_]'), rate: r.querySelector('[name^=rate_]'), fixed: r.querySelector('[name^=fixed_]'), same: r.querySelector('[data-broker-same]') }; });
+    var cents = function (n) { return Math.round((n + 1e-9) * 100) / 100; };
+    var draw = function (touched) {
+      var sum = 0; rows.forEach(function (r) {
+        if (r.mode.value === 'same') r.rate.value = all.value;
+        if (r.mode.value === 'fixed') r.rate.value = r.worth ? Math.round(Number(r.fixed.value) / r.worth * 1e5) / 1e3 : '';
+        else r.fixed.value = cents(r.worth * (Number(r.rate.value) || 0) / 100);
+        r.same.hidden = r.mode.value === 'same'; sum += Number(r.fixed.value) || 0;
+      });
+      if (touched) { box.querySelector('[data-broker-total]').textContent = cash(cents(sum), f.dataset.broker); f.querySelector('[data-broker-note]').textContent = 'Not saved yet'; }
+    };
+    all.addEventListener('input', function () { draw(true); });
+    rows.forEach(function (r) {
+      r.rate.addEventListener('input', function () { r.mode.value = 'rate'; draw(true); });
+      r.fixed.addEventListener('input', function () { r.mode.value = 'fixed'; draw(true); });
+      r.same.addEventListener('click', function () { r.mode.value = 'same'; draw(true); });
+    });
+    f.querySelector('[data-broker-all]').addEventListener('click', function () { rows.forEach(function (r) { r.mode.value = 'same'; }); draw(true); });
+  });
+
   // ---- a field that is missing something is never hidden in a folded part or on another tab ----
   document.addEventListener('invalid', function (e) {
     for (var d = e.target.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
