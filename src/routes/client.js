@@ -277,7 +277,7 @@ r.get('/shipments/:id', (req, res, next) => {
   }
   // What the shipment costs us, and the value we declare for it, are ours alone. The client's
   // copy is rebuilt without the cost lines and without our declared value.
-  res.render('shipment', { title: d.sh.watch_label, nav: 'shipments', ...d, staffView: false, part,
+  res.render('shipment', { title: d.sh.watch_label, nav: 'shipments', ...d, calc: null, legs: [], invoices: [], staffView: false, part,
     sh: D.asOwn(d.sh, req.user), adminValue: null, watches: mine, bill: billFor(d.sh, part) });
 });
 

@@ -9,6 +9,7 @@ const D = require('../db');
 const { db } = D;
 const A = require('../auth');
 const F = require('../format');
+const E = require('../export');
 const P = require('../password');
 const B = require('../board');
 
@@ -534,8 +535,11 @@ r.post('/shipments/:id/docs', editor, docUpload.single('doc'), (req, res, next) 
   if (!sh) { if (req.file) removeFile(req.file.filename); return next(); }
   if (req.file) {
     const name = s(req.body.name) || path.parse(req.file.originalname).name;
-    db.prepare('INSERT INTO docs(shipment_id, name, filename, mime, size, created_at) VALUES(?,?,?,?,?,?)').run(sh.id, name, req.file.filename, req.file.mimetype, req.file.size, D.now());
-    res.flash('Document added. The client can download it.');
+    const watchId = onShipment('watches', req.body.watch_id, sh.id);
+    const legId = onShipment('legs', req.body.leg_id, sh.id);
+    db.prepare('INSERT INTO docs(shipment_id, watch_id, leg_id, name, filename, mime, size, created_at) VALUES(?,?,?,?,?,?,?,?)')
+      .run(sh.id, watchId, legId, name, req.file.filename, req.file.mimetype, req.file.size, D.now());
+    res.flash('Document added.');
   } else {
     res.flash('No document added. Use a PDF or an image.', 'err');
   }
@@ -648,13 +652,19 @@ r.post('/shipments/:id/expenses', admin, docUpload.single('invoice'), (req, res,
   const kind = F.EXPENSE_KINDS_ALL.includes(req.body.kind) ? req.body.kind : 'Other';
   const paid = req.body.paid === '1' ? 1 : 0;
   const currency = F.CURRENCIES.includes(req.body.currency) && req.body.currency !== res.locals.cur ? req.body.currency : '';
-  const worth = inBoardCurrency(amount, currency, res.locals.cur);
+  const fxRate = num(req.body.fx_rate);
+  const worth = fxRate !== null && fxRate > 0 ? Math.round(amount * fxRate * 100) / 100 : inBoardCurrency(amount, currency, res.locals.cur);
+  const legId = onShipment('legs', req.body.leg_id, sh.id);
+  const watchId = onShipment('watches', req.body.watch_id, sh.id);
+  const category = ['import', 'export', 'other', 'ignored'].includes(req.body.category) ? req.body.category : 'other';
+  const destination = s(req.body.destination).slice(0, 80);
   rememberLabel(label);
-  db.prepare(`INSERT INTO expenses(shipment_id, kind, label, payee, amount, note, filename, mime, size, by_name, created_at, invoice_no, paid, paid_at, currency, amount_orig)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+  db.prepare(`INSERT INTO expenses(shipment_id, kind, label, payee, amount, note, filename, mime, size, by_name, created_at, invoice_no, paid, paid_at, currency, amount_orig, leg_id, watch_id, fx_rate, category, destination)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
     sh.id, kind, label, s(req.body.payee).slice(0, 120), worth, s(req.body.note).slice(0, 300),
     req.file ? req.file.filename : '', req.file ? req.file.mimetype : '', req.file ? req.file.size : 0, req.user.name, D.now(),
-    s(req.body.invoice_no).slice(0, 60), paid, paid ? D.now() : null, currency, currency ? amount : null);
+    s(req.body.invoice_no).slice(0, 60), paid, paid ? D.now() : null, currency || (fxRate ? req.body.currency : ''), (currency || fxRate) ? amount : null,
+    legId, watchId, fxRate, category, destination);
   res.flash(`${label}, ${currency ? F.money(amount, currency) + ' (' + F.money(worth, res.locals.cur) + ')' : F.money(amount, res.locals.cur)}, recorded against ${sh.shipment_no}${req.file ? ', with the invoice attached' : ''}.`);
   res.redirect(back);
 });
@@ -667,6 +677,165 @@ r.post('/expenses/:id/delete', admin, (req, res, next) => {
   if (e.filename) removeFile(e.filename);
   res.flash('Cost removed.');
   res.redirect(expenseBack(req, e));
+});
+
+// Calculation settings (Leg 1 USD & Commission rate %) on a shipment
+r.post('/shipments/:id/calc-settings', admin, (req, res, next) => {
+  const sh = getShipment(req);
+  if (!sh) return next();
+  const leg1 = s(req.body.leg1_usd) === '' ? null : num(req.body.leg1_usd);
+  const commPct = s(req.body.commission_pct) === '' ? null : num(req.body.commission_pct);
+  const commRate = commPct === null ? null : Math.max(0, commPct / 100);
+  db.prepare('UPDATE shipments SET leg1_usd = ?, commission_rate = ? WHERE id = ?').run(leg1, commRate, sh.id);
+  res.flash('Shipment calculation settings saved.');
+  res.redirect(`/admin/shipments/${sh.id}#calc`);
+});
+
+// A watch or leg picked in a form, only when it is on this shipment.
+const onShipment = (table, id, shipmentId) => (Number(id) && db.prepare(`SELECT id FROM ${table} WHERE id = ? AND shipment_id = ?`).get(Number(id), shipmentId) ? Number(id) : null);
+
+// Multi-leg routing on a shipment. A leg carries a cost, so it is for admins.
+r.post('/shipments/:id/legs', admin, (req, res, next) => {
+  const sh = getShipment(req);
+  if (!sh) return next();
+  const rawIds = req.body.watch_ids;
+  const watchIds = Array.isArray(rawIds) ? rawIds : (rawIds ? [rawIds] : []);
+  const amount = s(req.body.amount_orig) === '' ? null : num(req.body.amount_orig);
+  const legFx = s(req.body.fx_rate) === '' ? null : num(req.body.fx_rate);
+  D.saveLeg(sh.id, {
+    from_loc: s(req.body.from_loc),
+    to_loc: s(req.body.to_loc),
+    mode: s(req.body.mode),
+    carrier_or_person: s(req.body.carrier_or_person),
+    awb: s(req.body.awb),
+    amount_orig: amount,
+    currency: s(req.body.currency) || 'USD',
+    fx_rate: legFx > 0 ? legFx : null,
+    note: s(req.body.note),
+    watch_ids: watchIds.map((id) => onShipment('watches', id, sh.id)).filter(Boolean)
+  });
+  res.flash('Leg added.');
+  res.redirect(`/admin/shipments/${sh.id}#calc`);
+});
+r.post('/legs/:id/delete', admin, (req, res, next) => {
+  const leg = db.prepare('SELECT * FROM legs WHERE id = ?').get(Number(req.params.id));
+  if (!leg) return next();
+  D.deleteLeg(leg.id, leg.shipment_id);
+  res.flash('Leg removed.');
+  res.redirect(`/admin/shipments/${leg.shipment_id}#calc`);
+});
+
+// Invoices with categorized EUR/USD line items + PDF upload
+r.post('/shipments/:id/invoices', admin, docUpload.single('pdf'), (req, res, next) => {
+  const sh = getShipment(req);
+  if (!sh) { if (req.file) removeFile(req.file.filename); return next(); }
+  const arr = (v) => (Array.isArray(v) ? v : (v !== undefined && v !== '' ? [v] : []));
+  const descs = arr(req.body.line_desc);
+  const amts = arr(req.body.line_amount);
+  const cats = arr(req.body.line_category);
+  const dests = arr(req.body.line_dest);
+  const wids = arr(req.body.line_watch_id);
+  const lids = arr(req.body.line_leg_id);
+  const lines = [];
+  for (let i = 0; i < Math.max(descs.length, amts.length); i++) {
+    const amt = num(amts[i]);
+    if (amt === null || Number.isNaN(amt)) continue;
+    lines.push({
+      description: s(descs[i]),
+      amount_orig: amt,
+      category: s(cats[i]) || 'import',
+      destination: s(dests[i]),
+      watch_id: onShipment('watches', wids[i], sh.id),
+      leg_id: onShipment('legs', lids[i], sh.id)
+    });
+  }
+  const declared = num(req.body.declared_total);
+  if (declared === null || !lines.length) {
+    if (req.file) removeFile(req.file.filename);
+    res.flash('Enter the invoice total and at least one line item.', 'err');
+    return res.redirect(`/admin/shipments/${sh.id}#calc`);
+  }
+  try {
+    D.saveInvoice(sh.id, {
+      id: req.body.invoice_id ? Number(req.body.invoice_id) : null,
+      invoice_no: s(req.body.invoice_no),
+      issuer: s(req.body.issuer),
+      consignee: s(req.body.consignee),
+      inv_date: s(req.body.inv_date),
+      currency: s(req.body.currency) || 'EUR',
+      fx_rate: num(req.body.fx_rate) > 0 ? num(req.body.fx_rate) : null,
+      declared_total: declared,
+      filename: req.file ? req.file.filename : '',
+      mime: req.file ? req.file.mimetype : '',
+      size: req.file ? req.file.size : 0
+    }, lines, req.user.name);
+    res.flash('Invoice saved.');
+  } catch (err) {
+    if (req.file) removeFile(req.file.filename);
+    res.flash(err.message || 'Invoice lines do not match declared total.', 'err');
+  }
+  res.redirect(`/admin/shipments/${sh.id}#calc`);
+});
+
+// Exports: XLSX, PDF, and organized ZIP (single shipment & all shipments)
+const exportShipmentIds = () => db.prepare('SELECT id FROM shipments ORDER BY id').all().map((r) => r.id);
+
+r.get('/shipments/export.xlsx', admin, async (req, res, next) => {
+  try {
+    const buf = await E.buildXlsx(exportShipmentIds());
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="all_shipments.xlsx"');
+    res.send(Buffer.from(buf));
+  } catch (err) { next(err); }
+});
+r.get('/shipments/export.pdf', admin, async (req, res, next) => {
+  try {
+    const bytes = await E.buildPdf(exportShipmentIds());
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'attachment; filename="all_shipments.pdf"');
+    res.send(Buffer.from(bytes));
+  } catch (err) { next(err); }
+});
+r.get('/shipments/export.zip', admin, async (req, res, next) => {
+  try {
+    await E.streamZip(res, exportShipmentIds(), `all_shipments_${new Date().toISOString().slice(0, 10)}.zip`);
+  } catch (err) { next(err); }
+});
+
+r.get('/shipments/:id/export.xlsx', admin, async (req, res, next) => {
+  const sh = getShipment(req);
+  if (!sh) return next();
+  try {
+    const buf = await E.buildXlsx([sh.id]);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${sh.shipment_no}.xlsx"`);
+    res.send(Buffer.from(buf));
+  } catch (err) { next(err); }
+});
+r.get('/shipments/:id/export.pdf', admin, async (req, res, next) => {
+  const sh = getShipment(req);
+  if (!sh) return next();
+  try {
+    const bytes = await E.buildPdf([sh.id]);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${sh.shipment_no}.pdf"`);
+    res.send(Buffer.from(bytes));
+  } catch (err) { next(err); }
+});
+r.get('/shipments/:id/export.zip', admin, async (req, res, next) => {
+  const sh = getShipment(req);
+  if (!sh) return next();
+  try {
+    await E.streamZip(res, [sh.id], `${sh.shipment_no}.zip`);
+  } catch (err) { next(err); }
+});
+r.post('/invoices/:id/delete', admin, (req, res, next) => {
+  const inv = db.prepare('SELECT * FROM invoices WHERE id = ?').get(Number(req.params.id));
+  if (!inv) return next();
+  D.deleteInvoice(inv.id, inv.shipment_id);
+  if (inv.filename) removeFile(inv.filename);
+  res.flash('Invoice removed.');
+  res.redirect(`/admin/shipments/${inv.shipment_id}#calc`);
 });
 // The figure stays as typed; only the currency it is read in changes, and its worth is worked out again.
 r.post('/expenses/:id/currency', admin, (req, res, next) => {
@@ -741,7 +910,8 @@ r.post('/shipments/:id/delete', admin, (req, res, next) => {
   const files = [
     ...db.prepare('SELECT filename FROM photos WHERE shipment_id = ?').all(sh.id),
     ...db.prepare('SELECT filename FROM docs WHERE shipment_id = ?').all(sh.id),
-    ...db.prepare("SELECT filename FROM expenses WHERE shipment_id = ? AND filename <> ''").all(sh.id)
+    ...db.prepare("SELECT filename FROM expenses WHERE shipment_id = ? AND filename <> ''").all(sh.id),
+    ...db.prepare("SELECT filename FROM invoices WHERE shipment_id = ? AND filename <> ''").all(sh.id)
   ].map((f) => f.filename);
   // watches, events, photos and docs all hang off the shipment and go with it.
   D.tx(() => db.prepare('DELETE FROM shipments WHERE id = ?').run(sh.id));
@@ -1312,6 +1482,10 @@ r.post('/settings', admin, (req, res) => {
   if (s(req.body.company_name)) D.setSetting('company_name', s(req.body.company_name).slice(0, 60));
   D.setSetting('sender_address', s(req.body.sender_address).slice(0, 400));
   if (req.body.receiving_address !== undefined) D.setSetting('receiving_address', s(req.body.receiving_address).slice(0, 400));
+  const fxEur = num(req.body.fx_eur_to_usd);
+  if (fxEur !== null && fxEur > 0) D.setSetting('fx_eur_to_usd', String(fxEur));
+  const defCommPct = num(req.body.commission_rate_default_pct);
+  if (defCommPct !== null && defCommPct >= 0) D.setSetting('commission_rate_default', String(defCommPct / 100));
   res.flash('Settings saved. New prefixes apply to numbers issued from now on.');
   res.redirect('/admin/users#settings');
 });

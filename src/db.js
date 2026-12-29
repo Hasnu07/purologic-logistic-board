@@ -5,6 +5,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const { hashPw } = require('./password');
 const F = require('./format');
+const C = require('./calc');
 
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
 const UPLOADS = path.join(DATA_DIR, 'uploads');
@@ -230,6 +231,73 @@ addColumn('shipments', 'quote_sent_at', 'TEXT');
 addColumn('shipments', 'quote_decided_at', 'TEXT');
 addColumn('shipments', 'quote_note', "TEXT NOT NULL DEFAULT ''");
 addColumn('shipments', 'quote_by', "TEXT NOT NULL DEFAULT ''");
+addColumn('shipments', 'leg1_usd', 'REAL');
+addColumn('shipments', 'commission_rate', 'REAL');
+
+addColumn('expenses', 'leg_id', 'INTEGER REFERENCES legs(id) ON DELETE SET NULL');
+addColumn('expenses', 'watch_id', 'INTEGER REFERENCES watches(id) ON DELETE SET NULL');
+addColumn('expenses', 'invoice_id', 'INTEGER REFERENCES invoices(id) ON DELETE SET NULL');
+addColumn('expenses', 'fx_rate', 'REAL');
+addColumn('expenses', 'category', "TEXT NOT NULL DEFAULT 'other'");
+addColumn('expenses', 'destination', "TEXT NOT NULL DEFAULT ''");
+addColumn('expenses', 'calc_type', "TEXT NOT NULL DEFAULT 'fixed'");
+addColumn('expenses', 'rate_value', 'REAL');
+
+addColumn('docs', 'watch_id', 'INTEGER REFERENCES watches(id) ON DELETE SET NULL');
+addColumn('docs', 'leg_id', 'INTEGER REFERENCES legs(id) ON DELETE SET NULL');
+addColumn('docs', 'invoice_id', 'INTEGER REFERENCES invoices(id) ON DELETE SET NULL');
+
+db.exec(`CREATE TABLE IF NOT EXISTS legs (
+  id INTEGER PRIMARY KEY,
+  shipment_id INTEGER NOT NULL REFERENCES shipments(id) ON DELETE CASCADE,
+  pos INTEGER NOT NULL DEFAULT 1,
+  from_loc TEXT NOT NULL DEFAULT '',
+  to_loc TEXT NOT NULL DEFAULT '',
+  mode TEXT NOT NULL DEFAULT '',
+  carrier_or_person TEXT NOT NULL DEFAULT '',
+  awb TEXT NOT NULL DEFAULT '',
+  amount_orig REAL,
+  currency TEXT NOT NULL DEFAULT 'USD',
+  fx_rate REAL,
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS legs_shipment ON legs(shipment_id, pos, id);
+CREATE TABLE IF NOT EXISTS leg_watches (
+  leg_id INTEGER NOT NULL REFERENCES legs(id) ON DELETE CASCADE,
+  watch_id INTEGER NOT NULL REFERENCES watches(id) ON DELETE CASCADE,
+  PRIMARY KEY (leg_id, watch_id)
+);
+CREATE TABLE IF NOT EXISTS invoices (
+  id INTEGER PRIMARY KEY,
+  shipment_id INTEGER NOT NULL REFERENCES shipments(id) ON DELETE CASCADE,
+  invoice_no TEXT NOT NULL DEFAULT '',
+  issuer TEXT NOT NULL DEFAULT '',
+  consignee TEXT NOT NULL DEFAULT '',
+  inv_date TEXT NOT NULL DEFAULT '',
+  currency TEXT NOT NULL DEFAULT 'EUR',
+  fx_rate REAL,
+  declared_total REAL NOT NULL DEFAULT 0,
+  filename TEXT NOT NULL DEFAULT '',
+  mime TEXT NOT NULL DEFAULT '',
+  size INTEGER NOT NULL DEFAULT 0,
+  by_name TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS invoices_shipment ON invoices(shipment_id);
+CREATE TABLE IF NOT EXISTS invoice_lines (
+  id INTEGER PRIMARY KEY,
+  invoice_id INTEGER NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+  description TEXT NOT NULL DEFAULT '',
+  amount_orig REAL NOT NULL DEFAULT 0,
+  currency TEXT NOT NULL DEFAULT '',
+  fx_rate REAL,
+  category TEXT NOT NULL DEFAULT 'import',
+  destination TEXT NOT NULL DEFAULT '',
+  leg_id INTEGER REFERENCES legs(id) ON DELETE SET NULL,
+  watch_id INTEGER REFERENCES watches(id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS invoice_lines_inv ON invoice_lines(invoice_id);`);
 
 db.exec(`CREATE TABLE IF NOT EXISTS request_photos (
   id INTEGER PRIMARY KEY,
@@ -319,6 +387,8 @@ const DEFAULTS = {
   // How many digits a shipment number has: 4 gives SH-0001, 3 gives SHP-001.
   pad_shipment: '4',
   currency: 'USD',
+  fx_eur_to_usd: '1.07',
+  commission_rate_default: '0.003',
   // The client the company's own watches sit under (its id), once there is one.
   own_client: '',
   // What one unit of each currency is worth in the board's currency. Changed on the Costs tab.
@@ -803,12 +873,16 @@ function shipmentDetail(id) {
   const end = closed && events[0] ? t(events[0]) : Date.now();
   const watches = watchesOf(id);
   const byWatch = new Map(watches.map((w) => [w.id, w]));
-  const docs = db.prepare('SELECT * FROM docs WHERE shipment_id = ? ORDER BY id DESC').all(id);
+  const docs = db.prepare('SELECT * FROM docs WHERE shipment_id = ? ORDER BY id DESC').all(id)
+    .map((d) => ({ ...d, watch_no: d.watch_id && byWatch.has(d.watch_id) ? byWatch.get(d.watch_id).watch_no : '' }));
   const bill = shipmentMoney(id, { watches, expenses: true });
+  const legs = legsOf(id);
+  const invoices = invoicesOf(id);
+  const calc = shipmentCalc(id, { sh, watches, legs, invoices });
   // Files attached to a tracking update are shown on that update.
   events.forEach((e) => { e.files = docs.filter((d) => d.event_id === e.id).reverse(); });
   return {
-    sh, events, watches, bill, accessories: watches.length ? watches[0].accessories : parseAcc(sh.accessories),
+    sh, events, watches, bill, legs, invoices, calc, accessories: watches.length ? watches[0].accessories : parseAcc(sh.accessories),
     totalValue: watches.some((w) => w.value !== null) ? watches.reduce((a, w) => a + (w.value || 0), 0) : null,
     // What we declare for the shipment ourselves. Admin only, and never the client's figure.
     adminValue: watches.some((w) => w.admin_value !== null) ? watches.reduce((a, w) => a + (w.admin_value || 0), 0) : null,
@@ -828,6 +902,148 @@ function chargesOf(shipmentId) {
     WHERE c.shipment_id = ? ORDER BY (c.watch_id IS NULL), w.pos, w.id, c.id`).all(shipmentId);
 }
 const expensesOf = (shipmentId) => db.prepare('SELECT * FROM expenses WHERE shipment_id = ? ORDER BY id').all(shipmentId);
+
+function legsOf(shipmentId) {
+  const rows = db.prepare('SELECT * FROM legs WHERE shipment_id = ? ORDER BY pos, id').all(shipmentId);
+  const links = db.prepare(`SELECT lw.leg_id, lw.watch_id FROM leg_watches lw
+    JOIN legs l ON l.id = lw.leg_id WHERE l.shipment_id = ?`).all(shipmentId);
+  const byLeg = new Map();
+  for (const l of links) {
+    if (!byLeg.has(l.leg_id)) byLeg.set(l.leg_id, []);
+    byLeg.get(l.leg_id).push(l.watch_id);
+  }
+  return rows.map((r) => ({ ...r, watch_ids: byLeg.get(r.id) || [] }));
+}
+
+function saveLeg(shipmentId, d) {
+  return tx(() => {
+    const pos = Number(d.pos) || (db.prepare('SELECT COALESCE(MAX(pos), 0) m FROM legs WHERE shipment_id = ?').get(shipmentId).m + 1);
+    const amt = d.amount_orig === '' || d.amount_orig === null || d.amount_orig === undefined ? null : Number(d.amount_orig);
+    const fx = d.fx_rate === '' || d.fx_rate === null || d.fx_rate === undefined ? null : Number(d.fx_rate);
+    let id = d.id ? Number(d.id) : null;
+    if (id) {
+      db.prepare(`UPDATE legs SET pos=?, from_loc=?, to_loc=?, mode=?, carrier_or_person=?, awb=?, amount_orig=?, currency=?, fx_rate=?, note=?
+        WHERE id=? AND shipment_id=?`).run(
+        pos, d.from_loc || '', d.to_loc || '', d.mode || '', d.carrier_or_person || '', d.awb || '',
+        amt, d.currency || 'USD', fx, d.note || '', id, shipmentId
+      );
+      db.prepare('DELETE FROM leg_watches WHERE leg_id = ?').run(id);
+    } else {
+      const info = db.prepare(`INSERT INTO legs(shipment_id, pos, from_loc, to_loc, mode, carrier_or_person, awb, amount_orig, currency, fx_rate, note, created_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+        shipmentId, pos, d.from_loc || '', d.to_loc || '', d.mode || '', d.carrier_or_person || '', d.awb || '',
+        amt, d.currency || 'USD', fx, d.note || '', now()
+      );
+      id = Number(info.lastInsertRowid);
+    }
+    const ins = db.prepare('INSERT OR IGNORE INTO leg_watches(leg_id, watch_id) VALUES(?, ?)');
+    for (const wid of (d.watch_ids || [])) ins.run(id, Number(wid));
+    return id;
+  });
+}
+
+function deleteLeg(id, shipmentId) {
+  db.prepare('DELETE FROM legs WHERE id = ? AND shipment_id = ?').run(id, shipmentId);
+}
+
+function invoicesOf(shipmentId) {
+  const invs = db.prepare('SELECT * FROM invoices WHERE shipment_id = ? ORDER BY id DESC').all(shipmentId);
+  const lines = db.prepare(`SELECT l.* FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id
+    WHERE i.shipment_id = ? ORDER BY l.id`).all(shipmentId);
+  const byInv = new Map();
+  for (const l of lines) {
+    if (!byInv.has(l.invoice_id)) byInv.set(l.invoice_id, []);
+    byInv.get(l.invoice_id).push(l);
+  }
+  const s = getSettings();
+  // fx_rate is what was typed, empty for the default. fx_used is the rate the sums are made with.
+  return invs.map((i) => ({ ...i, fx_used: i.fx_rate ?? usdRate(i.currency, s), lines: byInv.get(i.id) || [] }));
+}
+
+function saveInvoice(shipmentId, d, lines = [], byName = '') {
+  const check = C.validateInvoiceLines(d.declared_total, lines);
+  if (!check.ok) {
+    const err = new Error(`Invoice total (${check.declared.toFixed(2)}) does not match sum of lines (${check.sum.toFixed(2)}), diff: ${check.diff.toFixed(2)}`);
+    err.validation = check;
+    throw err;
+  }
+  return tx(() => {
+    const fx = d.fx_rate === '' || d.fx_rate === null || d.fx_rate === undefined ? null : Number(d.fx_rate);
+    let id = d.id ? Number(d.id) : null;
+    if (id && !db.prepare('SELECT 1 FROM invoices WHERE id = ? AND shipment_id = ?').get(id, shipmentId)) throw new Error('That invoice is no longer on this shipment.');
+    if (id) {
+      db.prepare(`UPDATE invoices SET invoice_no=?, issuer=?, consignee=?, inv_date=?, currency=?, fx_rate=?, declared_total=?
+        WHERE id=? AND shipment_id=?`).run(
+        d.invoice_no || '', d.issuer || '', d.consignee || '', d.inv_date || '', d.currency || 'EUR', fx, check.declared, id, shipmentId
+      );
+      if (d.filename) {
+        db.prepare('UPDATE invoices SET filename=?, mime=?, size=? WHERE id=?').run(d.filename, d.mime || '', d.size || 0, id);
+      }
+      db.prepare('DELETE FROM invoice_lines WHERE invoice_id = ?').run(id);
+    } else {
+      const info = db.prepare(`INSERT INTO invoices(shipment_id, invoice_no, issuer, consignee, inv_date, currency, fx_rate, declared_total, filename, mime, size, by_name, created_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(
+        shipmentId, d.invoice_no || '', d.issuer || '', d.consignee || '', d.inv_date || '', d.currency || 'EUR', fx, check.declared,
+        d.filename || '', d.mime || '', d.size || 0, byName, now()
+      );
+      id = Number(info.lastInsertRowid);
+    }
+    const ins = db.prepare(`INSERT INTO invoice_lines(invoice_id, description, amount_orig, currency, fx_rate, category, destination, leg_id, watch_id)
+      VALUES(?,?,?,?,?,?,?,?,?)`);
+    for (const l of lines) {
+      ins.run(
+        id, l.description || '', Number(l.amount_orig ?? l.amount_eur ?? 0), l.currency || '',
+        l.fx_rate === '' || l.fx_rate === null || l.fx_rate === undefined ? null : Number(l.fx_rate),
+        l.category || 'import', l.destination || '',
+        l.leg_id ? Number(l.leg_id) : null, l.watch_id ? Number(l.watch_id) : null
+      );
+    }
+    return id;
+  });
+}
+
+function deleteInvoice(id, shipmentId) {
+  db.prepare('DELETE FROM invoices WHERE id = ? AND shipment_id = ?').run(id, shipmentId);
+}
+
+// What one unit of a currency is worth in USD: the EUR rate set for invoices, and the Costs tab's rates for the rest.
+function usdRate(currency, s = getSettings()) {
+  const cur = String(currency || 'USD').toUpperCase();
+  if (cur === 'USD') return 1;
+  if (cur === 'EUR') return Number(s.fx_eur_to_usd) || 1.07;
+  let r = JSON.parse(DEFAULTS.rates);
+  try { r = { ...r, ...JSON.parse(s.rates) }; } catch { /* the defaults do */ }
+  return (Number(r[cur]) || 1) / (Number(r.USD) || 1);
+}
+
+function shipmentCalc(shipmentId, preloaded = {}) {
+  const sh = preloaded.sh || db.prepare('SELECT * FROM shipments WHERE id = ?').get(shipmentId);
+  if (!sh) return null;
+  const s = getSettings();
+  const watches = (preloaded.watches || watchesOf(shipmentId)).map((w) => ({
+    ...w,
+    client_id: w.owner_id || sh.client_id,
+    client_name: w.owner_name || '',
+    destination: w.dest || sh.destination || '',
+    price_usd: w.value ?? 0
+  }));
+  const legs = (preloaded.legs || legsOf(shipmentId)).map((l) => ({ ...l, fx_rate: l.fx_rate ?? usdRate(l.currency, s) }));
+  const invoices = (preloaded.invoices || invoicesOf(shipmentId)).map((i) => ({ ...i, fx_rate: i.fx_used }));
+  // A cost's `amount` is already its worth in the board's currency, the figure the Costs tab adds up.
+  const board = usdRate(s.currency, s);
+  const expenses = (preloaded.expenses || expensesOf(shipmentId)).map((e) => ({ ...e, amount_orig: e.amount, currency: 'USD', fx_rate: board }));
+  return C.calculateShipment({
+    shipment: sh,
+    watches,
+    invoices,
+    expenses,
+    legs,
+    settings: {
+      fx_eur_to_usd: Number(s.fx_eur_to_usd || 1.07),
+      commission_rate_default: Number(s.commission_rate_default || 0.003)
+    }
+  });
+}
 
 // `shipments.cost` is always the sum of the charge lines. Every older screen reads that column,
 // so keeping it in step means nothing else has to change.
@@ -998,5 +1214,5 @@ module.exports = {
   createUser, getUser, userCount, addClientByName, clientsNamed, ownClient, settleOwners, giveWatches, partsByClient, shares, partOf, partRow, clientShipments, asOwn,
   createShipment, addEvent, undoLastEvent, listShipments, listWatches, openRequests, requestsFor, getRequest, shipmentDetail, wallet,
   saveShipmentWatches, syncShipmentWatches, watchesOf, parseAcc, label, EMPTY_WATCH,
-  clientSees, chargesOf, expensesOf, syncShipmentCost, shipmentMoney, accountFor, breakdownFor, clientTotals, moneyBoard, paidByMonth, paidIn
+  clientSees, chargesOf, expensesOf, legsOf, saveLeg, deleteLeg, invoicesOf, saveInvoice, deleteInvoice, shipmentCalc, syncShipmentCost, shipmentMoney, accountFor, breakdownFor, clientTotals, moneyBoard, paidByMonth, paidIn
 };

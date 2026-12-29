@@ -25,6 +25,11 @@
   <div style="flex:1 1 140px"><label class="sr" for="f-to">Received to</label><input id="f-to" name="to" type="date" class="in" value="<%= to %>" title="Received to"></div>
   <button class="btn">Filter</button>
   <% if (qs) { %><a class="b" href="/admin/shipments?tab=<%= tab %>">Clear</a><% } %>
+  <% if (user.role === 'admin') { %>
+    <a class="btn" href="/admin/shipments/export.xlsx" style="margin-left:auto">Export All XLSX</a>
+    <a class="btn" href="/admin/shipments/export.pdf" target="_blank" rel="noopener">Export All PDF</a>
+    <a class="btn" href="/admin/shipments/export.zip">Export All ZIP</a>
+  <% } %>
 </form>
 
 <div class="tile table-tile">
