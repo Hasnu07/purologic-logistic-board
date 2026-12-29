@@ -1,0 +1,12 @@
+<%
+  // Who took the box: a signature with a finger and a picture (wants id). Both optional.
+%>
+<div class="stack" style="gap:14px">
+  <div data-ink class="inkpad">
+    <div class="row between"><span class="lb" style="margin:0">They sign here with a finger</span><button type="button" class="linkish small" data-ink-clear>Clear</button></div>
+    <canvas height="170" role="img" aria-label="Signature of the person who took it"></canvas>
+    <input type="hidden" name="signature">
+  </div>
+  <div><label class="lb" for="<%= id %>-pic">Picture of the handover</label><input id="<%= id %>-pic" name="handover" class="in" type="file" accept="image/jpeg,image/png,image/webp" capture="environment"></div>
+</div>
+<script src="/static/handover.js?v=<%= ASSET_V %>" defer></script>

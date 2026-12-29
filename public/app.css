@@ -696,3 +696,19 @@ dialog.drawer{position:fixed;inset:0 0 0 auto;margin:0;width:min(420px,100vw);he
 .pub-small{max-width:560px}
 /* Opened from its own icon on a phone: keep clear of the bar at the bottom of the screen. */
 @supports (padding:env(safe-area-inset-bottom)){body{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}}
+
+/* Signing with a finger, the proof kept of a delivery, and scanning a label. The pad is paper in both themes. */
+.inkpad{display:flex;flex-direction:column;gap:8px}.inkpad canvas{width:100%;height:170px;display:block;border-radius:14px;border:2px dashed var(--line);background:#fff;touch-action:none;cursor:crosshair}.inkpad.signed canvas{border-style:solid;border-color:var(--green)}
+.proof{display:flex;flex-wrap:wrap;gap:12px}.proof a{display:flex;flex-direction:column;gap:6px;width:170px;color:var(--muted);font-size:13px;font-weight:600}.proof img{width:170px;height:110px;object-fit:contain;border-radius:12px;background:#fff;border:1px solid var(--line)}
+.scanbox{position:relative;aspect-ratio:1;max-height:56vh;width:100%;border-radius:18px;overflow:hidden;background:var(--tint);display:flex;align-items:center;justify-content:center;color:var(--muted)}.scanbox video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.scanbox i{position:absolute;inset:16%;border:3px solid #fff;border-radius:18px;box-shadow:0 0 0 999px rgba(0,0,0,.38);opacity:0}[data-scan].on .scanbox i{opacity:1}[data-scan].on .scan-ico{display:none}
+.filebtn{position:relative;cursor:pointer}.filebtn input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}.filebtn:focus-within{outline:3px solid var(--blue);outline-offset:2px}
+.label-qr{display:flex;align-items:center;gap:12px;font-size:12px;font-weight:620;line-height:1.35;color:#111}.label-qr .qr{width:104px;height:104px;flex:none;margin:-8px 0 -8px -8px}
+/* Invoices for clients, and what a route usually costs. */
+.bills{display:flex;flex-direction:column;gap:12px}.bills:not(.tile){border-top:1px solid var(--line);padding-top:18px}.bill-r{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 0}.bill-r+.bill-r{border-top:1px solid var(--line)}.bill-r>.grow{flex:1 1 200px;min-width:0}
+.usual{align-items:center;flex-wrap:wrap}.usual>.grow{flex:1 1 220px}
+/* The history of one watch, on screen and on paper. */
+.hist-top{display:grid;grid-template-columns:minmax(200px,300px) minmax(0,1fr);gap:28px;align-items:start;padding:26px}.hist-pic{aspect-ratio:1;border-radius:18px;overflow:hidden;background:var(--tint);display:flex;align-items:center;justify-content:center;color:var(--muted)}.hist-pic img{width:100%;height:100%;object-fit:cover}
+.hist-steps{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:10px 22px}.hist-steps li{display:flex;align-items:center;gap:8px;font-size:14.5px}.hist-steps .dot{background:var(--c,var(--muted))}
+.onlyprint{display:none}
+@media (max-width:640px){.hist-top{grid-template-columns:1fr;padding:18px;gap:18px}.hist-pic{max-height:280px;aspect-ratio:auto;height:280px}}
+@media print{body:not(.sheet-body){background:#fff!important}body:not(.sheet-body) :is(.side,.side-x,.topbar,.right,.menubar,.crumbs,.noprint,.flash,.toast,dialog){display:none!important}body:not(.sheet-body) :is(.wrap,.frame,.body,.left){display:block!important;margin:0!important;padding:0!important;max-width:none!important;width:auto!important;min-height:0!important;border:0!important;box-shadow:none!important;background:#fff!important}body:not(.sheet-body) .tile{box-shadow:none!important;break-inside:avoid;margin-bottom:14px}body:not(.sheet-body) .hist-trip{break-inside:auto}.photo{break-inside:avoid}.onlyprint{display:block}body:not(.sheet-body){padding:12mm}}

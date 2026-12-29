@@ -258,6 +258,41 @@ addColumn('docs', 'doc_type', "TEXT NOT NULL DEFAULT 'Other'");
 // A paper only our own team can open. Clients are never told it is there.
 addColumn('docs', 'internal', 'INTEGER NOT NULL DEFAULT 0');
 
+// Emails. An update is told to a client once: `mailed` is set when that was done, or when it needed none. `quote_mailed`
+// is the time stamp of the last price they were told about. `lang` is the language of a client's pages, empty is English.
+addColumn('events', 'mailed', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('shipments', 'quote_mailed', "TEXT NOT NULL DEFAULT ''");
+addColumn('users', 'lang', "TEXT NOT NULL DEFAULT ''");
+addColumn('users', 'mail_ok', 'INTEGER NOT NULL DEFAULT 1');
+addColumn('users', 'digest', 'INTEGER NOT NULL DEFAULT 0');
+db.exec(`CREATE TABLE IF NOT EXISTS mails (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  kind TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  error TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS resets (
+  token_hash TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS bills (
+  id INTEGER PRIMARY KEY,
+  bill_no TEXT NOT NULL UNIQUE,
+  client_id INTEGER NOT NULL REFERENCES users(id),
+  shipment_id INTEGER NOT NULL REFERENCES shipments(id) ON DELETE CASCADE,
+  data TEXT NOT NULL,
+  total REAL NOT NULL,
+  currency TEXT NOT NULL,
+  void INTEGER NOT NULL DEFAULT 0,
+  by_name TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS bills_client ON bills(client_id);`);
+
 // Files kept with one cost of a shipment, as many as needed. `item` names the cost: leg1, commission, leg:ID, invoice:ID or
 // expense:ID. Admin only, like the costs themselves.
 db.exec(`CREATE TABLE IF NOT EXISTS cost_files (
@@ -417,6 +452,7 @@ const DEFAULTS = {
   prefix_client: 'CL-',
   prefix_watch: 'WT-',
   prefix_shipment: 'SH-',
+  prefix_bill: 'INV-',
   // How many digits a shipment number has: 4 gives SH-0001, 3 gives SHP-001.
   pad_shipment: '4',
   currency: 'USD',
@@ -428,6 +464,10 @@ const DEFAULTS = {
   // What one unit of each currency is worth in the board's currency. Changed on the Costs tab.
   rates: JSON.stringify({ USD: 1, AED: 0.272294, EUR: 1.082575, GBP: 1.297845, CHF: 1.178222, HKD: 0.128 }),
   sender_address: '',
+  bill_note: '', // how to pay, printed at the bottom of an invoice
+  // Emails go out only when a sending service is set up (src/mail.js) and an admin switched them on here.
+  mail_on: '0', site_url: '', digest_day: '',
+  backup_taken: '', // when a copy was last downloaded, and by whom
   receiving_address: 'Recipient: Ummay Abbas\nBuilding: Grand Address\nApartment: 3902, Creek Harbour, Tower 1\nCity/Country: Dubai/UAE'
 };
 function getSettings() {
@@ -441,7 +481,7 @@ function setSetting(key, value) {
 }
 
 // ---- unique numbering: issued from a counter that only ever goes up, so numbers are never reused ----
-const PAD = { client: 4, watch: 5, shipment: 4, admin: 2, staff: 2, courier: 2 };
+const PAD = { client: 4, watch: 5, shipment: 4, bill: 4, admin: 2, staff: 2, courier: 2 };
 const FIXED_PREFIX = { admin: 'AD-', staff: 'ST-', courier: 'CR-' };
 function formatNumber(kind, n) {
   const prefix = FIXED_PREFIX[kind] || getSettings()['prefix_' + kind];
@@ -603,11 +643,14 @@ function undoLastEvent(shipmentId) {
   return tx(() => {
     const evs = db.prepare('SELECT * FROM events WHERE shipment_id = ? ORDER BY created_at DESC, id DESC LIMIT 2').all(shipmentId);
     if (evs.length < 2) return false;
+    // A signature or a picture of the handover belongs to that update alone and goes with it. Other files stay with the shipment.
+    const files = db.prepare('SELECT filename FROM docs WHERE event_id = ? AND doc_type = ?').all(evs[0].id, F.PROOF).map((d) => d.filename);
+    db.prepare('DELETE FROM docs WHERE event_id = ? AND doc_type = ?').run(evs[0].id, F.PROOF);
     db.prepare('DELETE FROM events WHERE id = ?').run(evs[0].id);
     const prev = evs[1];
     db.prepare('UPDATE shipments SET status = ?, delivered_at = ?, signed_by = ? WHERE id = ?')
       .run(prev.status, prev.status === 'Delivered' ? prev.created_at : null, '', shipmentId);
-    return true;
+    return { files };
   });
 }
 
@@ -1295,6 +1338,32 @@ function clientTotals() {
   return { charged, spent, paid };
 }
 
+// What a watch usually cost us on each way a shipment goes, and what clients usually paid for it, worked out from the other
+// shipments whose costs are complete. `empty` names the watches here that have no price yet. For admins, beside the price boxes.
+function usualFor(shipmentId) {
+  const here = db.prepare('SELECT id, origin FROM shipments WHERE id = ?').get(shipmentId), ways = new Map();
+  const key = (from, to) => ((from || '').trim() + '>' + (to || '').trim()).toLowerCase();
+  for (const w of watchesOf(shipmentId)) {
+    const from = (here.origin || '').trim(), to = (w.dest || '').trim();
+    if (!from || !to) continue;
+    const k = key(from, to), o = ways.get(k) || { from, to, n: 0, cost: 0, paidN: 0, paid: 0, on: new Set(), empty: [] };
+    if (w.price === null || w.price === undefined) o.empty.push(w.id);
+    ways.set(k, o);
+  }
+  if (!ways.size) return [];
+  for (const s of db.prepare('SELECT id, origin, status, quote_status FROM shipments WHERE id <> ?').all(shipmentId)) {
+    const mine = watchesOf(s.id).filter((w) => ways.has(key(s.origin, w.dest)));
+    if (!mine.length) continue;
+    const c = shipmentCosts(s.id);
+    for (const w of mine) {
+      const o = ways.get(key(s.origin, w.dest));
+      if (c.total > 0 && !c.leg1Pending) { o.n++; o.cost += c.byWatch.get(w.id) || 0; o.on.add(s.id); }
+      if (w.price > 0 && !F.priceHeld(s)) { o.paidN++; o.paid += w.price; }
+    }
+  }
+  return [...ways.values()].filter((o) => o.n).map((o) => ({ from: o.from, to: o.to, ships: o.on.size, cost: o.cost / o.n, pays: o.paidN ? o.paid / o.paidN : null, empty: o.empty }));
+}
+
 // Every shipment with both sides of its money, for the admin money screen.
 function moneyBoard() {
   const ours = new Map();
@@ -1333,5 +1402,5 @@ module.exports = {
   createUser, getUser, userCount, addClientByName, clientsNamed, ownClient, settleOwners, giveWatches, partsByClient, shares, partOf, partRow, asShown, clientShipments, withClientPictures, asOwn,
   createShipment, addEvent, undoLastEvent, listShipments, listWatches, openRequests, requestsFor, getRequest, shipmentDetail, wallet,
   saveShipmentWatches, syncShipmentWatches, watchesOf, parseAcc, label, EMPTY_WATCH,
-  clientSees, chargesOf, expensesOf, legsOf, saveLeg, deleteLeg, invoicesOf, saveInvoice, deleteInvoice, shipmentCalc, shipmentCosts, syncShipmentCost, shipmentMoney, accountFor, breakdownFor, clientTotals, moneyBoard, paidByMonth, paidIn
+  clientSees, chargesOf, expensesOf, legsOf, saveLeg, deleteLeg, invoicesOf, saveInvoice, deleteInvoice, shipmentCalc, shipmentCosts, syncShipmentCost, shipmentMoney, accountFor, breakdownFor, clientTotals, moneyBoard, usualFor, paidByMonth, paidIn
 };

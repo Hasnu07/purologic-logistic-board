@@ -77,7 +77,7 @@ function clientLine(s) {
 const AREA = {
   overview: ['home', 'c-brand'], requests: ['inbox', 'c-violet'], shipments: ['truck', 'c-blue'], watches: ['watch', 'c-cyan'], clients: ['users', 'c-pink'],
   made: ['trend', 'c-green'], spend: ['wallet', 'c-amber'], costs: ['coins', 'c-green'], quotation: ['tag', 'c-green'], account: ['receipt', 'c-amber'], wallet: ['wallet', 'c-green'], docs: ['doc', 'c-violet'],
-  reports: ['chart', ''], update: ['pin', ''], users: ['gear', ''], help: ['help', ''], me: ['user', '']
+  scan: ['scan', 'c-cyan'], reports: ['chart', ''], update: ['pin', ''], users: ['gear', ''], help: ['help', ''], me: ['user', '']
 };
 const areaTone = (key) => (AREA[key] || ['', ''])[1];
 const areaIcon = (key) => (AREA[key] || ['grid'])[0];
@@ -145,7 +145,8 @@ const isBillable = (s) => !priceHeld(s) && s.cost !== null && s.cost !== undefin
 const EXPENSE_KINDS = ['Delivery cost', 'Commission', 'Customs and duties', 'Insurance', 'Supplementary charge', 'Other'];
 const EXPENSE_KINDS_ALL = [...EXPENSE_KINDS, 'Courier invoice'];
 // The kinds of paper kept with a shipment.
-const DOC_TYPES = ['Air waybill', 'Transport document', 'Authority letter', 'Proforma invoice', 'Real invoice', 'Insurance', 'Customs paper', 'Other'];
+const DOC_TYPES = ['Air waybill', 'Transport document', 'Authority letter', 'Proforma invoice', 'Real invoice', 'Insurance', 'Customs paper', 'Proof of delivery', 'Other'];
+const PROOF = 'Proof of delivery';
 // A shipment's journey, each stop once: Dubai, Belgium, Germany.
 const stops = (s) => [s.origin, s.via, s.destination].map((x) => (x || '').trim()).filter((x, i, a) => x && a.indexOf(x) === i);
 // The quotation a client is shown before we have inspected anything. The rates are ours to set
@@ -238,6 +239,13 @@ const fmtDay = (iso) => { const d = new Date(iso); return `${d.getDate()} ${MONT
 
 // Line icons from Lucide (lucide.dev, ISC licence, see THIRD-PARTY.md).
 const ICONS = {
+  mail: '<path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7"/><rect x="2" y="4" width="20" height="16" rx="2"/>',
+  scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/>',
+  pen: '<path d="m21 17-2.156-1.868A.5.5 0 0 0 18 15.5v.5a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1c0-2.545-3.991-3.97-8.5-4a1 1 0 0 0 0 5c4.153 0 4.745-11.295 5.708-13.5a2.5 2.5 0 1 1 3.31 3.284"/><path d="M3 21h18"/>',
+  history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+  globe: '<path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/>',
+  safe: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 12a9 3 0 0 0 5 2.69"/><path d="M21 9.3V5"/><path d="M3 5v14a9 3 0 0 0 6.47 2.88"/><path d="M12 12v4h4"/><path d="M13 20a5 5 0 0 0 9-3 4.5 4.5 0 0 0-4.5-4.5c-1.33 0-2.54.54-3.41 1.41L12 16"/>',
+  send: '<path d="M10.03 15.76a3 3 0 0 0-1.8-1.8l-5.71-2.08a1 1 0 0 1 .1-1.8l17-7a1 1 0 0 1 1.3 1.3l-7 17a1 1 0 0 1-1.86-.04z"/><path d="M20.7 3.3 9.34 14.66"/>',
   camera: '<path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"/><circle cx="12" cy="13" r="3"/>',
   chat: '<path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/>',
   trend: '<path d="M16 7h6v6"/><path d="m22 7-8.5 8.5-5-5L2 17"/>',
@@ -350,7 +358,7 @@ module.exports = {
   CATALOGUE_TAG, APP_NAME, pct, hello,
   STATUSES, ALL_STATUSES, LEGACY_STATUSES, CLOSED, isClosed, chipClass, toneClass, stageTone, STEP_TONES, placeTone, placeIcon, areaTone, areaIcon, areaBadge, journey, clientLine, kindTone, kindIcon, isMoving, needsAttention, avClass, fmtDay, stepOf, NEXT_STATUS,
   ACCEPTED, RECEIVED, INSPECTING, PACKING, IN_ROUTE, DELIVERED, seesInspection, isAwaiting, fmtReceived, OLD_RECEIVED, INSPECTION_TAG, say, STEPS, stepIndex, AWAIT_CONF, CONFIRMED, DECLINED, accState,
-  STEP, needsApproval, QUOTE_NONE, QUOTE_SENT, QUOTE_OK, QUOTE_NO, QUOTE_LABEL, quoteLabel, quoteChip, isBillable, priceHeld, courierNote, clientNote, sayYou, sayShared, EXPENSE_KINDS, EXPENSE_KINDS_ALL, DOC_TYPES, stops, PAY_METHODS,
+  STEP, needsApproval, QUOTE_NONE, QUOTE_SENT, QUOTE_OK, QUOTE_NO, QUOTE_LABEL, quoteLabel, quoteChip, isBillable, priceHeld, courierNote, clientNote, sayYou, sayShared, EXPENSE_KINDS, EXPENSE_KINDS_ALL, DOC_TYPES, PROOF, stops, PAY_METHODS,
   BROKER_LINE, brokerText, brokerWaiting, quoteRates, quoteFor, quotesOn,
   STD_ACCESSORIES, BRANDS, BRAND_ACCESSORIES, accessoriesFor, CONDITIONS, PAID_FROM, COURIERS, CURRENCIES, ROLE_LABEL, NO_LOGIN, noLogin, userState,
   money, fmtDate, fmtTime, fmtDT, toLocalInput, dur, fileSize, initials, route, icon, code39

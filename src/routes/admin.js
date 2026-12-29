@@ -5,6 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const multer = require('multer');
+const sharp = require('sharp');
 const D = require('../db');
 const { db } = D;
 const A = require('../auth');
@@ -12,6 +13,11 @@ const F = require('../format');
 const E = require('../export');
 const P = require('../password');
 const B = require('../board');
+const Mail = require('../mail');
+const Backup = require('../backup');
+const Bills = require('../bills');
+const History = require('../history');
+const { watchName, canFollow, tellText, tellAll } = require('../tell');
 
 const r = express.Router();
 r.use(A.requireRole('admin', 'staff', 'courier'));
@@ -161,25 +167,7 @@ function shipPictures(watches = D.listWatches()) {
   return by;
 }
 
-// ---------- a message to a client, ready to send ----------
-// Written from what that client may see themselves (D.clientShipments), so it can never carry another client's watch, a price or a cost.
-const watchName = (w) => [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' ');
-const canFollow = (u) => u.status === 'active' && !!u.last_login;
-function tellText(u, x, base) {
-  const one = x.part.mine.length === 1, on = F.isMoving(x.status) ? [x.courier, x.awb ? 'tracking number ' + x.awb : ''].filter(Boolean).join(', ') : '';
-  const out = [`Hello ${u.name},`, '', F.clientLine(x) + '.'];
-  if (on) out.push('Sent with ' + on + '.');
-  if (x.part.whole && x.status === F.AWAIT_CONF) out.push(canFollow(u) ? 'Please look at the pictures and tell us if everything is right.' : 'Is everything right for you? Then we pack ' + (one ? 'it.' : 'them.'));
-  if (x.part.mine.length) out.push('', ...x.part.mine.slice(0, 12).map((w) => '- ' + watchName(w)), ...(x.part.mine.length > 12 ? ['- and ' + (x.part.mine.length - 12) + ' more'] : []));
-  if (canFollow(u)) out.push('', 'See it here: ' + base + '/client/shipments/' + x.id);
-  return out.join('\n');
-}
-// All their open shipments in one message.
-function tellAll(u, ships, base) {
-  const open = ships.filter((x) => !F.isClosed(x.status));
-  if (!open.length) return '';
-  return [`Hello ${u.name},`, '', 'Here is where your watches are now:', '', ...open.map((x) => `${x.shipment_no}: ${F.clientLine(x)}.`), ...(canFollow(u) ? ['', 'See them here: ' + base + '/client'] : [])].join('\n');
-}
+// ---------- a message to a client, ready to send (the words are in src/tell.js) ----------
 // WhatsApp opens the right chat only for a number with its country code. Without one it asks who to send it to: better than a stranger.
 const waNumber = (phone) => { const t = s(phone).replace(/[\s().-]/g, ''), m = /^(?:\+|00)([1-9]\d{7,14})$/.exec(t); return m ? m[1] : ''; };
 const tell = (u, text) => ({ id: u.id, name: u.name, phone: waNumber(u.phone) ? u.phone : '', href: 'https://wa.me/' + waNumber(u.phone) + '?text=' + encodeURIComponent(text), text });
@@ -220,8 +208,9 @@ function todoList(open, all, requests, boss) {
   return out;
 }
 
-r.get('/', (req, res) => {
-  const boss = req.user.role === 'admin', all = D.listShipments(), watches = D.listWatches(), requests = D.openRequests(), month = monthStart();
+// Every shipment that is still open, with how long it has stood at its step. Home shows it, the morning email is made from it.
+function standing() {
+  const all = D.listShipments(), watches = D.listWatches(), requests = D.openRequests();
   // When each shipment came to the step it is at now. On the way counts from the day it left, not from the last update.
   const since = new Map();
   for (const e of db.prepare('SELECT shipment_id sid, status, created_at at FROM events ORDER BY created_at, id').all()) {
@@ -233,6 +222,12 @@ r.get('/', (req, res) => {
     const mine = watches.filter((w) => w.id === x.id), days = daysSince((since.get(x.id) || { at: x.collected_at }).at);
     return { ...x, days, late: F.isMoving(x.status) && days >= LATE_DAYS, worth: sum(mine, (w) => w.value || 0), pics: [...new Set(mine.map((w) => thumbs.get(w.watch_row_id)).filter(Boolean).map((p) => p.id))] };
   }).sort((a, b) => b.late - a.late || b.days - a.days);
+  return { all, watches, requests, open };
+}
+r.todoFor = (boss) => { const x = standing(); return todoList(x.open, x.all, x.requests, boss); };
+
+r.get('/', (req, res) => {
+  const boss = req.user.role === 'admin', month = monthStart(), { all, watches, requests, open } = standing();
   const places = [['incoming', 'Incoming', 'coming to you'], ['received', 'Received', 'being checked'], ['stock', 'In stock', 'client to answer'], ['ready', 'Ready to deliver', 'pack and send'], ['moving', 'On the way', 'left you'], ['delivered', 'Delivered', 'handed over']]
     .map(([key, name, short]) => { const on = watches.filter((w) => placeOf(w) === key); return { key, name, short, n: on.length, worth: sum(on, (w) => w.value || 0) }; });
   const care = places.filter((p) => !['incoming', 'delivered'].includes(p.key));
@@ -512,7 +507,8 @@ r.get('/shipments/:id', (req, res, next) => {
     const u = D.getUser(id), x = u && D.clientShipments(u).map(D.asShown).find((y) => y.id === d.sh.id);
     return x ? tell(u, tellText(u, x, siteOf(req))) : null;
   }).filter(Boolean);
-  res.render('shipment', { title: d.sh.watch_label, nav: 'shipments', ...d, tells, staffView: true, tally: deleteTally(d.sh.id), labels: costLabels() });
+  const boss = req.user.role === 'admin' && !d.focus;
+  res.render('shipment', { title: d.sh.watch_label, nav: 'shipments', ...d, bills: boss ? Bills.forShipment(d.sh.id) : [], usual: boss ? D.usualFor(d.sh.id) : [], tells, staffView: true, tally: deleteTally(d.sh.id), labels: costLabels() });
 });
 
 r.get('/shipments/:id/edit', editor, (req, res, next) => {
@@ -546,9 +542,20 @@ r.post('/shipments/:id/edit', editor, (req, res, next) => {
 });
 
 // ---------- tracking updates ----------
-r.post('/shipments/:id/events', docUpload.array('files', 6), (req, res, next) => {
+// A signature drawn on the phone arrives as text. It is read and drawn again here, so what is kept is always a plain picture.
+async function inkFile(text) {
+  const m = /^data:image\/png;base64,([A-Za-z0-9+/=]{100,900000})$/.exec(typeof text === 'string' ? text : '');
+  if (!m) return null;
+  const filename = crypto.randomBytes(16).toString('hex') + '.png';
+  try {
+    const info = await sharp(Buffer.from(m[1], 'base64'), { limitInputPixels: 6e6 }).flatten({ background: '#ffffff' }).resize({ width: 900, withoutEnlargement: true }).png().toFile(path.join(D.UPLOADS, filename));
+    return { filename, mimetype: 'image/png', size: info.size, originalname: 'signature', proof: 'Signature' };
+  } catch { return null; }
+}
+r.post('/shipments/:id/events', docUpload.fields([{ name: 'files', maxCount: 6 }, { name: 'handover', maxCount: 2 }]), async (req, res, next) => {
+  const sent = req.files || {}, signer = s(req.body.signed_by), ink = s(req.body.status) === F.DELIVERED ? await inkFile(req.body.signature) : null;
   const sh = getShipment(req);
-  const files = req.files || [];
+  const files = [...(sent.files || []), ...(sent.handover || []).map((f) => ({ ...f, proof: 'Picture of the handover' })), ...(ink ? [{ ...ink, proof: signer ? 'Signature of ' + signer.slice(0, 80) : 'Signature' }] : [])];
   if (!sh) { files.forEach((f) => removeFile(f.filename)); return next(); }
   const status = s(req.body.status);
   const fromPortal = s(req.body.back) === 'update';
@@ -574,8 +581,8 @@ r.post('/shipments/:id/events', docUpload.array('files', 6), (req, res, next) =>
     const eventId = D.addEvent(sh.id, { status, location: s(req.body.location), note: s(req.body.note), signed_by: s(req.body.signed_by) }, req.user.name);
     // Anything attached is kept with this update and listed with the shipment's documents.
     for (const f of files) {
-      db.prepare('INSERT INTO docs(shipment_id, event_id, name, filename, mime, size, created_at) VALUES(?,?,?,?,?,?,?)')
-        .run(sh.id, eventId, path.parse(f.originalname).name.slice(0, 120) || status, f.filename, f.mimetype, f.size, D.now());
+      db.prepare('INSERT INTO docs(shipment_id, event_id, name, filename, mime, size, doc_type, created_at) VALUES(?,?,?,?,?,?,?,?)')
+        .run(sh.id, eventId, f.proof || path.parse(f.originalname).name.slice(0, 120) || status, f.filename, f.mimetype, f.size, f.proof ? F.PROOF : 'Other', D.now());
     }
     const n = files.length;
     res.flash(`Done: ${sh.shipment_no} is now ${F.say(status)}${n ? `, with ${n} file${n === 1 ? '' : 's'} attached` : ''}. The client can see it.`);
@@ -630,14 +637,18 @@ r.post('/shipments/:id/approved', admin, (req, res, next) => {
 r.post('/shipments/:id/events/undo', editor, (req, res, next) => {
   const sh = getShipment(req);
   if (!sh) return next();
-  res.flash(D.undoLastEvent(sh.id) ? 'Last update removed.' : 'There is no update to remove.');
+  const undone = D.undoLastEvent(sh.id);
+  if (undone) undone.files.forEach(removeFile);
+  res.flash(undone ? 'Last update removed.' : 'There is no update to remove.');
   res.redirect(`/admin/shipments/${sh.id}`);
 });
+
+r.get('/scan', (req, res) => res.render('admin/scan', { title: 'Scan a label', nav: 'scan' }));
 
 // Phone-sized update portal for couriers and staff on the move.
 r.get('/update', (req, res) => {
   const w = s(req.query.w);
-  const found = w ? D.listShipments({ q: w })[0] : null;
+  const hits = w ? D.listShipments({ q: w }) : [], found = hits.find((x) => x.shipment_no.toLowerCase() === w.toLowerCase()) || hits[0] || null;
   const recent = db.prepare(`SELECT e.*, s.watch_no, s.id AS sid FROM events e JOIN shipments s ON s.id = e.shipment_id
     WHERE e.by_name = ? ORDER BY e.created_at DESC, e.id DESC LIMIT 6`).all(req.user.name);
   res.render('admin/update', { title: 'Post an update', nav: 'update', w, found, recent });
@@ -1190,6 +1201,11 @@ r.get('/shipments/:id/print', (req, res, next) => {
 });
 
 // ---------- watches ----------
+r.get('/watches/:id', (req, res, next) => {
+  const h = History.forTeam(Number(req.params.id));
+  if (!h) return next();
+  res.render('watch', { title: 'History of ' + h.w.watch, nav: 'watches', staffView: true, ...h });
+});
 r.get('/watches', (req, res) => {
   const q = s(req.query.q);
   const allRows = D.listWatches({ q });
@@ -1298,7 +1314,7 @@ r.get('/clients/:id', admin, (req, res, next) => {
   for (const x of ships) { const seen = new Set(); x.pics = watches.filter((w) => w.sid === x.id && w.thumb && !seen.has(w.thumb.id) && seen.add(w.thumb.id)).map((w) => w.thumb); }
   const account = D.accountFor(u.id, ships), said = tellAll(u, ships, siteOf(req));
   const tab = ['shipments', 'watches', 'files', 'money'].includes(req.query.tab) ? req.query.tab : 'shipments';
-  res.render('admin/client', { title: u.name, nav: 'clients', u, tell: said ? tell(u, said) : null, tab, ships, watches, docs, photos, account, wallet: D.wallet(u.id),
+  res.render('admin/client', { title: u.name, nav: 'clients', u, bills: tab === 'money' ? ships.flatMap((x) => Bills.forShipment(x.id).filter((o) => o.client.id === u.id).map((o) => ({ ...o, sid: x.id, no: x.shipment_no }))) : [], tell: said ? tell(u, said) : null, tab, ships, watches, docs, photos, account, wallet: D.wallet(u.id),
     active: ships.filter((x) => !F.isClosed(x.status)).length, moving: watches.filter((w) => !F.isClosed(w.status)).length, spent: sum(ships, (x) => x.spent), shared: ships.some((x) => !x.part.whole) });
 });
 
@@ -1401,10 +1417,24 @@ r.get('/spend', admin, (req, res) => {
   for (const k of kinds) k.pct = all ? Math.round((k.total / all) * 100) : 0;
   const total = sum(ships, (x) => x.costs.total), paid = sum(ships, (x) => x.costs.paid);
   res.render('admin/spend', { title: open ? 'Costs of ' + open.shipment_no : who ? 'Costs of ' + who.name : 'Costs', nav: 'spend', q, byClient, people, found: found.length, who, editing: who ? (who.ships.find((x) => x.ship.id === Number(req.query.edit) && x.watches.length) || { ship: { id: 0 } }).ship.id : 0, peopleCount: new Set(ships.flatMap((x) => x.owners.map((o) => o.id))).size, loc, show, places, rows, hits: hits.length, open, kinds, labels: costLabels(), rates: rates(),
-    bill: open ? D.shipmentMoney(open.id, { expenses: true }) : null,
+    bill: open ? D.shipmentMoney(open.id, { expenses: true }) : null, bills: open ? Bills.forShipment(open.id) : [], usual: open ? D.usualFor(open.id) : [],
     newer: at > 0 ? ships[at - 1] : null, older: at >= 0 ? ships[at + 1] || null : null,
     clients: db.prepare("SELECT id, name, number FROM users WHERE role = 'client' ORDER BY name COLLATE NOCASE").all(),
     totals: { total, paid, left: total - paid, ships: ships.length, topay: ships.filter((x) => x.costs.unpaid).length, nofile: ships.filter((x) => x.costs.noFile).length } });
+});
+
+// ---------- invoices for the clients ----------
+r.post('/bills', admin, (req, res) => {
+  const b = Bills.make(Number(req.body.client_id), Number(req.body.shipment_id), req.user.name);
+  res.flash(b ? `Invoice ${b.bill_no} is ready. ${b.to.name} can see it.` : 'There is no agreed price to make an invoice from yet.', b ? 'ok' : 'err');
+  res.redirect(backTo(req, '/admin/costs'));
+});
+r.post('/bills/:id/cancel', admin, (req, res, next) => {
+  const b = Bills.get(Number(req.params.id));
+  if (!b) return next();
+  db.prepare('UPDATE bills SET void = 1 WHERE id = ?').run(b.id);
+  res.flash(`Invoice ${b.bill_no} is cancelled. The client does not see it any more.`);
+  res.redirect(backTo(req, '/admin/costs'));
 });
 
 // Edit on a client's costs page: what their own watches on one shipment are worth, what the broker gets, and what they pay.
@@ -1732,6 +1762,8 @@ function usersView(req, res, extra = {}, status = 200) {
   res.status(status).render('admin/users', {
     title: 'Team and settings', nav: 'users', role, q, rows, counts, sessions, currentSession: req.sessionId,
     online: new Set(sessions.filter((x) => A.isOnline(x.last_seen)).map((x) => x.user_id)).size,
+    mail: { set: Mail.isSet(), on: Mail.isOn(), from: process.env.MAIL_FROM || '', last: db.prepare('SELECT m.*, u.name FROM mails m LEFT JOIN users u ON u.id = m.user_id ORDER BY m.id DESC LIMIT 8').all() },
+    copies: Backup.list(), taken: (() => { try { return JSON.parse(D.getSettings().backup_taken); } catch { return null; } })(),
     numbering: D.numbering(), error: null, v: { role: s(req.query.add) }, ...extra
   });
 }
@@ -1824,6 +1856,25 @@ r.post('/sessions/:id/end', admin, (req, res) => {
   res.redirect(s(req.body.back).startsWith('/admin/users/') ? s(req.body.back) : '/admin/users');
 });
 
+// ---------- a copy of everything, and emails (admin only) ----------
+// "export" is in the address on purpose: pages never load such a link ahead of time.
+r.get('/backup/export.zip', admin, (req, res, next) => { Backup.download(res, req.user.name).catch(next); });
+
+r.post('/mail', admin, (req, res) => {
+  const on = req.body.on === '1';
+  if (on && !Mail.isSet()) { res.flash('Emails are not set up yet.', 'err'); return res.redirect('/admin/users#emails'); }
+  if (on) { Mail.forget(); D.setSetting('site_url', res.locals.site); }
+  D.setSetting('mail_on', on ? '1' : '0');
+  res.flash(on ? 'Emails are on. Clients hear about the next step of their watches.' : 'Emails are off. Nothing is sent.');
+  res.redirect('/admin/users#emails');
+});
+r.post('/mail/test', admin, async (req, res) => {
+  if (!Mail.isSet() || !Mail.canMail(req.user)) res.flash('That needs a working email address on your own account.', 'err');
+  else if (await Mail.send(req.user, 'test', 'A test from your board', 'Hello ' + req.user.name + ',\n\nEmails from your board work.')) res.flash('Sent to ' + req.user.email + '. Look in your inbox, and in spam.');
+  else res.flash('It could not be sent. The reason is in the list below.', 'err');
+  res.redirect('/admin/users#emails');
+});
+
 r.post('/settings', admin, (req, res) => {
   const prefix = (v, fallback) => s(v).toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 6) || fallback;
   D.setSetting('prefix_client', prefix(req.body.prefix_client, 'CL-'));
@@ -1832,6 +1883,7 @@ r.post('/settings', admin, (req, res) => {
   if (F.CURRENCIES.includes(req.body.currency)) D.setSetting('currency', req.body.currency);
   if (s(req.body.company_name)) D.setSetting('company_name', s(req.body.company_name).slice(0, 60));
   D.setSetting('sender_address', s(req.body.sender_address).slice(0, 400));
+  if (req.body.bill_note !== undefined) D.setSetting('bill_note', s(req.body.bill_note).slice(0, 600));
   if (req.body.receiving_address !== undefined) D.setSetting('receiving_address', s(req.body.receiving_address).slice(0, 400));
   const fxEur = num(req.body.fx_eur_to_usd);
   if (fxEur !== null && fxEur > 0) D.setSetting('fx_eur_to_usd', String(fxEur));

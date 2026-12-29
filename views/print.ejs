@@ -24,6 +24,7 @@
       <p class="pk">From</p>
       <div style="line-height:1.45;white-space:pre-line"><strong><%= settings.company_name %></strong>
 <%= settings.sender_address || '[Add your sender address in Team and settings]' %></div>
+      <div class="label-qr"><%- qr(site + '/s/' + encodeURIComponent(sh.shipment_no)) %><span>Scan to open this shipment</span></div>
       <%- code39(sh.shipment_no) %>
       <div class="barcode-text"><%= sh.shipment_no %> · <%= watches.map((w) => w.watch_no).join(' · ') %></div>
       <% if (watches.length > 1) { %><div style="font-size:13px;color:#444;margin-top:4px"><strong style="color:#111"><%= watches.length %> watches</strong> in this shipment · one sheet each below</div><% } %>
@@ -51,7 +52,7 @@
             <%= accessories.filter((a) => a.ok).map((a) => a.label).join(' · ') || 'None recorded' %>
             <% const missing = accessories.filter((a) => !a.ok).map((a) => a.label); if (missing.length) { %><br><span style="color:#444">Not included: <%= missing.join(', ').toLowerCase() %></span><% } %>
           </td></tr>
-          <tr><th>Shipment cost</th><td class="b"><%= sh.cost === null ? 'To be confirmed' : cur + ' ' + sh.cost.toLocaleString('en-US', { minimumFractionDigits: 2 }) %><%= watches.length > 1 ? ' · for all ' + watches.length + ' watches' : '' %></td></tr>
+          <% if (user.role !== 'courier') { %><tr><th>Shipment cost</th><td class="b"><%= sh.cost === null ? 'To be confirmed' : cur + ' ' + sh.cost.toLocaleString('en-US', { minimumFractionDigits: 2 }) %><%= watches.length > 1 ? ' · for all ' + watches.length + ' watches' : '' %></td></tr><% } %>
           <tr><th>Courier · AWB</th><td><%= [sh.courier, sh.awb, w.insurance].filter(Boolean).join(' · ') || '—' %></td></tr>
           <tr><th>Received</th><td><%= fmtDate(sh.collected_at) %> · <%= fmtTime(sh.collected_at) %><%= first && first.location ? ' · ' + first.location : '' %></td></tr>
           <tr><th>Route</th><td><%= [sh.origin, w.dest || sh.destination].filter(Boolean).join(' to ') || '—' %></td></tr>

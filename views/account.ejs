@@ -10,6 +10,14 @@
   <div><button class="btn btn-primary">Save password</button></div>
   <p class="hint">Saving a new password signs out your other devices.</p>
 </form>
+<% if (mailOn && !user.must_change && user.role !== 'courier') { const isClient = user.role === 'client', on = isClient ? user.mail_ok : user.digest; %>
+<form class="tile stack" id="mail" method="post" action="/account/mail" style="padding:28px;max-width:560px">
+  <div class="row" style="flex-wrap:nowrap;gap:14px"><span class="ico c-violet"><%- icon('mail', 22, 2) %></span><div class="grow"><h2><%= isClient ? 'Emails about your watches' : 'Your list each morning' %></h2>
+  <p class="hint"><%= isClient ? 'We write when they arrive, when we need your answer, when they leave and when they are delivered.' : 'One email at eight with what is late, not paid or waiting. Nothing to do, no email.' %></p></div></div>
+  <input type="hidden" name="on" value="<%= on ? '0' : '1' %>">
+  <div class="row between"><span class="b"><%= on ? 'They are on' : 'They are off' %></span><button class="btn <%= on ? '' : 'btn-dark' %>"><%= on ? 'Switch them off' : 'Switch them on' %></button></div>
+</form>
+<% } %>
 <% if (!user.must_change) { %>
 <div class="tile" id="phone" style="padding:28px;max-width:560px"><%- include('partials/getapp') %></div>
 <% } %>

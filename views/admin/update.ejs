@@ -8,6 +8,8 @@
     <button aria-label="Find the watch" class="rb" style="top:6px;right:8px;position:absolute;width:44px;height:44px"><%- icon('search', 20) %></button>
   </form>
 
+  <a class="btn btn-wide" href="/admin/scan" style="min-height:52px"><%- icon('scan', 20, 2) %>Scan the label</a>
+
   <% if (w && !found) { %><div class="flash flash-err">No watch matches “<%= w %>”. Check the number on the watch sheet.</div><% } %>
   <% if (found) { %>
   <div class="tile row" style="flex-wrap:nowrap;gap:16px">
@@ -26,7 +28,8 @@
     </fieldset>
     <div><label class="lb" for="u-where" style="font-size:15px">Location</label><input id="u-where" name="location" class="in" placeholder="Lisbon, Rua Augusta" style="height:52px"></div>
     <div><label class="lb" for="u-note" style="font-size:15px">Note for the client, optional</label><input id="u-note" name="note" class="in" style="height:52px"></div>
-    <div><label class="lb" for="u-sign" style="font-size:15px">Signed by, when delivered</label><input id="u-sign" name="signed_by" class="in" placeholder="Name of the person who signed" style="height:52px"></div>
+    <div class="stack" data-when-delivered style="gap:16px"><div><label class="lb" for="u-sign" style="font-size:15px">Who took it</label><input id="u-sign" name="signed_by" class="in" placeholder="Name of the person who signed" style="height:52px"></div>
+    <%- include('../partials/handover', { id: 'u' }) %></div>
     <div><label class="lb" for="u-files" style="font-size:15px">Attach images or PDFs, optional</label><input id="u-files" name="files" class="in" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple style="height:52px"></div>
     <button class="btn btn-primary btn-wide" style="min-height:60px;font-size:18px">Post update</button>
     <p class="hint" style="text-align:center">Time tracker restarts when you post. <a class="b" href="/admin/shipments/<%= found.id %>">Open the full watch page</a></p>

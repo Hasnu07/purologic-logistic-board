@@ -8,6 +8,8 @@ const D = require('../db');
 const { db } = D;
 const A = require('../auth');
 const F = require('../format');
+const Bills = require('../bills');
+const History = require('../history');
 const B = require('../board');
 
 const r = express.Router();
@@ -288,6 +290,13 @@ r.get('/shipments/:id', (req, res, next) => {
     events: d.events.map((e) => ({ ...e, note: F.clientNote(e.note) })), sh: D.asOwn(shown, req.user), adminValue: null, watches: mine, bill: billFor(d.sh, part) });
 });
 
+// One watch of theirs: every time it was with us.
+r.get('/watches/:id', (req, res, next) => {
+  const h = History.forClient(req.ships, Number(req.params.id));
+  if (!h) return next();
+  res.render('watch', { title: 'History of ' + h.w.watch, nav: 'shipments', staffView: false, ...h });
+});
+
 // ---- approving the costs ----
 // Nothing moves past the inspection until the client has answered this.
 function decide(req, res, next, accept) {
@@ -335,7 +344,7 @@ r.get('/account', (req, res) => {
     ...account.payments.map((p) => ({ at: p.received_at, what: 'Payment received' + (p.note ? ', ' + p.note : ''), method: p.method, ref: p.reference || p.shipment_no || '', amount: p.amount }))
   ].sort((a, b) => b.at.localeCompare(a.at));
   res.render('client/account', {
-    title: 'Costs and payments', nav: 'account', account, rows, billedRows, watchLines, ledger,
+    title: 'Costs and payments', nav: 'account', bills: Bills.forClient(req.user.id), account, rows, billedRows, watchLines, ledger,
     awaiting: rows.filter((x) => x.part.whole && x.quote_status === F.QUOTE_SENT),
     wallet: D.wallet(req.user.id),
     byMethod: Object.entries(ledger.reduce((m, l) => { m[l.method] = (m[l.method] || 0) + l.amount; return m; }, {})).sort((a, b) => b[1] - a[1])

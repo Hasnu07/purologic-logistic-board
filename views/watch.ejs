@@ -1,0 +1,33 @@
+<%- include('partials/top') %>
+<%
+  const name = [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' '), came = (t) => t.watch.accessories.filter((a) => accState(a) === 'yes').map((a) => a.label);
+  const shipHref = (t) => (staffView ? '/admin/shipments/' : '/client/shipments/') + t.sid + '#watch-' + t.watch.id, now = trips[0];
+  const facts = [['Brand', w.brand === 'Other' ? '' : w.brand], ['Reference', w.reference], ['Serial', w.serial], ['Watch date', w.watch_date], ['Watch no.', w.watch_no], ['Condition', now.watch.condition]].filter((x) => x[1]);
+%>
+<nav class="crumbs" aria-label="Breadcrumb"><a href="<%= staffView ? '/admin/watches' : '/client/shipments' %>"><%= staffView ? 'Watches' : 'My shipments' %></a><%- icon('right', 16, 2.2) %><span>History</span></nav>
+<section class="tile hist-top">
+  <span class="hist-pic"><% if (cover) { %><img src="/files/photo/<%= cover.id %>?w=640" alt="<%= name %>"><% } else { %><%- icon('watch', 44, 1.4) %><% } %></span>
+  <div class="stack" style="gap:16px;min-width:0">
+    <div><h1><%= name %></h1><p class="sub"><%= trips.length === 1 ? 'With us once' : 'With us ' + trips.length + ' times' %></p></div>
+    <dl class="facts"><% facts.forEach(([k, v]) => { %><div><dt><%= k %></dt><dd><%= v %></dd></div><% }) %></dl>
+    <div class="row noprint"><button type="button" class="btn btn-dark" data-printpage><%- icon('print', 18, 2) %>Save as PDF or print</button></div>
+    <p class="hint noprint">There is no price on this page, so you can give it to a buyer.</p>
+  </div>
+</section>
+<% trips.forEach((t) => { const got = came(t); %>
+<section class="tile stack hist-trip">
+  <div class="row between"><h2><%= [t.from, t.to].filter(Boolean).join(' to ') || t.shipment_no %></h2><span class="<%= chipClass(t.status) %>"><%= staffView ? say(t.status) : sayShared(t.status) %></span></div>
+  <p class="small muted" style="margin-top:-8px"><a class="b" href="<%= shipHref(t) %>"><%= t.shipment_no %></a><% if (t.courier) { %>, <%= t.courier %><% } %><% if (t.awb) { %>, <%= t.awb %><% } %><% if (staffView) { %><span class="noprint">, <%= t.watch.owner_name %></span><% } %></p>
+  <ol class="hist-steps"><% t.steps.forEach((e) => { %><li class="<%= stageTone(e.status) %>"><i class="dot"></i><b><%= staffView ? say(e.status) : sayShared(e.status) %></b><span class="muted"><%= fmtDate(e.at) %></span></li><% }) %></ol>
+  <% if (t.signed_by) { %><p class="small muted">Signed by <%= t.signed_by %></p><% } %>
+  <% if (t.watch.condition || got.length) { %><dl class="facts" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">
+    <% if (t.watch.condition) { %><div><dt>Condition</dt><dd><%= t.watch.condition %><% if (t.watch.condition_note) { %><span class="small muted" style="display:block;font-weight:500"><%= t.watch.condition_note %></span><% } %></dd></div><% } %>
+    <% if (got.length) { %><div><dt>Came with it</dt><dd><%= got.join(', ') %></dd></div><% } %></dl><% } %>
+  <% if (t.photos.length) { %><div class="photos"><% t.photos.forEach((p) => { %><%- include('partials/photo', { p: { ...p, label: p.label === INSPECTION_TAG ? 'Inspection' : p.label || (p.accessory === INSPECTION_TAG ? 'Inspection' : p.accessory) }, canEdit: false }) %><% }) %></div><% } %>
+  <% if (t.docs.length) { %><div class="noprint"><h3 style="margin-bottom:6px">Papers</h3><% t.docs.forEach((d) => { %><%- include('partials/filerow', { d, canEdit: false }) %><% }) %></div><% } %>
+</section>
+<% }) %>
+<p class="small muted onlyprint"><%= settings.company_name %>, <%= fmtDate(new Date().toISOString()) %></p>
+<%- include('partials/mid') %>
+<div class="panel"><h2>About this page</h2><p class="hint"><%= w.serial ? 'Every shipment with the serial ' + w.serial + ' is listed here, the newest first.' : 'This watch has no serial number yet. Once it has one, its other shipments show here too.' %></p></div>
+<%- include('partials/bottom') %>

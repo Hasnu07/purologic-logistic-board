@@ -1,0 +1,16 @@
+<%
+  // The invoices for the clients on a shipment, one press each (wants bills, back). Admins only.
+%>
+<% if (bills.length) { %>
+<div class="bills" id="bills">
+  <div><h3>Invoice for the client</h3><p class="hint">A PDF with the logo and the price they agreed to. They can open it on their Costs page.</p></div>
+  <% bills.forEach((o) => { %>
+  <div class="bill-r">
+    <span class="grow"><b><%= o.client.name %></b><span class="small muted" style="display:block"><%= o.bill ? o.bill.bill_no + ', ' + money(o.bill.total, o.bill.currency) + ', made ' + fmtDate(o.bill.created_at) : money(o.total, cur) + ', no invoice yet' %></span><% if (o.old) { %><span class="small care" style="display:block"><%= o.ready ? 'The price is ' + money(o.total, cur) + ' now. Make a new one.' : 'The price was taken back. Cancel this one, or agree a new price.' %></span><% } %></span>
+    <% if (o.bill) { %><a class="btn btn-sm" href="/files/bill/<%= o.bill.id %>" data-view="Invoice <%= o.bill.bill_no %>" data-kind="pdf" target="_blank" rel="noopener"><%- icon('receipt', 16, 2) %>Open</a>
+    <form method="post" action="/admin/bills/<%= o.bill.id %>/cancel" data-confirm="Cancel invoice <%= o.bill.bill_no %>? <%= o.client.name %> stops seeing it. Its number is not used again." data-yes="Yes, cancel it"><input type="hidden" name="back" value="<%= back %>"><button class="btn btn-sm">Cancel it</button></form><% } %>
+    <% if (o.ready && (!o.bill || o.old)) { %><form method="post" action="/admin/bills"><input type="hidden" name="client_id" value="<%= o.client.id %>"><input type="hidden" name="shipment_id" value="<%= billShip %>"><input type="hidden" name="back" value="<%= back %>"><button class="btn btn-sm btn-dark"><%= o.bill ? 'Make a new one' : 'Make the invoice' %></button></form><% } %>
+  </div>
+  <% }) %>
+</div>
+<% } %>

@@ -12,6 +12,7 @@
   <% if (bill.hasPrice && bill.unpriced.length) { %><div class="note note-amber"><div><span class="t"><%= bill.unpriced.length %> watch<%= bill.unpriced.length === 1 ? ' has' : 'es have' %> no price yet</span><div class="s">Their cost is counted, but nothing is coming in for them.</div></div></div><% } %>
   <% if (costs.leg1Pending) { %><div class="note note-amber"><div><span class="t">The first trip has no amount yet</span><div class="s">What you made will be less once you type it above.</div></div></div><% } %>
   <% if (fixed) { %><p class="small muted" style="margin:0">The client approved this price. <a class="b" href="/admin/shipments/<%= ship.id %>#price">Reopen it</a> to change it.</p><% } %>
+  <%- include('usual', { usual: locals.usual, fixed }) %>
   <form class="stack" method="post" action="/admin/shipments/<%= ship.id %>/price" data-made-form="<%= cur %>" data-spent="<%= bill.spent %>" style="gap:14px">
     <input type="hidden" name="back" value="costs">
     <div class="broker made">
@@ -32,4 +33,5 @@
     </div>
     <% if (!fixed) { %><div class="row"><button class="btn btn-dark">Save what the client pays</button><span class="small muted" data-made-note aria-live="polite"><%= ship.quote_status === QUOTE_SENT ? 'The price is with the client. Saving takes it back, so send it again.' : '' %></span></div><% } %>
   </form>
+  <%- include('bills', { bills: locals.bills || [], billShip: ship.id, back: '/admin/spend?open=' + ship.id + '#made' }) %>
 </section>

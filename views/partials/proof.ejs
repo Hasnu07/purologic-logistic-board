@@ -1,0 +1,5 @@
+<%
+  // The signature and the picture taken at the door (wants docs). Shows nothing when there are none, or when this person may not see them.
+  const got = (locals.docs || []).filter((d) => d.doc_type === PROOF && d.mime !== 'application/pdf');
+%>
+<% if (got.length) { %><div class="proof" aria-label="Proof of delivery"><% got.slice().reverse().forEach((d) => { %><a href="/files/doc/<%= d.id %>" data-view="<%= d.name %>" data-kind="image" target="_blank" rel="noopener"><img src="/files/doc/<%= d.id %>" alt="<%= d.name %>" loading="lazy"><span><%= d.name %></span></a><% }) %></div><% } %>

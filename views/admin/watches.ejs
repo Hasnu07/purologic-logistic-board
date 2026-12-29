@@ -131,7 +131,7 @@
     <div><dt>Client</dt><dd><%= watch.client_no %></dd></div>
     <div><dt>Accessories</dt><dd><%= detail.accOk %> of <%= detail.accAll %></dd></div>
   </dl>
-  <div class="row"><a class="btn btn-dark" href="/admin/shipments/<%= watch.id %>">Open details</a><a class="btn" style="padding:0 14px" href="/admin/shipments/<%= watch.id %>/print?auto=1" target="_blank" rel="noopener"><%- icon('print') %>Print sheet</a></div>
+  <div class="row"><a class="btn btn-dark" href="/admin/shipments/<%= watch.id %>">Open details</a><a class="btn" style="padding:0 14px" href="/admin/shipments/<%= watch.id %>/print?auto=1" target="_blank" rel="noopener"><%- icon('print') %>Print sheet</a><a class="btn" style="padding:0 14px" href="/admin/watches/<%= watch.watch_row_id %>"><%- icon('history', 18, 2) %>History</a></div>
 </div>
 <% } %>
 <div class="tile"><div class="b small">Next watch number</div><div class="t-big" style="font-size:38px;margin:4px 0"><%= numbering.watch.next %></div><div class="small b">Issued for every watch added, never reused</div></div>

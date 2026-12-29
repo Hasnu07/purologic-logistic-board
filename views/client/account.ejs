@@ -24,6 +24,16 @@
 </section>
 <% } %>
 
+<% if (bills.length) { %>
+<section class="tile stack" id="invoices" style="padding:26px 28px;gap:14px">
+  <h2>Your invoices</h2>
+  <% bills.forEach((b) => { %>
+  <div class="bill-r"><span class="grow"><b><%= b.bill_no %></b><span class="small muted" style="display:block"><%= b.shipment_no %>, <%= fmtDate(b.created_at) %></span></span><b class="nowrap"><%= money(b.total, b.currency) %></b>
+    <a class="btn btn-sm" href="/files/bill/<%= b.id %>" data-view="Invoice <%= b.bill_no %>" data-kind="pdf" target="_blank" rel="noopener"><%- icon('receipt', 16, 2) %>Open</a></div>
+  <% }) %>
+</section>
+<% } %>
+
 <section class="tile stack" style="padding:26px 24px">
   <div class="row between" style="padding:0 6px"><h2>Cost by shipment</h2><span class="small muted b">Total <%= money(account.billed, cur) %></span></div>
   <% if (!rows.length) { %><p class="small muted" style="padding:0 6px">You have not sent a shipment with us yet.</p><% } else { %>

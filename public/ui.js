@@ -391,6 +391,7 @@
   ['dragover', 'drop'].forEach(function (ev) { window.addEventListener(ev, function (e) { if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') !== -1) e.preventDefault(); }); });
   $$('[data-drop]').forEach(function (box) { var i = box.querySelector('input[type="file"]'); if (i) dropOn(box, i); });
   $$('input[type="file"]').forEach(function (input) {
+    if (input.hasAttribute('data-plain')) return; // the page has a button of its own for it
     // A one-tap "attach" button sends as soon as the files are chosen.
     if (input.hasAttribute('data-autosubmit')) {
       input.addEventListener('change', function () {
@@ -469,6 +470,32 @@
     leaving = false;
     $$('form').forEach(function (f) { f._sent = false; f._confirmed = false; });
     $$('.busy').forEach(function (b) { b.classList.remove('busy'); b.removeAttribute('aria-busy'); });
+  });
+
+  // ---- the usual price of a route goes into the boxes that are still empty; nothing is saved until the form is ----
+  $$('[data-usual]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var n = 0, last = null;
+      b.getAttribute('data-for').split(',').forEach(function (id) {
+        var i = document.querySelector('input[name="price_' + id + '"]');
+        if (i && !i.disabled && i.value === '') { i.value = b.getAttribute('data-usual'); i.dispatchEvent(new Event('input', { bubbles: true })); n++; last = i; }
+      });
+      toast(n ? 'Filled in. Press Save to keep it.' : 'Every box has a price already'); if (last) last.focus();
+    });
+  });
+
+  // ---- a page that can be saved as PDF: on white, with every picture there ----
+  $$('[data-printpage]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var root = document.documentElement, dark = !root.classList.contains('light');
+      var pics = $$('.left img').map(function (i) { i.loading = 'eager'; return i.complete ? null : new Promise(function (ok) { i.onload = i.onerror = ok; setTimeout(ok, 6000); }); });
+      b.classList.add('busy');
+      Promise.all(pics).then(function () {
+        b.classList.remove('busy');
+        if (dark) { root.classList.add('light'); window.addEventListener('afterprint', function () { root.classList.remove('light'); }, { once: true }); }
+        setTimeout(function () { window.print(); }, 60);
+      });
+    });
   });
 
   // ---- long forms warn before unsaved work is lost ----

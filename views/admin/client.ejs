@@ -88,6 +88,11 @@
   </div>
   <div><button class="btn btn-dark">Save payment</button></div>
 </form>
+<% if (bills.length) { %><section class="tile stack bills" id="bills"><div><h2>Their invoices</h2><p class="hint">A PDF with the logo and the price they agreed to. They can open it on their Costs page.</p></div>
+  <% bills.forEach((o) => { const back = '/admin/clients/' + u.id + '?tab=money#bills'; %><div class="bill-r"><span class="grow"><b><%= o.no %></b><span class="small muted" style="display:block"><%= o.bill ? o.bill.bill_no + ', ' + money(o.bill.total, o.bill.currency) + ', made ' + fmtDate(o.bill.created_at) : money(o.total, cur) + ', no invoice yet' %></span><% if (o.old && o.ready) { %><span class="small care" style="display:block">The price is <%= money(o.total, cur) %> now. Make a new one.</span><% } %></span>
+    <% if (o.bill) { %><a class="btn btn-sm" href="/files/bill/<%= o.bill.id %>" data-view="Invoice <%= o.bill.bill_no %>" data-kind="pdf" target="_blank" rel="noopener"><%- icon('receipt', 16, 2) %>Open</a><% } %>
+    <% if (o.ready && (!o.bill || o.old)) { %><form method="post" action="/admin/bills"><input type="hidden" name="client_id" value="<%= u.id %>"><input type="hidden" name="shipment_id" value="<%= o.sid %>"><input type="hidden" name="back" value="<%= back %>"><button class="btn btn-sm btn-dark"><%= o.bill ? 'Make a new one' : 'Make the invoice' %></button></form><% } %></div><% }) %>
+</section><% } %>
 <section class="tile table-tile">
   <% if (!ships.length) { %><div class="empty">Nothing charged yet.</div><% } else { %>
   <div class="scroll"><table><thead><tr><th>Shipment</th><th>Their watches</th><th>They pay</th><th>It cost us</th><th>You made</th></tr></thead><tbody>

@@ -1,0 +1,6 @@
+<%
+  // What a watch usually costs us on the same way, and what clients paid for it (wants usual). Admins only.
+%>
+<% (usual || []).forEach((o) => { %><div class="note note-plain usual"><span class="ico c-violet" style="width:38px;height:38px"><%- icon('trend', 18, 2) %></span><div class="grow"><span class="t"><%= o.from %> to <%= o.to %></span>
+  <div class="s">A watch usually costs you <b><%= money(Math.round(o.cost), cur) %></b><% if (o.pays) { %>, and clients usually pay <b><%= money(Math.round(o.pays), cur) %></b><% } %>. From <%= o.ships %> other <%= o.ships === 1 ? 'shipment' : 'shipments' %>.</div></div>
+  <% if (o.pays && o.empty.length && !locals.fixed) { %><button type="button" class="btn btn-sm" data-usual="<%= Math.round(o.pays) %>" data-for="<%= o.empty.join(',') %>">Use <%= money(Math.round(o.pays), cur) %></button><% } %></div><% }) %>

@@ -1,0 +1,20 @@
+<%- include('../partials/top') %>
+<div class="phone">
+  <div class="ttl"><%- areaBadge('scan') %><h1>Scan a label</h1><p class="sub">Point the camera at the square code on the box. The shipment opens by itself.</p></div>
+  <section class="tile stack" data-scan>
+    <div class="scanbox"><video playsinline muted hidden></video><span class="scan-ico"><%- icon('scan', 72, 1.4) %></span><i aria-hidden="true"></i></div>
+    <p class="b" data-scan-msg role="status" style="text-align:center;min-height:24px"></p>
+    <button type="button" class="btn btn-primary btn-big btn-wide" data-scan-start><%- icon('scan', 20, 2.2) %>Open the camera</button>
+    <label class="btn btn-wide filebtn"><%- icon('camera', 18, 2) %><span>Take a picture of the label instead</span><input type="file" accept="image/*" capture="environment" data-plain></label>
+  </section>
+  <form class="tile stack" method="get" action="/s">
+    <div><label class="lb" for="s-no">Or type the number under the code</label><input id="s-no" name="no" class="in" placeholder="<%= settings.prefix_shipment %>001" autocomplete="off" autocapitalize="characters" required style="height:52px"></div>
+    <button class="btn btn-dark btn-wide">Open it</button>
+  </form>
+  <p class="hint">Your phone&rsquo;s own camera works too: point it at the code and press the link. Labels printed before today have only stripes. Print them again for the square code, or type the number.</p>
+</div>
+<script src="/static/jsqr.js?v=<%= ASSET_V %>" defer></script>
+<script src="/static/scan.js?v=<%= ASSET_V %>" defer></script>
+<%- include('../partials/mid') %>
+<div class="panel"><h2>What it does</h2><ol class="helpsteps"><li>Open the camera.</li><li>Point it at the label.</li><li>Press the next step.</li></ol></div>
+<%- include('../partials/bottom') %>

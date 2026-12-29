@@ -41,6 +41,7 @@
     <%- link('quotation', '/admin/quotation', 'tag', 'Price list') %><% } %>
     <% if (!isCourier) { %><div class="side-role">Office</div>
     <%- link('reports', '/admin/reports', 'chart', 'Reports') %><% } %>
+    <%- link('scan', '/admin/scan', 'scan', 'Scan a label') %>
     <%- link('update', '/admin/update', 'pin', 'Post an update') %>
     <% if (isBoss) { %><%- link('users', '/admin/users', 'gear', 'Team and settings') %><% } %>
   <% } %>

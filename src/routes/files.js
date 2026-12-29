@@ -7,6 +7,7 @@ const D = require('../db');
 const { db } = D;
 const A = require('../auth');
 const T = require('../thumbs');
+const Bills = require('../bills');
 
 const r = express.Router();
 r.use(A.requireUser);
@@ -71,6 +72,14 @@ r.get('/cost/:id', (req, res, next) => {
       'Content-Disposition': `${row.mime === 'application/pdf' ? 'inline' : 'attachment'}; filename="${safe}${safe.toLowerCase().endsWith(ext) ? '' : ext}"`
     }
   }, (err) => { if (err && !res.headersSent) next(); });
+});
+
+// The invoice we made for a client. Theirs alone, and only while it stands; admins can open any.
+r.get('/bill/:id', async (req, res, next) => {
+  const b = Bills.get(Number(req.params.id)), role = req.user.role;
+  if (!b || !(role === 'admin' || (role === 'client' && b.client_id === req.user.id && !b.void))) return next();
+  res.set({ 'Content-Type': 'application/pdf', 'Cache-Control': 'private, no-store', 'Content-Disposition': `inline; filename="Invoice ${b.bill_no.replace(/[^\w-]+/g, '_')}.pdf"` });
+  res.send(await Bills.pdf(b));
 });
 
 // An invoice PDF attached to a shipment. Admin only.

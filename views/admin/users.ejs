@@ -52,9 +52,31 @@
   </div>
   <div class="stack" style="gap:10px"><div><h3>What we pay the broker</h3><p class="hint">For new shipments. The ones you already have keep theirs.</p></div><%- include('../partials/brokerset', { id: 's-bk', rateName: 'commission_rate_default_pct', smallName: 'commission_small_default', rate: settings.commission_rate_default, small: settings.commission_small_default === '' ? null : settings.commission_small_default }) %></div>
   <div><label class="lb" for="s-addr">Sender address, printed on labels</label><textarea id="s-addr" name="sender_address" class="in" rows="3" placeholder="Office address&#10;Phone, email"><%= settings.sender_address %></textarea></div>
+  <div><label class="lb" for="s-bill">How to pay, printed on every invoice you make</label><textarea id="s-bill" name="bill_note" class="in" rows="3" maxlength="600" placeholder="Bank, account name and number&#10;Please pay within 7 days"><%= settings.bill_note %></textarea></div>
   <div><label class="lb" for="s-recv">Receiving address, shown to a client sending watches in</label><textarea id="s-recv" name="receiving_address" class="in" rows="4" placeholder="Recipient: name&#10;Building&#10;Apartment&#10;City/Country"><%= settings.receiving_address %></textarea></div>
   <div><button class="btn">Save settings</button></div>
 </form>
+
+<section class="tile stack" id="backup" style="padding:28px">
+  <div class="row" style="flex-wrap:nowrap;gap:14px;align-items:flex-start"><span class="ico c-green"><%- icon('safe', 22, 2) %></span><div class="grow"><h2>Copies of your board</h2>
+  <p class="hint"><%= copies.length ? 'A copy is made by itself every night. The last one is from ' + fmtDT(copies[0].at) + ', and ' + (copies.length === 1 ? 'it is the only one so far.' : copies.length + ' are kept.') : 'A copy is made by itself every night. The first one comes soon.' %></p></div></div>
+  <p>Those copies stay with the board. Download one now and then and keep it on your own computer: everything is in it, pictures and papers too.</p>
+  <div class="row between"><span class="small muted"><%= taken ? 'Last downloaded ' + fmtDT(taken.at) + ' by ' + taken.by : 'Never downloaded yet' %></span><a class="btn btn-dark" href="/admin/backup/export.zip" download><%- icon('download', 18, 2) %>Download a backup</a></div>
+  <p class="small muted">Keep the file private. It holds your clients&rsquo; details and what you pay.</p>
+</section>
+
+<section class="tile stack" id="emails" style="padding:28px">
+  <div class="row" style="flex-wrap:nowrap;gap:14px;align-items:flex-start"><span class="ico c-violet"><%- icon('mail', 22, 2) %></span><div class="grow"><h2>Emails</h2>
+  <p class="hint">Clients hear when their watches arrive, when you need their answer, when they leave and when they are delivered. Never a price or a cost. A forgotten password can be changed by email too.</p></div><span class="chip <%= mail.on ? 'c-green' : '' %>"><%= mail.on ? 'On' : 'Off' %></span></div>
+  <% if (!mail.set) { %><div class="note note-plain"><div><span class="t">Not set up yet</span><div class="s">Emails need a sending service, for example Resend, Brevo or your own mailbox. The person who looks after the website adds it once: the steps are in the README under Emails.</div></div></div>
+  <% } else { %>
+  <p class="small muted">They come from <b><%= mail.from %></b>. Each update waits three minutes before it is sent, so you can still take one back.</p>
+  <div class="row"><form method="post" action="/admin/mail" <% if (!mail.on) { %>data-confirm="Start sending emails to your clients? They get one for each next step from now on, not for what already happened." data-yes="Yes, switch on"<% } %>><input type="hidden" name="on" value="<%= mail.on ? '0' : '1' %>"><button class="btn <%= mail.on ? '' : 'btn-dark' %>"><%= mail.on ? 'Switch emails off' : 'Switch emails on' %></button></form>
+  <form method="post" action="/admin/mail/test"><button class="btn"><%- icon('send', 16, 2) %>Send me a test</button></form></div>
+  <% } %>
+  <% if (mail.last.length) { %><details class="movewho"><summary><span class="fold-arrow"><%- icon('down', 16, 2.4) %></span>What was sent last</summary>
+  <div class="stack" style="gap:10px;margin-top:10px"><% mail.last.forEach((m) => { %><div class="row between" style="flex-wrap:nowrap;align-items:flex-start"><span><b><%= m.subject %></b><span class="small muted" style="display:block"><%= m.name || 'Removed account' %>, <%= fmtDT(m.created_at) %></span><% if (m.error) { %><span class="small" style="display:block;color:var(--coral-ink)"><%= m.error %></span><% } %></span><span class="chip <%= m.error ? 'c-coral' : 'c-green' %>"><%= m.error ? 'Not sent' : 'Sent' %></span></div><% }) %></div></details><% } %>
+</section>
 
 <%- include('../partials/mid') %>
 <div><h2>Signed in now</h2><p class="sub" style="margin-top:2px">One account can be open on several devices. End any session from here.</p></div>

@@ -4,6 +4,7 @@ const D = require('./src/db');
 const A = require('./src/auth');
 const F = require('./src/format');
 const qr = require('./src/qr');
+const I = require('./src/i18n');
 
 const app = express();
 if (process.env.TRUST_PROXY) app.set('trust proxy', 1); // set when running behind an HTTPS reverse proxy
@@ -20,6 +21,7 @@ app.get('/healthz', (req, res) => res.type('text').send('ok')); // used by the h
 // Styles and scripts are asked for with ?v= and a mark of what is in them, so a browser can keep them for good: a new
 // version has a new address. Fonts never change. While working on the board locally everything is asked for again.
 const keep = process.env.NODE_ENV === 'production';
+app.get('/static/jsqr.js', (req, res) => res.sendFile(require.resolve('jsqr'), { headers: { 'Cache-Control': 'public, max-age=604800' } }));
 app.use('/static', express.static(path.join(__dirname, 'public'), { setHeaders: (res, file) => {
   if (keep && (res.req.query.v === F.ASSET_V || file.endsWith('.woff2'))) res.set('Cache-Control', 'public, max-age=31536000, immutable');
 } }));
@@ -55,6 +57,19 @@ app.use((req, res, next) => {
   next();
 });
 
+// The pages of a client, and the ones before signing in, in the language they chose. The team's pages stay English.
+app.use((req, res, next) => {
+  const cookie = A.parseCookies(req).lang, lang = req.user ? (req.user.role === 'client' ? req.user.lang : '') : cookie;
+  res.locals.lang = I.known(lang) ? lang : '';
+  res.locals.LANGS = I.LANGS;
+  res.locals.here = req.originalUrl;
+  if (!res.locals.lang) return next();
+  res.locals.words = I.forScripts(lang);
+  const render = res.render.bind(res);
+  res.render = (view, data, done) => render(view, data, done || ((err, html) => (err ? next(err) : res.send(I.page(lang, html)))));
+  next();
+});
+
 app.use(require('./src/routes/auth'));
 app.use('/files', require('./src/routes/files'));
 app.use('/admin', require('./src/routes/admin'));
@@ -73,6 +88,13 @@ app.use((err, req, res, next) => {
 
 A.purgeExpired();
 setInterval(A.purgeExpired, 3600 * 1000).unref();
+
+// Once a minute: emails that are due, when emails are on. Once an hour: the copy of the day, when there is none yet.
+const Mail = require('./src/mail'), Backup = require('./src/backup');
+const nightly = () => { try { Backup.nightly(); } catch (e) { console.error('Backup:', e); } };
+setInterval(() => Mail.tick(require('./src/routes/admin').todoFor), Number(process.env.MAIL_EVERY_MS) || 60000).unref();
+setTimeout(nightly, 20000).unref();
+setInterval(nightly, 3600 * 1000).unref();
 
 const port = Number(process.env.PORT) || 3000;
 app.listen(port, () => console.log(`Logistic Board running at http://localhost:${port}`));

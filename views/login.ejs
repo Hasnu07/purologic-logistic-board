@@ -12,7 +12,7 @@
     <label class="check"><input type="checkbox" name="remember">Stay signed in on this device</label>
     <button class="btn btn-primary btn-wide">Sign in<%- icon('arrow', 18, 2.2) %></button>
     <p class="hint" style="text-align:center">New here? <a href="/guide">See how it works</a> or <a href="/app">get the phone app</a></p>
-    <p class="hint" style="text-align:center">Forgot your password? Contact us and we will issue a new one. Your client number is on every shipment document we send you.</p>
+    <p class="hint" style="text-align:center"><% if (locals.mailOn) { %><a class="b" href="/forgot">Forgot your password?</a><% } else { %>Forgot your password? Contact us and we will issue a new one.<% } %> Your client number is on every shipment document we send you.</p>
   </form>
 </section>
 </div></div>
