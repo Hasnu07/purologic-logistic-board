@@ -19,7 +19,7 @@
   const act = '/admin/shipments/' + sh.id;
 %>
 <% if (staffView) { %>
-<section class="guide" aria-label="What to do now">
+<section class="guide <%= stageTone(sh.status) %>" aria-label="What to do now">
   <span class="guide-k">What to do now</span>
 
   <% if (isClosed(st)) { %>
@@ -113,7 +113,7 @@
   const needConfirm = st === AWAIT_CONF && !locals.partOwner;
   const needPrice = q === 'sent' && hasPrice && !locals.partOwner;
 %>
-<section class="guide <%= needConfirm || needPrice ? 'guide-you' : '' %>" aria-label="What happens now">
+<section class="guide <%= stageTone(sh.status) %> <%= needConfirm || needPrice ? 'guide-you' : '' %>" aria-label="What happens now">
   <span class="guide-k"><%= needConfirm || needPrice ? 'Your turn' : 'What happens now' %></span>
   <% if (needConfirm || needPrice) { %>
     <h2><%= needConfirm && needPrice ? 'Please check and approve' : needConfirm ? 'Please check what we received' : 'Please approve the price' %></h2>

@@ -60,7 +60,7 @@
     </ul>
     <% if (canEdit) { %>
     <form id="<%= formId %>" method="post" action="/admin/watches/<%= w.id %>/check" class="row" style="margin-top:auto">
-      <button class="btn btn-primary">Save check</button>
+      <button class="btn btn-dark">Save check</button>
       <button class="btn" name="all" value="yes" title="Mark every item as received">All received</button>
     </form>
     <% } %>

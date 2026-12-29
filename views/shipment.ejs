@@ -85,7 +85,7 @@
   <% if (canEdit) { %>
   <form class="stack" method="post" action="/admin/shipments/<%= sh.id %>/photos" enctype="multipart/form-data" style="gap:10px">
     <label class="sr" for="p-file">Add pictures</label><input id="p-file" class="in" type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple required>
-    <div class="row" data-after><div class="grow"><label class="sr" for="p-label">What they show</label><input id="p-label" class="in" name="label" placeholder="What they show, optional"></div><button class="btn btn-primary">Add pictures</button></div>
+    <div class="row" data-after><div class="grow"><label class="sr" for="p-label">What they show</label><input id="p-label" class="in" name="label" placeholder="What they show, optional"></div><button class="btn btn-dark">Add pictures</button></div>
   </form><% } %>
 </section>
 <% } %>
@@ -149,7 +149,7 @@
         <input type="hidden" name="watch_id" value="<%= w.id %>">
         <div style="flex:1 1 100%"><label class="sr" for="p-file-<%= w.id %>">Add pictures to <%= w.watch_no %></label><input id="p-file-<%= w.id %>" class="in" type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple required></div>
         <div style="flex:1 1 140px"><label class="sr" for="p-label-<%= w.id %>">What they show</label><input id="p-label-<%= w.id %>" class="in" name="label" placeholder="What they show, optional"></div>
-        <button class="btn btn-primary">Add</button>
+        <button class="btn btn-dark">Add</button>
       </form>
       <% } %>
     </div>
@@ -225,7 +225,7 @@
         <input id="pr-extra" name="extra" class="in" type="number" min="0" step="0.01" value="<%= num(sh.price_extra) %>" placeholder="0.00"></div>
     </div>
     <div class="charge-total row between"><span>The client pays</span><b data-total><%= bill.hasPrice ? money(bill.charged, cur) : '—' %></b></div>
-    <div class="row"><button class="btn btn-primary">Save the price</button>
+    <div class="row"><button class="btn btn-dark">Save the price</button>
       <% if (bill.hasPrice && bill.spent) { %><span class="small muted">Against <%= money(bill.spent, cur) %> paid out<%= bill.realMargin === null ? '' : ', ' + Math.round(bill.realMargin * 100) + '% margin' %></span><% } %></div>
     <p class="hint" style="margin:0">An empty box means nothing is charged for that watch.</p>
   </form>
@@ -266,7 +266,7 @@
 <% } %>
 
 <% if (!staffView && !bill.hasPrice && !quotesOn(settings)) { %>
-<section id="money" class="tile empty-do"><span class="empty-ico"><%- icon('cost', 26, 1.8) %></span><h2>No cost yet</h2><p>We show the price here as soon as it is set. You have nothing to pay for this shipment right now.</p></section>
+<section id="money" class="tile empty-do"><span class="empty-ico c-amber"><%- icon('cost', 26, 1.8) %></span><h2>No cost yet</h2><p>We show the price here as soon as it is set. You have nothing to pay for this shipment right now.</p></section>
 <% } %>
 
 <% if (!staffView && bill.hasPrice) { %>
@@ -384,7 +384,7 @@
         <div><label class="lb">Only some watches? Tick them. Leave empty for all</label>
           <div class="row" style="gap:12px;margin-top:4px"><% watches.forEach((w) => { %><label class="row" style="gap:6px;font-size:13px"><input type="checkbox" name="watch_ids" value="<%= w.id %>"><span><%= w.watch_no %> (<%= w.owner_name %>)</span></label><% }) %></div>
         </div>
-        <div style="flex:none"><button class="btn btn-primary">Save this trip</button></div>
+        <div style="flex:none"><button class="btn btn-dark">Save this trip</button></div>
       </form></details>
     </div>
 
@@ -440,7 +440,7 @@
           </div>
           <div class="row" style="gap:10px">
             <button type="button" class="btn btn-sm" onclick="var box=document.getElementById('inv-lines-<%= inv.id %>');var r=box.querySelector('.inv-line').cloneNode(true);r.querySelectorAll('input').forEach(i=>i.value='');r.querySelectorAll('select').forEach(s=>s.selectedIndex=0);box.appendChild(r)">+ Add line</button>
-            <button class="btn btn-primary btn-sm">Save changes</button>
+            <button class="btn btn-dark btn-sm">Save changes</button>
           </div>
         </form>
       </div>
@@ -468,7 +468,7 @@
         </div>
         <div class="row" style="gap:10px">
           <button type="button" class="btn btn-sm" onclick="var r=document.querySelector('#inv-lines .inv-line').cloneNode(true);r.querySelectorAll('input').forEach(i=>i.value='');document.getElementById('inv-lines').appendChild(r)">+ Add line</button>
-          <button class="btn btn-primary btn-sm">Save invoice</button>
+          <button class="btn btn-dark btn-sm">Save invoice</button>
         </div>
       </form></details>
     </div>
@@ -490,7 +490,7 @@
       <div><label class="lb" for="d-to">Belongs to</label><select id="d-to" class="in" name="to"><% if (!focus) { %><option value="">The whole shipment</option><% } %><% watches.forEach((w) => { %><option value="watch:<%= w.id %>"><%= w.watch_no %> <%= [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' ') %><%= multiOwners ? ', ' + w.owner_name : '' %></option><% }) %><% if (!focus) { (legs || []).forEach((l) => { %><option value="leg:<%= l.id %>">Trip, <%= l.from_loc %> to <%= l.to_loc %></option><% }); } %></select></div>
     </div>
     <div><label class="lb" for="d-name">Name, optional</label><input id="d-name" class="in" name="name" maxlength="120" placeholder="Taken from the file when empty"></div>
-    <div class="row between"><label class="check"><input type="checkbox" name="internal" value="1">Only our team can see it</label><button class="btn btn-primary"><%- icon('upload', 18, 2) %>Add</button></div>
+    <div class="row between"><label class="check"><input type="checkbox" name="internal" value="1">Only our team can see it</label><button class="btn btn-dark"><%- icon('upload', 18, 2) %>Add</button></div>
   </form>
   <% } %>
   <section class="tile"><h2 style="margin-bottom:8px">Documents</h2>
@@ -504,7 +504,7 @@
 <div class="row between" style="align-items:baseline"><h2>Tracking</h2><span class="small muted b"><%= elapsed %> <%= isClosed(sh.status) ? 'in total' : isAwaiting(sh.status) ? 'waiting for the watches' : 'on the move' %></span></div>
 <div class="track">
   <% events.forEach((e) => { %>
-  <div class="slot">
+  <div class="slot <%= stageTone(e.status) %>">
     <span class="time"><%= fmtTime(e.created_at) %></span>
     <div class="<%= toneClass(e.status) %>">
       <div class="row between" style="flex-wrap:nowrap;align-items:flex-start"><span class="t" style="font-size:17px"><%= say(e.status) %></span><% if (e.dur) { %><span class="dur"><%= e.dur %></span><% } %></div>
@@ -563,7 +563,7 @@
   <div><label class="lb" for="u-sign">Signed by, when delivered</label><input id="u-sign" name="signed_by" class="in" placeholder="Name of the person who signed"></div>
   <div><label class="lb" for="u-files">Attach images or PDFs, optional</label><input id="u-files" name="files" class="in" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple>
     <p class="hint" style="margin-top:6px">Shown on this update and in the shipment documents. The client can open them.</p></div>
-  <div class="row"><button class="btn btn-primary">Post update</button><span class="small muted">Last update <%= fmtDT(events[0].created_at) %></span></div>
+  <div class="row"><button class="btn btn-dark">Post update</button><span class="small muted">Last update <%= fmtDT(events[0].created_at) %></span></div>
 </form>
   </div>
 </details>
@@ -578,7 +578,7 @@
   <div><label class="lb" for="c-courier">Courier</label><input id="c-courier" name="courier" class="in" list="couriers" value="<%= sh.courier %>"><datalist id="couriers"><% COURIERS.forEach((c) => { %><option value="<%= c %>"><% }) %></datalist></div>
   <div><label class="lb" for="c-awb">Tracking number</label><input id="c-awb" name="awb" class="in" value="<%= sh.awb %>"></div>
   <% if (isAdmin) { %><div><label class="lb" for="c-paid">The client pays from</label><select id="c-paid" name="paid_from" class="in"><option value="">Not from the wallet</option><% PAID_FROM.forEach((p) => { %><option <%= p === sh.paid_from ? 'selected' : '' %>><%= p %></option><% }) %></select></div><% } %>
-  <div><button class="btn btn-primary">Save</button></div>
+  <div><button class="btn btn-dark">Save</button></div>
 </form>
   </div>
 </details>

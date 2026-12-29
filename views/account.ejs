@@ -1,5 +1,5 @@
 <%- include('partials/top') %>
-<div><h1>My account</h1><p class="sub"><%= user.name %>, <%= ROLE_LABEL[user.role].toLowerCase() %> <%= user.number %>, <%= user.email %></p></div>
+<div class="ttl"><%- areaBadge('me') %><h1>My account</h1><p class="sub"><%= user.name %>, <%= ROLE_LABEL[user.role].toLowerCase() %> <%= user.number %>, <%= user.email %></p></div>
 <% if (user.must_change) { %><div class="flash">Welcome. Please choose your own password before you continue.</div><% } %>
 <% if (error) { %><div class="flash flash-err" role="alert"><%= error %></div><% } %>
 <form class="tile stack" method="post" action="/account/password" style="padding:28px;max-width:560px">

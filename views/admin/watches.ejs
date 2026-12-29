@@ -1,7 +1,7 @@
 <%- include('../partials/top', { search: { action: '/admin/watches', placeholder: 'Watch no., reference or serial' } }) %>
 <% const canEdit = user.role !== 'courier'; const label = (st) => (isClosed(st) ? st : isMoving(st) ? (st === 'Customs hold' ? 'On hold' : 'In transit') : 'With us'); %>
 <div class="head">
-  <div><h1>Watches</h1><p class="sub">Every watch by its own number, sorted by where it is right now.</p></div>
+  <div class="ttl"><%- areaBadge('watches') %><h1>Watches</h1><p class="sub">Every watch by its own number, sorted by where it is right now.</p></div>
   <% if (canEdit) { %><a class="btn btn-primary" href="/admin/shipments/new"><%- icon('plus', 18, 2.2) %>Add watch</a><% } %>
 </div>
 
@@ -51,13 +51,13 @@
 
 <% if (view === 'cards') { %>
 <nav class="row" aria-label="Sections" style="gap:8px">
-  <% groups.filter((g) => g.rows.length).forEach((g) => { %><a class="chip" href="#g-<%= g.key %>"><%= g.name %> <%= g.rows.length %></a><% }) %>
+  <% groups.filter((g) => g.rows.length).forEach((g) => { %><a class="chip <%= placeTone(g.key) %>" href="#g-<%= g.key %>"><%= g.name %> <%= g.rows.length %></a><% }) %>
 </nav>
 <% if (!total) { %><div class="tile empty"><%= q || dest ? 'No watch matches that.' : 'No watches on file yet.' %></div><% } %>
 <% groups.forEach((g) => { if (!g.rows.length) return; %>
 <% const shut = g.key === 'delivered' && !q && !dest && total > g.rows.length; // finished ones wait behind one press, so the ones that need you come first %>
 <details id="g-<%= g.key %>" class="wsec" <%= shut ? '' : 'open' %>>
-  <summary><span class="grow"><span class="wsec-t"><%= g.name %> <span class="muted"><%= g.rows.length %></span></span><span class="sub"><%= g.hint %></span></span><span class="btn btn-sm wsec-b" aria-hidden="true"></span></summary>
+  <summary><span class="grow"><span class="wsec-t"><span class="ico <%= placeTone(g.key) %>"><%- icon(placeIcon(g.key), 19, 2) %></span><%= g.name %> <span class="muted"><%= g.rows.length %></span></span><span class="sub"><%= g.hint %></span></span><span class="btn btn-sm wsec-b" aria-hidden="true"></span></summary>
   <div class="wcards">
     <% g.rows.forEach((r) => { const pic = thumbs.get(r.watch_row_id), stops = route(r); %>
     <article class="tile wcard">
@@ -84,9 +84,9 @@
 <% }) %>
 <% } else { %>
 
-<div class="tabs">
+<div class="tabs pills">
   <% [['all', 'All'], ...groups.map((g) => [g.key, g.name])].forEach(([key, name]) => { %>
-  <a class="<%= tab === key ? 'on' : '' %>" href="<%= qs('view=list&tab=' + key) %>"><%= name %><span class="n"><%= tabs[key].length %></span></a>
+  <a class="<%= tab === key ? 'on' : '' %> <%= placeTone(key) %>" href="<%= qs('view=list&tab=' + key) %>"><%= name %><span class="n"><%= tabs[key].length %></span></a>
   <% }) %>
 </div>
 
@@ -131,9 +131,9 @@
     <div><dt>Client</dt><dd><%= watch.client_no %></dd></div>
     <div><dt>Accessories</dt><dd><%= detail.accOk %> of <%= detail.accAll %></dd></div>
   </dl>
-  <div class="row"><a class="btn btn-primary" href="/admin/shipments/<%= watch.id %>">Open details</a><a class="btn" style="min-height:48px" href="/admin/shipments/<%= watch.id %>/print?auto=1" target="_blank" rel="noopener"><%- icon('print') %>Print sheet</a></div>
+  <div class="row"><a class="btn btn-dark" href="/admin/shipments/<%= watch.id %>">Open details</a><a class="btn" style="padding:0 14px" href="/admin/shipments/<%= watch.id %>/print?auto=1" target="_blank" rel="noopener"><%- icon('print') %>Print sheet</a></div>
 </div>
 <% } %>
-<div class="tile tile-amber"><div class="b small">Next watch number</div><div class="t-big" style="font-size:38px;margin:4px 0"><%= numbering.watch.next %></div><div class="small b">Issued for every watch added, never reused</div></div>
+<div class="tile"><div class="b small">Next watch number</div><div class="t-big" style="font-size:38px;margin:4px 0"><%= numbering.watch.next %></div><div class="small b">Issued for every watch added, never reused</div></div>
 <script src="/static/fold.js?v=<%= ASSET_V %>" defer></script>
 <%- include('../partials/bottom') %>

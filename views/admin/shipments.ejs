@@ -1,7 +1,7 @@
 <%- include('../partials/top') %>
 <% const canEdit = user.role !== 'courier'; const showCost = canEdit; const link = (t) => '/admin/shipments?tab=' + t + (qs ? '&' + qs : ''); %>
 <div class="head">
-  <div><h1>Shipments<span class="live" data-live="90"><i></i>Live<span class="live-at"></span></span></h1><p class="sub">Press a shipment to open it.</p></div>
+  <div class="ttl"><%- areaBadge('shipments') %><h1>Shipments<span class="live" data-live="90"><i></i>Live<span class="live-at"></span></span></h1><p class="sub">Press a shipment to open it.</p></div>
 </div>
 <% if (canEdit) { %>
 <a class="bigbar" href="/admin/shipments/new">
@@ -26,7 +26,7 @@
       <div><label class="lb" for="f-route">Route</label><select id="f-route" name="route" class="in"><option value="">All routes</option><% routes.forEach((c) => { %><option <%= c === route ? 'selected' : '' %>><%= c %></option><% }) %></select></div>
       <div><label class="lb" for="f-from">Received from</label><input id="f-from" name="from" type="date" class="in" value="<%= from %>"></div>
       <div><label class="lb" for="f-to">Received to</label><input id="f-to" name="to" type="date" class="in" value="<%= to %>"></div>
-    </div><button class="btn btn-primary">Show these</button></details>
+    </div><button class="btn btn-dark">Show these</button></details>
   <% if (filtered) { %><a class="b small" href="/admin/shipments?tab=<%= tab %>">Clear the filter</a><% } %>
 </form>
 
@@ -53,13 +53,13 @@
 <%- include('../partials/mid') %>
 <div><h2>Today</h2><p class="sub" style="margin-top:2px"><%= new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'short' }) %></p></div>
 <div class="grid2">
-  <div class="tile tile-teal"><div class="t-num"><%= collectedToday %></div><div class="t-note">collected today</div></div>
-  <div class="tile tile-amber"><div class="t-num"><%= outForDelivery %></div><div class="t-note">out for delivery</div></div>
+  <div class="tile"><div class="t-num"><%= collectedToday %></div><div class="t-note">collected today</div></div>
+  <div class="tile <%= outForDelivery ? 'tile-blue' : '' %>"><div class="t-num"><%= outForDelivery %></div><div class="t-note">out for delivery</div></div>
 </div>
 <h3>Needs attention</h3>
 <% if (!cards.length) { %><p class="small muted">Nothing needs attention right now.</p><% } %>
 <% cards.forEach((c) => { %>
-<div class="note <%= c.tone %>" style="display:block"><div class="t" style="font-size:17px"><%= c.title %></div><div class="s" style="font-size:14px"><%= c.sub %></div><a class="b" href="<%= c.link %>" style="display:inline-block;margin-top:8px"><%= c.action %></a></div>
+<div class="note <%= c.tone %>" style="display:block"><div class="t" style="font-size:17px"><%= c.title %></div><div class="s" style="font-size:14px"><%= c.sub %></div><a class="b lnk" href="<%= c.link %>" style="display:inline-block;margin-top:8px"><%= c.action %></a></div>
 <% }) %>
 <% if (canEdit) { %>
 <div class="panel">

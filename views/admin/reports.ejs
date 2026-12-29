@@ -1,7 +1,7 @@
 <%- include('../partials/top') %>
 <% const monthLabel = (m) => new Date(m + '-01T00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }); %>
 <div class="head">
-  <div><h1>Reports</h1><p class="sub">Time tracker, costs and volumes for the period you pick.</p></div>
+  <div class="ttl"><%- areaBadge('reports') %><h1>Reports</h1><p class="sub">Time tracker, costs and volumes for the period you pick.</p></div>
   <form class="row" method="get" action="/admin/reports">
     <label class="sr" for="r-m">Period</label>
     <select id="r-m" name="m" class="in" style="width:auto;min-width:190px"><option value="all">All time</option><% months.forEach((m) => { %><option value="<%= m %>" <%= m === period ? 'selected' : '' %>><%= monthLabel(m) %></option><% }) %></select>
@@ -10,9 +10,9 @@
 </div>
 
 <div class="tiles">
-  <div class="tile tile-teal t1"><div class="t-label">Collection to delivery</div><div class="t-num"><%= kpi.avg %></div><div class="t-note"><%= kpi.deliveredCount ? 'average of ' + kpi.deliveredCount + ' deliver' + (kpi.deliveredCount === 1 ? 'y' : 'ies') : 'no delivery with both times yet' %></div></div>
+  <div class="tile t1"><div class="t-label">Collection to delivery</div><div class="t-num"><%= kpi.avg %></div><div class="t-note"><%= kpi.deliveredCount ? 'average of ' + kpi.deliveredCount + ' deliver' + (kpi.deliveredCount === 1 ? 'y' : 'ies') : 'no delivery with both times yet' %></div></div>
   <div class="tile t1"><div class="t-label">Fastest</div><div class="t-num"><%= kpi.fastest ? dur(kpi.fastest.took) : '—' %></div><div class="t-note"><%= kpi.fastest ? kpi.fastest.shipment_no + ', ' + route(kpi.fastest) : 'no delivery with both times yet' %></div></div>
-  <div class="tile tile-amber t1"><div class="t-label">Longest open now</div><div class="t-num"><%= kpi.longest ? dur(kpi.longest.open) : '—' %></div><div class="t-note"><%= kpi.longest ? kpi.longest.shipment_no + ', ' + say(kpi.longest.status).toLowerCase() : 'nothing is open' %></div></div>
+  <div class="tile <%= kpi.longest ? 'tile-amber' : '' %> t1"><div class="t-label">Longest open now</div><div class="t-num"><%= kpi.longest ? dur(kpi.longest.open) : '—' %></div><div class="t-note"><%= kpi.longest ? kpi.longest.shipment_no + ', ' + say(kpi.longest.status).toLowerCase() : 'nothing is open' %></div></div>
 </div>
 <div class="tiles">
   <div class="tile t1"><div class="t-label">Shipments</div><div class="t-num"><%= kpi.total %></div><div class="t-note">collected in this period</div></div>
@@ -22,8 +22,8 @@
 
 <section class="tile stack" style="padding:30px;gap:18px">
   <div><h2>Time at each stage</h2><p class="hint">Average time a watch spends before moving to the next stage.</p></div>
-  <% stages.forEach((st) => { %>
-  <div class="stage"><span class="b" style="font-weight:600"><%= st.name %></span><div class="lane"><% if (st.avg) { %><i style="width:<%= Math.max(3, Math.round((st.avg / stageMax) * 100)) %>%"></i><% } %></div><span class="b right-t"><%= st.avg ? dur(st.avg) : '—' %></span></div>
+  <% stages.forEach((st, i) => { %>
+  <div class="stage <%= STEP_TONES[i] || '' %>"><span class="b" style="font-weight:600"><%= st.name %></span><div class="lane"><% if (st.avg) { %><i style="width:<%= Math.max(3, Math.round((st.avg / stageMax) * 100)) %>%"></i><% } %></div><span class="b right-t"><%= st.avg ? dur(st.avg) : '—' %></span></div>
   <% }) %>
 </section>
 
@@ -47,7 +47,7 @@
 <h3>Slowest right now</h3>
 <% if (!slowest.length) { %><p class="small muted">Nothing is open.</p><% } %>
 <% slowest.forEach((x, i) => { %>
-<a class="note <%= i === 0 ? 'note-coral' : i === 1 ? 'note-amber' : '' %>" href="/admin/shipments/<%= x.id %>">
+<a class="<%= toneClass(x.status) %>" href="/admin/shipments/<%= x.id %>">
   <span class="ico"><%- icon('clock') %></span>
   <span class="grow"><span class="b" style="display:block;color:var(--ink)"><%= x.shipment_no %>, <%= say(x.status).toLowerCase() %></span><span class="s" style="display:block"><%= x.where || x.watch_label %></span></span>
   <span class="b" style="color:var(--ink)"><%= dur(x.stuck) %></span>

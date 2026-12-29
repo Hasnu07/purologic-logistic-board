@@ -305,7 +305,7 @@
         r.querySelector('[data-made-row]').textContent = v === '' ? '—' : (left < 0 ? '−' : '') + cash(Math.abs(left), cur);
       });
       var made = Math.round((pays - Number(f.dataset.spent)) * 100) / 100, lost = any && made < 0, text = any ? cash(Math.abs(made), cur) : '—';
-      at('').textContent = any ? text : 'No price yet'; at('').className = 't-big nowrap ' + (lost ? 'made-lost' : 'made-won');
+      at('').textContent = any ? text : 'No price yet'; at('').className = 't-big nowrap ' + (!any ? 'made-none' : lost ? 'made-lost' : 'made-won');
       at('-title').textContent = lost ? 'You lost on this shipment' : 'You made on this shipment'; at('-word').textContent = lost ? 'You lost' : 'You made';
       at('-pays').textContent = any ? cash(Math.round(pays * 100) / 100, cur) : '—'; at('-eq').textContent = text; at('-note').textContent = 'Not saved yet';
     });

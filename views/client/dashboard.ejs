@@ -1,7 +1,7 @@
 <%- include('../partials/top') %>
 <% const moving = active.reduce((n, s) => n + (s.watch_count || 1), 0), arrived = delivered.reduce((n, s) => n + (s.watch_count || 1), 0); %>
 <div class="head">
-  <div><h1>Hello, <%= hello(user.name) %> <span class="live" data-live="60"><i></i>Live<span class="live-at"></span></span></h1><p class="sub">Client <%= user.number %><%= user.city ? ', ' + user.city : '' %>. <%= moving ? (moving === 1 ? 'One watch is' : moving + ' watches are') + ' with us or on the way.' : 'No watches are on the way right now.' %></p></div>
+  <div class="ttl"><%- areaBadge('overview') %><h1>Hello, <%= hello(user.name) %> <span class="live" data-live="60"><i></i>Live<span class="live-at"></span></span></h1><p class="sub">Client <%= user.number %><%= user.city ? ', ' + user.city : '' %>. <%= moving ? (moving === 1 ? 'One watch is' : moving + ' watches are') + ' with us or on the way.' : 'No watches are on the way right now.' %></p></div>
 </div>
 
 <div class="hero-cta">
@@ -27,8 +27,8 @@
   <a class="tile <%= owed > 0 ? 'tile-amber' : '' %> t1" href="/client/account"><div class="t-label"><%= owed > 0 ? 'You owe us' : 'Your wallet' %></div><div class="t-num"><%= money(owed > 0 ? owed : wallet.balance, cur) %></div><div class="t-note"><%= owed > 0 ? 'see your costs' : wallet.pending ? money(wallet.pending, cur) + ' still to be charged' : 'nothing to pay' %></div></a>
 </div>
 <% if (nearest) { %>
-<a class="tile tile-teal row" href="/client/shipments/<%= nearest.id %>">
-  <span class="ico"><%- icon('truck', 22, 2) %></span>
+<a class="tile row" href="/client/shipments/<%= nearest.id %>">
+  <span class="ico <%= stageTone(nearest.status) %>"><%- icon('truck', 22, 2) %></span>
   <span class="grow" style="flex:1 1 200px"><span class="b" style="display:block;font-size:18px"><%= isMoving(nearest.status) ? 'On the way to you' : 'Next to arrive' %></span><span class="muted small"><%= nearest.watch_label %>, <%= nearest.shipment_no %>. <%= say(nearest.status) %><%= nearest.last_location ? ', ' + nearest.last_location : '' %>.<%= nearest.eta_note ? ' ' + nearest.eta_note + '.' : '' %></span></span>
   <span class="btn btn-sm">Track it</span>
 </a>
@@ -46,7 +46,7 @@
 
 <div class="tiles">
   <section class="tile t2 stack" style="padding:26px 20px">
-    <div class="row between" style="padding:0 6px"><h2>Shipment cost per watch</h2><a class="b small" href="/client/account">All costs</a></div>
+    <div class="row between" style="padding:0 6px"><h2>Shipment cost per watch</h2><a class="b small lnk" href="/client/account">All costs</a></div>
     <% if (!costed.length) { %><p class="small muted" style="padding:0 6px">Shipping costs appear here once we confirm them.</p><% } else { %>
     <div><table>
       <thead><tr><th>Watch</th><th>Shipment</th><th>Cost</th></tr></thead>
@@ -57,7 +57,7 @@
     <% } %>
   </section>
   <section class="tile t1 stack" style="padding:26px;flex-basis:280px;gap:4px">
-    <div class="row between" style="margin-bottom:8px"><h2>Shipment documents</h2><a class="b small" href="/client/docs">All</a></div>
+    <div class="row between" style="margin-bottom:8px"><h2>Shipment documents</h2><a class="b small lnk" href="/client/docs">All</a></div>
     <% if (!docs.length) { %><p class="small muted">Air waybills, insurance certificates and customs papers appear here when we add them.</p><% } %>
     <% docs.forEach((d) => { %>
     <div class="file-row">

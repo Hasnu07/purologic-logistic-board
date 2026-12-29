@@ -1,10 +1,10 @@
 <%- include('../partials/top') %>
-<div><h1>Shipment wallet</h1><p class="sub">Shipping costs are charged here per watch. Keep it funded so deliveries are never held.</p></div>
+<div class="ttl"><%- areaBadge('wallet') %><h1>Shipment wallet</h1><p class="sub">Shipping costs are charged here per watch. Keep it funded so deliveries are never held.</p></div>
 
 <div class="tiles">
-  <div class="tile tile-amber t1"><div class="t-label">Balance</div><div class="t-num"><%= money(wallet.balance, cur) %></div><div class="t-note">as of <%= fmtDT(new Date().toISOString()) %></div></div>
+  <div class="tile t1"><div class="t-label">Balance</div><div class="t-num"><%= money(wallet.balance, cur) %></div><div class="t-note">as of <%= fmtDT(new Date().toISOString()) %></div></div>
   <div class="tile t1"><div class="t-label">Pending charges</div><div class="t-num"><%= money(wallet.pending, cur) %></div><div class="t-note"><%= wallet.pendingItems.length ? wallet.pendingItems.map((p) => p.shipment_no).join(', ') + ', charged on delivery' : 'nothing pending' %></div></div>
-  <div class="tile tile-teal t1"><div class="t-label">Available</div><div class="t-num"><%= money(wallet.available, cur) %></div><div class="t-note">after pending charges</div></div>
+  <div class="tile <%= wallet.available > 0 ? 'tile-green' : '' %> t1"><div class="t-label">Available</div><div class="t-num"><%= money(wallet.available, cur) %></div><div class="t-note">after pending charges</div></div>
 </div>
 <div class="tile"><div class="t-label">Spent on shipping, all time</div><div class="t-num"><%= money(spent, cur) %></div><div class="t-note"><%= count %> shipment<%= count === 1 ? '' : 's' %></div></div>
 

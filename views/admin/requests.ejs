@@ -1,7 +1,7 @@
 <%- include('../partials/top') %>
 <% const link = (t) => '/admin/requests?tab=' + t; %>
 <div class="head">
-  <div><h1>Requests <span class="live" data-live="60"><i></i>Live<span class="live-at"></span></span></h1><p class="sub">What clients have asked us to move. Turn one into a shipment and every watch on it gets its number.</p></div>
+  <div class="ttl"><%- areaBadge('requests') %><h1>Requests <span class="live" data-live="60"><i></i>Live<span class="live-at"></span></span></h1><p class="sub">What clients have asked us to move. Turn one into a shipment and every watch on it gets its number.</p></div>
 </div>
 
 <div class="tabs">
@@ -11,7 +11,7 @@
 </div>
 
 <% if (!rows.length) { %>
-<div class="tile empty"><%= tab === 'open' ? 'No requests are waiting. Clients send them from their own New shipment page.' : 'Nothing here yet.' %></div>
+<div class="tile empty-do"><span class="empty-ico c-violet"><%- icon('inbox', 28, 1.8) %></span><h2><%= tab === 'open' ? 'No requests are waiting' : 'Nothing here yet' %></h2><p>Clients send them from their own New shipment page.</p></div>
 <% } %>
 
 <% rows.forEach((q) => { %>
@@ -21,7 +21,7 @@
       <h2 style="font-size:22px"><%= q.client_no %> &middot; <%= q.client_name %></h2>
       <div class="small muted" style="margin-top:4px">Sent <%= fmtDT(q.created_at) %> &middot; <%= q.watch_items.length %> watch<%= q.watch_items.length === 1 ? '' : 'es' %><%= q.declared !== null ? ' · ' + money(q.declared, cur) + ' declared' : '' %></div>
     </div>
-    <span class="chip <%= q.status === 'open' ? 'chip-amber' : q.status === 'done' ? 'chip-teal' : '' %>"><%= q.status === 'open' ? 'Waiting' : q.status === 'done' ? 'Shipment made' : 'Closed' %></span>
+    <span class="chip <%= q.status === 'open' ? 'c-violet' : q.status === 'done' ? 'c-green' : '' %>"><%= q.status === 'open' ? 'Waiting' : q.status === 'done' ? 'Shipment made' : 'Closed' %></span>
   </div>
 
   <div class="tiles">
@@ -77,10 +77,10 @@
 <%- include('../partials/mid') %>
 <div><h2>Waiting</h2><p class="sub" style="margin-top:2px">Requests nobody has turned into a shipment yet.</p></div>
 <% if (kpi.open) { %><div class="grid2">
-  <div class="tile tile-teal"><div class="t-num"><%= kpi.open %></div><div class="t-note">request<%= kpi.open === 1 ? '' : 's' %> waiting</div></div>
-  <div class="tile tile-amber"><div class="t-num"><%= kpi.watches %></div><div class="t-note">watches in them</div></div>
+  <div class="tile <%= kpi.open ? 'c-violet tile-new' : '' %>"><div class="t-num"><%= kpi.open %></div><div class="t-note">request<%= kpi.open === 1 ? '' : 's' %> waiting</div></div>
+  <div class="tile"><div class="t-num"><%= kpi.watches %></div><div class="t-note">watches in them</div></div>
 </div>
-<div class="tile tile-teal stack" style="padding:24px">
+<div class="tile stack" style="padding:24px">
   <div class="b">Declared value waiting</div>
   <div class="t-big" style="font-size:38px"><%= money(kpi.declared, cur) %></div>
   <div class="kv"><span>Collections to book</span><b><%= kpi.collections %></b></div>

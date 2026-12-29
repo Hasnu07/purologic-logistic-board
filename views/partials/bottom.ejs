@@ -1,11 +1,11 @@
 </aside>
 </div>
 </div>
-<% if (!user.must_change) { const b = (key, href, ico, label) => `<a class="${nav === key ? 'on' : ''}" href="${href}">${icon(ico, 22, 2)}<span>${label}</span></a>`; const role = user.role; %>
+<% if (!user.must_change) { const b = (key, href, ico, label) => `<a class="${nav === key ? 'on ' : ''}${areaTone(key)}" href="${href}">${icon(ico, 22, 2)}<span>${label}</span></a>`; const role = user.role; %>
 <nav class="menubar" aria-label="Quick menu">
   <% if (role === 'client') { %>
   <%- b('overview', '/client', 'home', 'Home') %><%- b('shipments', '/client/shipments', 'truck', 'Shipments') %>
-  <a class="go" href="/client/shipments/new"><%- icon('plus', 22, 2.4) %><span>New</span></a><%- b('account', '/client/account', 'cost', 'Costs') %>
+  <a class="go" href="/client/shipments/new"><%- icon('plus', 22, 2.4) %><span>New</span></a><%- b('account', '/client/account', 'receipt', 'Costs') %>
   <% } else if (role === 'courier') { %>
   <%- b('shipments', '/admin/shipments', 'truck', 'Shipments') %><a class="go" href="/admin/update"><%- icon('pin', 22, 2) %><span>Update</span></a><%- b('watches', '/admin/watches', 'watch', 'Watches') %>
   <% } else { %>

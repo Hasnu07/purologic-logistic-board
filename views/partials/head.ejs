@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><%= title %> – <%= APP_NAME %></title>
-<% ['500', '700'].forEach((x) => { %><link rel="preload" as="font" type="font/woff2" crossorigin href="/static/fonts/plus-jakarta-sans-latin-<%= x %>-normal.woff2">
-<% }) %><link rel="stylesheet" href="/static/app.css?v=<%= ASSET_V %>">
+<link rel="preload" as="font" type="font/woff2" crossorigin href="/static/fonts/geist-latin.woff2">
+<link rel="stylesheet" href="/static/app.css?v=<%= ASSET_V %>">
 <script>document.documentElement.classList.add('js');try{if(localStorage.getItem('theme')==='light')document.documentElement.classList.add('light')}catch(e){}</script>
 <script>/* Entrance animations start from invisible, so they are switched off again after a moment: if the browser is not drawing frames, the page still appears. */var quiet=false;try{quiet=sessionStorage.getItem('quiet')==='1';sessionStorage.removeItem('quiet')}catch(e){}if(!quiet&&document.visibilityState==='visible'){document.documentElement.classList.add('anim');setTimeout(function(){document.documentElement.classList.remove('anim')},1800)}</script>
 <% if (locals.user && !user.must_change) { %><script type="speculationrules">{"prefetch":[{"where":{"and":[{"href_matches":"/(admin|client|account)*"},{"not":{"href_matches":"/*export*"}},{"not":{"href_matches":"/*.csv*"}},{"not":{"href_matches":"/*/print*"}},{"not":{"selector_matches":"[target=_blank]"}}]},"eagerness":"moderate"}]}</script><% } %>

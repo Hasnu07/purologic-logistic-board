@@ -2,7 +2,6 @@
   // Everything a shipment costs us, on the Costs tab and on the shipment. Wants ship {id, shipment_no}, costs (D.shipmentCosts), back ('costs' on the Costs tab), labels.
   const act = '/admin/shipments/' + ship.id;
   const from = back ? `<input type="hidden" name="back" value="${back}">` : '';
-  const ICO = { Invoice: 'doc', Commission: 'user', 'Delivery cost': 'truck' };
   const attach = (item, title, label) => `<form method="post" action="${act}/cost-files" enctype="multipart/form-data">${from}<input type="hidden" name="item" value="${item}"><label class="drop drop-sm" title="Attach a PDF or a picture">${icon('clip', 16, 2)}<span>${label}</span><input type="file" name="files" accept="application/pdf,image/jpeg,image/png,image/webp" multiple data-autosubmit aria-label="Attach files to this cost"></label><noscript><button class="btn btn-sm">Upload</button></noscript></form>`;
 %>
 <section class="tile stack" id="spend" style="gap:18px">
@@ -20,12 +19,12 @@
   <% } %>
 
   <% if (!costs.items.length) { %>
-  <div class="empty-do" style="padding:20px"><span class="empty-ico"><%- icon('wallet', 26, 1.8) %></span><h3>No costs yet</h3><p>Add what you paid for this shipment: the courier, an invoice, a commission. Attach the paper with it.</p></div>
+  <div class="empty-do" style="padding:20px"><span class="empty-ico c-amber"><%- icon('wallet', 26, 1.8) %></span><h3>No costs yet</h3><p>Add what you paid for this shipment: the courier, an invoice, a commission. Attach the paper with it.</p></div>
   <% } else { %>
   <ul class="costs">
     <% costs.items.forEach((x) => { %>
     <li class="cost" data-drop>
-      <span class="ico"><%- icon(ICO[x.kind] || 'cost', 20, 2) %></span>
+      <span class="ico <%= kindTone(x.kind) %>"><%- icon(kindIcon(x.kind), 20, 2) %></span>
       <div style="min-width:0"><div class="cost-t"><%= x.title %></div><div class="small muted"><%= [x.kind === x.title ? '' : x.kind, x.sub].filter(Boolean).join(', ') %></div></div>
       <div class="cost-a"><%= money(x.amount, cur) %><% if (x.currency && x.currency !== cur && x.orig !== null) { %><small><%= money(x.orig, x.currency) %></small><% } %></div>
       <div class="cost-do">

@@ -15,7 +15,7 @@
 <div class="tiles">
   <div class="tile t1"><div class="t-label">Their watches</div><div class="t-num"><%= watches.length %></div><div class="t-note"><%= moving ? moving + ' not delivered yet' : watches.length ? 'all delivered' : 'none yet' %></div></div>
   <div class="tile t1"><div class="t-label">Shipments</div><div class="t-num"><%= ships.length %></div><div class="t-note"><%= active %> active</div></div>
-  <div class="tile t1"><div class="t-label">Their watches cost us</div><div class="t-num"><%= money(spent, cur) %></div><% if (ships.length) { %><div class="t-note"><a class="b" href="/admin/spend?client=<%= u.id %>">See the costs</a></div><% } %></div>
+  <div class="tile t1"><div class="t-label">Their watches cost us</div><div class="t-num"><%= money(spent, cur) %></div><% if (ships.length) { %><div class="t-note"><a class="b lnk" href="/admin/spend?client=<%= u.id %>">See the costs</a></div><% } %></div>
   <div class="tile <%= account.owed > 0 ? 'tile-amber' : '' %> t1"><div class="t-label">They owe us</div><div class="t-num"><%= money(Math.max(0, account.owed), cur) %></div></div>
 </div>
 
@@ -26,7 +26,7 @@
 </nav>
 
 <% if (!ships.length && tab !== 'money') { %>
-<div class="tile empty-do"><span class="empty-ico"><%- icon('watch', 28, 1.8) %></span><h2>No watches for <%= u.name %> yet</h2><p>Make a shipment for them, or give them watches that are already on the board from the Costs page.</p><a class="btn btn-primary" href="/admin/shipments/new?client=<%= u.id %>"><%- icon('plus', 18, 2.4) %>New shipment</a></div>
+<div class="tile empty-do"><span class="empty-ico c-cyan"><%- icon('watch', 28, 1.8) %></span><h2>No watches for <%= u.name %> yet</h2><p>Make a shipment for them, or give them watches that are already on the board from the Costs page.</p><a class="btn btn-primary" href="/admin/shipments/new?client=<%= u.id %>"><%- icon('plus', 18, 2.4) %>New shipment</a></div>
 
 <% } else if (tab === 'shipments') { %>
 <div class="locbtns">
@@ -61,7 +61,7 @@
       <% ships.forEach((s) => { %><optgroup label="<%= s.shipment_no %>"><% if (s.part.whole) { %><option value="shipment:<%= s.id %>"><%= s.shipment_no %>, the whole shipment</option><% } %><% s.part.mine.forEach((w) => { %><option value="watch:<%= w.id %>"><%= [w.watch_no, w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' ') %></option><% }) %></optgroup><% }) %></select></div>
     <div><label class="lb" for="cf-type">Kind of paper</label><select id="cf-type" name="doc_type" class="in"><% DOC_TYPES.forEach((t) => { %><option <%= t === 'Other' ? 'selected' : '' %>><%= t %></option><% }) %></select></div>
   </div>
-  <div class="row between"><label class="check"><input type="checkbox" name="internal" value="1">Only our team can see it</label><button class="btn btn-primary"><%- icon('upload', 18, 2) %>Add</button></div>
+  <div class="row between"><label class="check"><input type="checkbox" name="internal" value="1">Only our team can see it</label><button class="btn btn-dark"><%- icon('upload', 18, 2) %>Add</button></div>
 </form>
 <section class="tile"><h2 style="margin-bottom:8px">Documents</h2>
   <% if (!docs.length) { %><p class="muted">No documents yet.</p><% } %>
@@ -84,7 +84,7 @@
     <div><label class="lb" for="pay-m">How</label><select id="pay-m" name="method" class="in"><% PAY_METHODS.forEach((m) => { %><option><%= m %></option><% }) %></select></div>
     <div><label class="lb" for="pay-s">For, optional</label><select id="pay-s" name="shipment_id" class="in"><option value="">Their account</option><% ships.forEach((s) => { %><option value="<%= s.id %>"><%= s.shipment_no %></option><% }) %></select></div>
   </div>
-  <div><button class="btn btn-primary">Save payment</button></div>
+  <div><button class="btn btn-dark">Save payment</button></div>
 </form>
 <section class="tile table-tile">
   <% if (!ships.length) { %><div class="empty">Nothing charged yet.</div><% } else { %>

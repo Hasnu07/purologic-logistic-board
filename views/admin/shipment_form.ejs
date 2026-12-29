@@ -10,8 +10,8 @@
   const listFor = (w) => accessoriesFor(w.brand || '');
   const otherAcc = (w) => accOf(w).filter((a) => a.ok && !listFor(w).includes(a.label)).map((a) => a.label).join(', ');
 %>
-<div>
-  <h1><%= sh ? 'Edit shipment' : 'New shipment' %></h1>
+<div class="ttl">
+  <%- areaBadge('shipments') %><h1><%= sh ? 'Edit shipment' : 'New shipment' %></h1>
   <p class="sub"><%= sh ? 'Shipment ' + sh.shipment_no + ', ' + watches.length + ' watch' + (watches.length === 1 ? '' : 'es') + '.' : 'Three short steps. Leave anything you do not know yet empty: you can add it later.' %></p>
 </div>
 <% if (error) { %><div class="flash flash-err" role="alert"><%= error %></div><% } %>
@@ -132,7 +132,7 @@
 
 <%- include('../partials/mid') %>
 <div><h2><%= sh ? 'Save' : 'You will get' %></h2><p class="sub" style="margin-top:2px"><%= sh ? 'Changes show to the client right away.' : 'Numbers are given out for you.' %></p></div>
-<div class="tile tile-teal stack">
+<div class="tile stack">
   <% if (sh) { %>
   <div class="kv"><span>Shipment number</span><b style="font-size:20px"><%= sh.shipment_no %></b></div>
   <div class="kv"><span>Watches on it</span><b style="font-size:20px"><%= watches.length %></b></div>

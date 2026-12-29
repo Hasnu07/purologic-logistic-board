@@ -1,6 +1,6 @@
 <%- include('../partials/top', { search: { action: '/admin/clients', placeholder: 'Search clients' } }) %>
 <div class="head">
-  <div><h1>Clients</h1><p class="sub">Press a client to see only their watches, files and money.</p></div>
+  <div class="ttl"><%- areaBadge('clients') %><h1>Clients</h1><p class="sub">Press a client to see only their watches, files and money.</p></div>
   <label class="btn btn-primary" for="c-name"><%- icon('plus', 18, 2.4) %>Add client</label>
 </div>
 
@@ -11,7 +11,7 @@
 </div>
 
 <% if (!rows.length) { %>
-<div class="tile empty-do"><span class="empty-ico"><%- icon('users', 28, 1.8) %></span><h2><%= q ? 'No client matches “' + q + '”' : tab === 'all' ? 'No clients yet' : 'Nobody here' %></h2><p><%= tab === 'all' && !q ? 'Add your first client below. Their name is enough.' : 'Try another tab or search.' %></p></div>
+<div class="tile empty-do"><span class="empty-ico c-pink"><%- icon('users', 28, 1.8) %></span><h2><%= q ? 'No client matches “' + q + '”' : tab === 'all' ? 'No clients yet' : 'Nobody here' %></h2><p><%= tab === 'all' && !q ? 'Add your first client below. Their name is enough.' : 'Try another tab or search.' %></p></div>
 <% } else { %>
 <div class="people">
   <% rows.forEach((u) => { %>
@@ -28,7 +28,7 @@
   <h2 style="flex:1 1 100%">Add a client</h2>
   <div class="grow" style="flex:1 1 220px"><label class="lb" for="c-name">Name</label><input id="c-name" name="name" class="in" maxlength="80" required autocomplete="off"></div>
   <div class="addclient-city"><label class="lb" for="c-city">City or country, optional</label><input id="c-city" name="city" class="in" maxlength="60" autocomplete="off"></div>
-  <button class="btn btn-primary">Add client</button>
+  <button class="btn btn-dark">Add client</button>
   <p class="hint">The name is enough: they get their number and can be put on watches at once. To let them sign in, add their email later, or <a class="b" href="/admin/users?add=client#invite">add a client with a sign-in now</a>.</p>
 </form>
 
@@ -39,7 +39,7 @@
 </div>
 <% if (top.length) { %><div class="panel"><h3>Cost us the most</h3>
 <% top.forEach((u) => { %>
-  <a href="/admin/clients/<%= u.id %>" style="color:var(--ink)"><span class="row between b" style="flex-wrap:nowrap"><span><%= u.name %></span><span class="nowrap"><%= money(u.spent, cur) %></span></span><span class="bar" style="display:block"><i style="width:<%= Math.round((u.spent / topMax) * 100) %>%"></i></span></a>
+  <a href="/admin/clients/<%= u.id %>" style="color:var(--ink)"><span class="row between b" style="flex-wrap:nowrap"><span><%= u.name %></span><span class="nowrap"><%= money(u.spent, cur) %></span></span><span class="bar c-amber" style="display:block"><i style="width:<%= Math.round((u.spent / topMax) * 100) %>%"></i></span></a>
 <% }) %></div><% } %>
 <% low.forEach((u) => { %>
 <div class="note note-amber"><div class="grow"><div class="t"><%= u.name %></div><div class="s">Wallet <%= money(u.wallet.balance, cur) %>, <%= money(u.wallet.pending, cur) %> still to charge</div></div><a class="btn btn-sm" href="/admin/users/<%= u.id %>#wallet">Top up</a></div>

@@ -1,14 +1,14 @@
 <%- include('../partials/top') %>
 <div class="head">
-  <div><h1>Client payments</h1><p class="sub">What clients pay you, what they still owe, and what is left after your costs.</p></div>
+  <div class="ttl"><%- areaBadge('costs') %><h1>Client payments</h1><p class="sub">What clients pay you, what they still owe, and what is left after your costs.</p></div>
   <a class="btn" href="/admin/shipments.csv?tab=history"><%- icon('download') %>Cost report</a>
 </div>
 <%- include('../partials/moneytabs') %>
 
 <div class="tiles">
   <div class="tile t1"><div class="t-label">Charged to clients</div><div class="t-num"><%= money(kpi.charged, cur) %></div><div class="t-note"><%= money(kpi.monthBilled, cur) %> of it in <%= month %></div></div>
-  <div class="tile tile-amber t1"><div class="t-label">What it cost us</div><div class="t-num"><%= money(kpi.spent, cur) %></div><div class="t-note">trips, invoices and commission</div></div>
-  <div class="tile <%= kpi.profit < 0 ? '' : 'tile-teal' %> t1"><div class="t-label"><%= kpi.charged && kpi.profit < 0 ? 'You lost' : 'You made' %></div><div class="t-num"><%= kpi.charged ? money(Math.abs(kpi.profit), cur) : 'No prices yet' %></div><div class="t-note"><%= kpi.margin === null ? 'type what clients pay to see it' : Math.round(kpi.margin * 100) + '% margin' + (kpi.priced < kpi.ships ? ', on ' + kpi.priced + ' of ' + kpi.ships + ' shipments, the ones with a price' : '') %></div></div>
+  <div class="tile t1"><div class="t-label">What it cost us</div><div class="t-num"><%= money(kpi.spent, cur) %></div><div class="t-note">trips, invoices and commission</div></div>
+  <div class="tile <%= kpi.charged && kpi.profit < 0 ? 'tile-coral' : kpi.charged ? 'tile-green' : '' %> t1"><div class="t-label"><%= kpi.charged && kpi.profit < 0 ? 'You lost' : 'You made' %></div><div class="t-num"><%= kpi.charged ? money(Math.abs(kpi.profit), cur) : 'No prices yet' %></div><div class="t-note"><%= kpi.margin === null ? 'type what clients pay to see it' : Math.round(kpi.margin * 100) + '% margin' + (kpi.priced < kpi.ships ? ', on ' + kpi.priced + ' of ' + kpi.ships + ' shipments, the ones with a price' : '') %></div></div>
   <div class="tile t1"><div class="t-label">Owed by clients</div><div class="t-num"><%= money(kpi.owed, cur) %></div><div class="t-note"><%= money(kpi.paid, cur) %> received so far</div></div>
 </div>
 
@@ -47,7 +47,7 @@
     <tr>
       <td class="b"><a href="/admin/shipments/<%= x.id %>#money"><%= x.shipment_no %></a><div class="tiny muted"><%= fmtReceived(x, fmtDay) %></div></td>
       <td><span class="l1"><%= x.client_name %></span><span class="l2"><%= x.watch_count %> watch<%= x.watch_count === 1 ? '' : 'es' %></span></td>
-      <td data-l="Client pays"><span><% if (x.cost === null) { %><a class="b" href="/admin/spend?open=<%= x.id %>#made">Set the price</a><% } else { %><b><%= money(x.cost, cur) %></b><span class="l2"><%= quoteLabel(x.quote_status) %></span><% } %></span></td>
+      <td data-l="Client pays"><span><% if (x.cost === null) { %><a class="b lnk" href="/admin/spend?open=<%= x.id %>#made">Set the price</a><% } else { %><b><%= money(x.cost, cur) %></b><span class="l2"><%= quoteLabel(x.quote_status) %></span><% } %></span></td>
       <td data-l="It cost us"><span><a href="/admin/spend?open=<%= x.id %>"><%= x.spent ? money(x.spent, cur) : 'Add a cost' %></a></span></td>
       <td data-l="You made"><span class="<%= x.billable ? 'b' : 'muted' %> <%= x.billable && x.profit < 0 ? 'made-lost' : '' %>"><%= x.billable ? money(x.profit, cur) : x.cost === null ? '—' : 'Not approved yet' %></span></td>
     </tr>
@@ -90,7 +90,7 @@
       <td class="b"><%= m.label %></td>
       <td class="muted"><%= m.n %></td>
       <td class="b nowrap"><%= money(m.total, cur) %></td>
-      <td><div class="bar"><i style="width:<%= yr ? Math.round((m.total / yr) * 100) : 0 %>%"></i></div></td>
+      <td><div class="bar c-green"><i style="width:<%= yr ? Math.round((m.total / yr) * 100) : 0 %>%"></i></div></td>
     </tr>
     <% }) %>
     </tbody>

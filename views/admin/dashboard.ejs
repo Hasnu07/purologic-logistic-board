@@ -1,7 +1,7 @@
 <%- include('../partials/top') %>
 <% const canEdit = user.role !== 'courier', boss = user.role === 'admin', many = (n, one, more) => n + ' ' + (n === 1 ? one : more || one + 's'); %>
 <div class="head">
-  <div><h1>Hello, <%= hello(user.name) %></h1><p class="sub"><%= cal.isThisMonth ? cal.weekday + ', ' : '' %><%= fmtDay(new Date().toISOString()) %></p></div>
+  <div class="ttl"><%- areaBadge('overview') %><h1>Hello, <%= hello(user.name) %></h1><p class="sub"><%= cal.isThisMonth ? cal.weekday + ', ' : '' %><%= fmtDay(new Date().toISOString()) %></p></div>
   <span class="live" data-live="60"><i></i>Live<span class="live-at"></span></span>
 </div>
 
@@ -18,7 +18,8 @@
 </nav>
 
 <%
-  const item = (t) => `<li><span class="todo-dot ${t.tone || ''}">${icon(t.icon, 18, 2)}</span><span class="grow"><span class="b todo-t">${esc(t.title)}</span><span class="small muted">${esc(t.sub)}</span></span><a class="btn btn-sm" href="${t.link}">${t.action}</a></li>`;
+  const TODO = { inbox: 'c-violet', watch: 'c-amber', briefcase: 'c-cyan', clock: 'c-pink', tag: 'c-green', broker: 'c-pink', wallet: 'c-amber', clip: 'c-violet' };
+  const item = (t) => `<li><span class="todo-dot ${t.tone === 'bad' ? 'c-coral' : TODO[t.icon] || 'c-amber'}">${icon(t.icon, 20, 2)}</span><span class="grow"><span class="b todo-t">${esc(t.title)}</span><span class="small muted">${esc(t.sub)}</span></span><a class="btn btn-sm" href="${t.link}">${t.action}</a></li>`;
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 %>
 <section class="tile stack todo-tile" id="todo">
@@ -33,7 +34,7 @@
   <div><h2>Where your watches are</h2>
   <p class="hint" style="margin-top:4px"><% if (care.n) { %><b class="care"><%= many(care.n, 'watch', 'watches') %><%= canEdit && care.worth ? ', worth ' + money(care.worth, cur) + ',' : '' %></b> <%= care.n === 1 ? 'is' : 'are' %> in your hands or on the way.<% } else { %>No watch is in your hands or on the way right now.<% } %> Press a box to see them.</p></div>
   <div class="flow">
-    <% places.forEach((p) => { %><a class="flow-i <%= p.n ? 'has' : '' %> f-<%= p.key %>" href="/admin/watches?view=list&tab=<%= p.key %>"><span class="flow-n"><%= p.n %></span><span class="flow-k"><%= p.name %></span><span class="flow-s"><%= canEdit && p.n && p.worth && p.key !== 'delivered' ? money(Math.round(p.worth), cur) : p.short %></span></a><% }) %>
+    <% places.forEach((p) => { %><a class="flow-i <%= p.n ? 'has' : '' %> <%= placeTone(p.key) %>" href="/admin/watches?view=list&tab=<%= p.key %>"><span class="flow-ico"><%- icon(placeIcon(p.key), 20, 2) %></span><span class="flow-n"><%= p.n %></span><span class="flow-k"><%= p.name %></span><span class="flow-s"><%= canEdit && p.n && p.worth && p.key !== 'delivered' ? money(Math.round(p.worth), cur) : p.short %></span></a><% }) %>
   </div>
 </section>
 
@@ -56,7 +57,7 @@
     <div class="t-num"><%= purse.priced ? money(purse.owed, cur) : 'No prices yet' %></div>
     <div class="t-note"><%= purse.priced ? (purse.owing ? 'from ' + many(purse.owing, 'client') : 'everyone has paid') : 'type what clients pay to see it' %><%= purse.paidMonth ? '. You received ' + money(purse.paidMonth, cur) + ' in ' + month : '' %></div>
   </a>
-  <a class="tile <%= purse.priced && purse.profit >= 0 ? 'tile-teal' : '' %> t1 stack" href="/admin/costs">
+  <a class="tile <%= purse.priced && purse.profit >= 0 ? 'tile-green' : purse.priced ? 'tile-coral' : '' %> t1 stack" href="/admin/costs">
     <div class="t-label">You <%= purse.priced && purse.profit < 0 ? 'lost' : 'made' %></div>
     <div class="t-num"><%= purse.priced ? money(Math.abs(purse.profit), cur) : 'No prices yet' %></div>
     <div class="t-note"><%= purse.priced ? 'on ' + (purse.priced === purse.ships ? many(purse.ships, 'shipment') : purse.priced + ' of ' + purse.ships + ' shipments, the ones with a price') : 'type what clients pay to see it' %></div>
@@ -77,7 +78,7 @@
 <%- include('../partials/mid') %>
 <% if (locations.length) { %>
 <section class="tile stack aside-list"><div><h2>Where they are going</h2><p class="hint">Watches still to deliver, by place.</p></div>
-  <% locations.forEach((l) => { %><a href="/admin/watches?dest=<%= encodeURIComponent(l.key) %>"><span class="row between" style="flex-wrap:nowrap"><b><%= l.name %></b><b><%= l.toDeliver %></b></span><span class="bar"><i style="width:<%= Math.max(4, Math.round((l.toDeliver / locations[0].toDeliver) * 100)) %>%"></i></span></a><% }) %>
+  <% locations.forEach((l) => { %><a href="/admin/watches?dest=<%= encodeURIComponent(l.key) %>"><span class="row between" style="flex-wrap:nowrap"><b><%= l.name %></b><b><%= l.toDeliver %></b></span><span class="bar c-blue"><i style="width:<%= Math.max(4, Math.round((l.toDeliver / locations[0].toDeliver) * 100)) %>%"></i></span></a><% }) %>
 </section>
 <% } %>
 <% if (waitingClients.length) { %>

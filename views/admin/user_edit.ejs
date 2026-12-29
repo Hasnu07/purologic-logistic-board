@@ -7,7 +7,7 @@
 </div>
 <% if (error) { %><div class="flash flash-err" role="alert"><%= error %></div><% } %>
 <% if (temp) { %>
-<div class="tile tile-amber stack">
+<div class="tile stack">
   <h2>Temporary password for <%= u.email %></h2>
   <p>Shown only once. Copy it now and pass it to <%= u.name %> together with their email. They will be asked to choose their own password at first sign-in.</p>
   <div><span class="secret"><%= temp %></span></div>
@@ -42,15 +42,15 @@
 <% if (u.role === 'client') { %>
 <div id="wallet"><h2>Shipment wallet</h2></div>
 <div class="grid2">
-  <div class="tile tile-amber"><div class="t-label">Balance</div><div class="t-num"><%= money(wallet.balance, cur) %></div></div>
-  <div class="tile tile-teal"><div class="t-label">Available</div><div class="t-num"><%= money(wallet.available, cur) %></div></div>
+  <div class="tile"><div class="t-label">Balance</div><div class="t-num"><%= money(wallet.balance, cur) %></div></div>
+  <div class="tile"><div class="t-label">Available</div><div class="t-num"><%= money(wallet.available, cur) %></div></div>
 </div>
 <p class="small muted">Pending charges on shipments still moving: <strong style="color:var(--ink)"><%= money(wallet.pending, cur) %></strong></p>
 <form class="panel" method="post" action="/admin/users/<%= u.id %>/topup">
   <h3>Record a top-up</h3>
   <div><label class="lb" for="t-amt">Amount, <%= cur %></label><input id="t-amt" name="amount" class="in" type="number" step="0.01" required></div>
   <div><label class="lb" for="t-note">Note</label><input id="t-note" name="note" class="in" placeholder="Bank transfer 24 Nov"></div>
-  <div><button class="btn btn-primary">Record top-up</button></div>
+  <div><button class="btn btn-dark">Record top-up</button></div>
   <p class="hint">Record money you received from the client. Shipping costs paid from the wallet are deducted automatically. Use a negative amount to correct a mistake.</p>
   <% topups.forEach((t) => { %>
   <div class="kv small" style="border-top:1px solid var(--line);padding-top:10px"><span class="muted"><%= fmtDate(t.created_at) %><%= t.note ? ', ' + t.note : '' %>, by <%= t.by_name %></span><b><%= money(t.amount, cur) %></b></div>

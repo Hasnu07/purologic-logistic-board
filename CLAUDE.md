@@ -7,7 +7,8 @@ Watch shipment portal: admins run the board, clients follow their own watches. S
 - Node.js 22.13+ with Express 5, EJS templates, and the built-in `node:sqlite` database. No build step, no ORM.
 - `server.js` wires the app. `src/db.js` holds the schema and shared queries, `src/routes/` the pages, `src/format.js` the helpers every view can call.
 - `views/partials/top.ejs`, `mid.ejs`, `bottom.ejs` are the page frame: left content, then the right-hand aside. Shared pieces: `costs.ejs` (the cost list), `filerow.ejs`, `moneytabs.ejs`, `guide.ejs` (What to do now).
-- All styling is in `public/app.css` (design tokens at the top). Fonts are self-hosted in `public/fonts`.
+- All styling is in `public/app.css` (design tokens at the top). The typeface is Geist, self-hosted in `public/fonts`; the icons in `src/format.js` are Lucide shapes; the colours come from Radix Colors. Credits and licences are in `THIRD-PARTY.md`.
+- One colour means one thing everywhere: violet = coming, amber = being checked or still to pay, pink = waits for the client, cyan = packing, blue = on the way, green = delivered or paid, coral = a problem. Add `c-violet`, `c-amber`, … to an element, and take the class from `chipClass()`, `stageTone()`, `placeTone()` or `areaTone()` in `src/format.js`, never by hand for a status. Brand red is only for the one main button on a page; other saves are `btn-dark`. Words need a contrast of 4.5 to 1 in dark and in light.
 
 ## Run and check
 

@@ -4,8 +4,8 @@
   const wv = (w, k) => (w[k] === null || w[k] === undefined || Number.isNaN(w[k]) ? '' : w[k]);
 %>
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/client/shipments">My shipments</a><%- icon('right', 16, 2.2) %><span>New shipment</span></nav>
-<div>
-  <h1>New shipment</h1>
+<div class="ttl">
+  <%- areaBadge('shipments') %><h1>New shipment</h1>
   <p class="sub">Tell us how the watches reach us, where they are going, and what is in the shipment. We confirm it, collect the watches and give every one its own number.</p>
 </div>
 <% if (error) { %><div class="flash flash-err" role="alert"><%= error %></div><% } %>
@@ -89,7 +89,7 @@
 
 <%- include('../partials/mid') %>
 <div><h2>Your shipment</h2><p class="sub" style="margin-top:2px">What you are asking us to move.</p></div>
-<div class="tile tile-teal stack">
+<div class="tile stack">
   <div class="b">Total declared value</div>
   <div class="t-big" style="font-size:44px" data-total data-cur="<%= cur %>">—</div>
   <div class="kv"><span>Watches</span><b data-count>1</b></div>

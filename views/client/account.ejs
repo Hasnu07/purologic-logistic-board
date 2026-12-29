@@ -1,12 +1,12 @@
 <%- include('../partials/top') %>
 <div class="head">
-  <div><h1>Costs and payments</h1><p class="sub">Every shipment you have sent with us, what each watch cost to move, and what is still to pay.</p></div>
+  <div class="ttl"><%- areaBadge('account') %><h1>Costs and payments</h1><p class="sub">Every shipment you have sent with us, what each watch cost to move, and what is still to pay.</p></div>
   <a class="btn" href="/client/shipments"><%- icon('truck', 18, 2.2) %>My shipments</a>
 </div>
 
 <div class="tiles">
   <div class="tile t1"><div class="t-label">Total cost of your shipments</div><div class="t-num"><%= money(account.billed, cur) %></div><div class="t-note"><%= account.billable.length %> shipment<%= account.billable.length === 1 ? '' : 's' %>, <%= account.watchCount %> watch<%= account.watchCount === 1 ? '' : 'es' %></div></div>
-  <div class="tile tile-teal t1"><div class="t-label">Paid so far</div><div class="t-num"><%= money(account.paid, cur) %></div><div class="t-note"><%= ledger.length ? ledger.length + ' payment' + (ledger.length === 1 ? '' : 's') + ' received' : 'nothing received yet' %></div></div>
+  <div class="tile <%= account.paid > 0 ? 'tile-green' : '' %> t1"><div class="t-label">Paid so far</div><div class="t-num"><%= money(account.paid, cur) %></div><div class="t-note"><%= ledger.length ? ledger.length + ' payment' + (ledger.length === 1 ? '' : 's') + ' received' : 'nothing received yet' %></div></div>
   <div class="tile <%= account.owed > 0 ? 'tile-amber' : '' %> t1"><div class="t-label"><%= account.owed > 0 ? 'Still to pay' : 'Balance' %></div><div class="t-num"><%= money(account.owed > 0 ? account.owed : account.credit, cur) %></div><div class="t-note"><%= account.owed > 0 ? 'owing on your account' : account.credit > 0 ? 'in your credit' : 'your account is settled' %></div></div>
 </div>
 
@@ -80,7 +80,7 @@
     <div class="stack" style="gap:12px">
       <% byMethod.forEach(([name, total]) => { %>
       <div><div class="row between small b"><span><%= name %></span><span class="nowrap"><%= money(total, cur) %></span></div>
-        <div class="bar"><i style="width:<%= account.paid ? Math.round((total / account.paid) * 100) : 0 %>%"></i></div></div>
+        <div class="bar c-green"><i style="width:<%= account.paid ? Math.round((total / account.paid) * 100) : 0 %>%"></i></div></div>
       <% }) %>
     </div>
     <% } %>

@@ -33,14 +33,14 @@
     ['I posted the wrong update.', ['Open the shipment.', 'Under Tracking press Remove the latest update.'], '/admin/shipments', 'Shipments']
   ];
 %>
-<div><h1>How do I…</h1><p class="sub">Press a question to see the steps.</p></div>
+<div class="ttl"><%- areaBadge('help') %><h1>How do I…</h1><p class="sub">Press a question to see the steps.</p></div>
 <div class="stack" style="gap:10px">
   <% asks.forEach(([title, steps, href, label], i) => { %>
   <details class="fold" <%= i ? '' : 'open' %>><summary><span class="fold-arrow"><%- icon('down', 18, 2.4) %></span><span class="grow"><%= title %></span></summary>
-    <div class="fold-body stack"><ol class="helpsteps"><% steps.forEach((t) => { %><li><%= t %></li><% }) %></ol><div><a class="btn btn-primary" href="<%= href %>"><%= label %></a></div></div></details>
+    <div class="fold-body stack"><ol class="helpsteps"><% steps.forEach((t) => { %><li><%= t %></li><% }) %></ol><div><a class="btn btn-dark" href="<%= href %>"><%= label %></a></div></div></details>
   <% }) %>
 </div>
 <%- include('partials/mid') %>
 <div class="panel"><h3>What the steps mean</h3>
-  <dl class="wordlist"><% [['Accepted', 'We said yes. The watches are not with us yet.'], ['Checking', 'We have them and look at each one.'], ['Client approves', 'The client looks at the pictures and the price and says yes.'], ['Packing', 'The box is being closed and the label printed.'], ['On the way', 'The courier has it.'], ['Delivered', 'Someone signed for it.']].forEach(([a, b]) => { %><div><dt><%= a %></dt><dd><%= b %></dd></div><% }) %></dl></div>
+  <dl class="wordlist"><% [['Accepted', 'We said yes. The watches are not with us yet.'], ['Checking', 'We have them and look at each one.'], ['Client approves', 'The client looks at the pictures and the price and says yes.'], ['Packing', 'The box is being closed and the label printed.'], ['On the way', 'The courier has it.'], ['Delivered', 'Someone signed for it.']].forEach(([a, b], i) => { %><div><dt><span class="chip <%= STEP_TONES[i] %>"><%= a %></span></dt><dd><%= b %></dd></div><% }) %></dl></div>
 <%- include('partials/bottom') %>

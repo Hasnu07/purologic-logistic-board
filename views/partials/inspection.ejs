@@ -23,7 +23,7 @@
       <div><label class="lb" for="i-check-<%= w.id %>">What you checked</label>
         <textarea id="i-check-<%= w.id %>" name="check_note" class="in" rows="3" maxlength="1000" placeholder="Running and keeping time. Crown and pushers fine. Bezel action good. Serial matches the card."><%= w.check_note %></textarea>
         <p class="hint" style="margin-top:6px">The client can read this.</p></div>
-      <div><button class="btn btn-primary">Save the check</button></div>
+      <div><button class="btn btn-dark">Save the check</button></div>
     </form>
   <% } else { %>
     <dl class="facts">
@@ -43,7 +43,7 @@
       <input type="hidden" name="watch_id" value="<%= w.id %>"><input type="hidden" name="accessory" value="<%= INSPECTION_TAG %>">
       <div style="flex:1 1 100%"><label class="lb" for="i-file-<%= w.id %>">Add pictures of what you found</label><input id="i-file-<%= w.id %>" class="in" type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple required></div>
       <div style="flex:1 1 140px"><label class="lb" for="i-label-<%= w.id %>">What it shows</label><input id="i-label-<%= w.id %>" class="in" name="label" maxlength="80" placeholder="Scratch on the case"></div>
-      <button class="btn btn-primary">Add pictures</button>
+      <button class="btn btn-dark">Add pictures</button>
     </form>
     <% } %>
   <% } %>

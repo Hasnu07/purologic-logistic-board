@@ -7,7 +7,7 @@
   <% ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].forEach((w) => { %><div class="wd"><%= w %></div><% }) %>
   <% cal.days.forEach((d) => { %><div class="d <%= d.cls %>"><span><%= d.n %></span><i></i></div><% }) %>
 </div>
-<div class="legend"><span><i class="dot" style="background:var(--brand)"></i>Today</span><span><i class="dot"></i><%= user.role === 'client' ? 'Delivered to you' : 'Delivered' %></span><span><i class="dot dot-amber"></i><%= user.role === 'client' ? 'Collected' : 'Collection' %></span></div>
+<div class="legend"><span><i class="dot" style="background:var(--teal)"></i>Today</span><span><i class="dot"></i><%= user.role === 'client' ? 'Delivered to you' : 'Delivered' %></span><span><i class="dot dot-amber"></i><%= user.role === 'client' ? 'Collected' : 'Collection' %></span></div>
 <% if (!only) { %>
 <h3 style="margin-top:6px">Today</h3>
 <div class="day">

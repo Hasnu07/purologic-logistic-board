@@ -177,7 +177,7 @@ function todoList(open, all, requests, boss) {
   if (free.length > 1) add('', 'tag', free.length + ' shipments have no price yet', `Type what the clients pay, then you see what you made: ${free.slice(0, 3).map((x) => x.shipment_no).join(', ')}${free.length > 3 ? ' and ' + (free.length - 3) + ' more' : ''}.`, '/admin/costs#prices', 'Set the prices');
   const costs = all.map((x) => ({ x, c: D.shipmentCosts(x.id) }));
   const bk = costs.filter((o) => F.brokerWaiting(o.c));
-  if (bk.length) add('', 'cost', `Type what the broker gets for ${many(sum(bk, (o) => F.brokerWaiting(o.c)), 'watch', 'watches')}`, `The ones under ${F.money(F.BROKER_LINE, D.getSettings().currency)}, on ${bk.map((o) => o.x.shipment_no).slice(0, 4).join(', ')}${bk.length > 4 ? ' and ' + (bk.length - 4) + ' more' : ''}.`, `/admin/spend?open=${bk[0].x.id}#broker`, 'Type it');
+  if (bk.length) add('', 'broker', `Type what the broker gets for ${many(sum(bk, (o) => F.brokerWaiting(o.c)), 'watch', 'watches')}`, `The ones under ${F.money(F.BROKER_LINE, D.getSettings().currency)}, on ${bk.map((o) => o.x.shipment_no).slice(0, 4).join(', ')}${bk.length > 4 ? ' and ' + (bk.length - 4) + ' more' : ''}.`, `/admin/spend?open=${bk[0].x.id}#broker`, 'Type it');
   const unpaid = costs.filter((o) => o.c.unpaid);
   if (unpaid.length) add('', 'wallet', `${F.money(sum(unpaid, (o) => o.c.total - o.c.paid), D.getSettings().currency)} of costs not marked as paid`, `On ${many(unpaid.length, 'shipment')}. Press Mark as paid on each one you paid.`, '/admin/spend?show=topay', 'Open costs');
   const bare = costs.filter((o) => o.c.noFile);

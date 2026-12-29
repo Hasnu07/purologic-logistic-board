@@ -1,6 +1,6 @@
 <%- include('../partials/top') %>
 <div class="head">
-  <div><h1>My shipments</h1><p class="sub">Press a shipment to see its pictures, tracking and cost.</p></div>
+  <div class="ttl"><%- areaBadge('shipments') %><h1>My shipments</h1><p class="sub">Press a shipment to see its pictures, tracking and cost.</p></div>
 </div>
 
 <div class="tabs">
@@ -41,7 +41,7 @@
       <div class="t" style="color:var(--ink)"><%= q.watch_label %></div>
       <div class="s"><%= q.kind === 'dropoff' ? 'You send them to us' : 'We collect, ' + fmtDT(q.preferred_at) %><%= q.declared !== null ? ' \u00b7 ' + money(q.declared, cur) + ' declared' : '' %></div>
     </div>
-    <span class="chip <%= q.status === 'open' ? 'chip-amber' : q.status === 'done' ? 'chip-teal' : '' %>"><%= q.status === 'open' ? 'Waiting for us' : q.status === 'done' ? 'Now a shipment' : 'Cancelled' %></span>
+    <span class="chip <%= q.status === 'open' ? 'c-violet' : q.status === 'done' ? 'c-green' : '' %>"><%= q.status === 'open' ? 'Waiting for us' : q.status === 'done' ? 'Now a shipment' : 'Cancelled' %></span>
   </div>
   <% if (q.watch_items.length) { %>
   <ul class="small" style="padding-left:18px;margin-top:8px;color:var(--muted)">
