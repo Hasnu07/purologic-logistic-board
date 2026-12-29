@@ -1,0 +1,35 @@
+<%
+  // What we made on one shipment: what the clients pay, less what it cost us (wants ship, costs, bill, watches). Admins only.
+  const lost = bill.hasPrice && bill.profit < 0, fixed = ship.quote_status === QUOTE_OK, box = (v) => (v === null || v === undefined ? '' : v);
+  const plus = (v) => (v === null ? '—' : (v < 0 ? '−' : '') + money(Math.abs(v), cur));
+%>
+<section class="tile stack" id="made">
+  <div class="row between" style="align-items:flex-start;flex-wrap:nowrap">
+    <div><h2 data-made-title><%= lost ? 'You lost on this shipment' : 'You made on this shipment' %></h2><p class="hint" style="margin-top:4px">What the client pays you, less what it cost you. Only admins see it.</p></div>
+    <div class="t-big nowrap <%= lost ? 'made-lost' : 'made-won' %>" data-made><%= bill.hasPrice ? money(Math.abs(bill.profit), cur) : 'No price yet' %></div>
+  </div>
+  <div class="made-sum"><div><span>Client pays</span><b data-made-pays><%= bill.hasPrice ? money(bill.charged, cur) : '—' %></b></div><i aria-label="less">&minus;</i><div><span>It cost you</span><b><%= money(bill.spent, cur) %></b></div><i aria-label="is">=</i><div><span data-made-word><%= lost ? 'You lost' : 'You made' %></span><b data-made-eq><%= bill.hasPrice ? money(Math.abs(bill.profit), cur) : '—' %></b></div></div>
+  <% if (bill.hasPrice && bill.unpriced.length) { %><div class="note note-amber"><div><span class="t"><%= bill.unpriced.length %> watch<%= bill.unpriced.length === 1 ? ' has' : 'es have' %> no price yet</span><div class="s">Their cost is counted, but nothing is coming in for them.</div></div></div><% } %>
+  <% if (costs.leg1Pending) { %><div class="note note-amber"><div><span class="t">The first trip has no amount yet</span><div class="s">What you made will be less once you type it above.</div></div></div><% } %>
+  <% if (fixed) { %><p class="small muted" style="margin:0">The client approved this price. <a class="b" href="/admin/shipments/<%= ship.id %>#price">Reopen it</a> to change it.</p><% } %>
+  <form class="stack" method="post" action="/admin/shipments/<%= ship.id %>/price" data-made-form="<%= cur %>" data-spent="<%= bill.spent %>" style="gap:14px">
+    <input type="hidden" name="back" value="costs">
+    <div class="broker made">
+      <div class="broker-h" aria-hidden="true"><span>Watch</span><span>Cost you</span><span>Client pays, <%= cur %></span><span>You made</span></div>
+      <% watches.forEach((w) => { const name = [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' '), has = w.price !== null && w.price !== undefined; %>
+      <div class="broker-r" data-cost="<%= w.share %>">
+        <span class="broker-w"><b><%= name %></b><small><%= [w.watch_no, w.serial].filter(Boolean).join(', ') %></small></span>
+        <span class="made-c"><span class="broker-l">Cost you</span><%= money(w.share, cur) %></span>
+        <label><span class="broker-l">Client pays, <%= cur %></span><input class="in" name="price_<%= w.id %>" type="number" min="0" step="any" inputmode="decimal" placeholder="0" aria-label="Client pays for <%= name %>" value="<%= box(w.price) %>" <%= fixed ? 'disabled' : '' %>></label>
+        <span class="made-c b"><span class="broker-l">You made</span><span data-made-row><%= has ? plus(w.price - w.share) : '—' %></span></span>
+      </div>
+      <% }) %>
+      <div class="broker-r" data-cost="0">
+        <span class="broker-w"><label class="b" for="mx-<%= ship.id %>">Something extra for the whole box, optional</label><input id="mx-<%= ship.id %>" name="extra_label" class="in" value="<%= ship.price_extra_label %>" placeholder="Insurance for the whole case" maxlength="120" style="margin-top:6px" <%= fixed ? 'disabled' : '' %>></span>
+        <label><span class="broker-l">Client pays, <%= cur %></span><input class="in" name="extra" type="number" min="0" step="any" inputmode="decimal" placeholder="0" aria-label="Client pays for the whole box" value="<%= box(ship.price_extra) %>" <%= fixed ? 'disabled' : '' %>></label>
+        <span class="made-c b"><span class="broker-l">You made</span><span data-made-row><%= bill.extra === null ? '—' : money(bill.extra, cur) %></span></span>
+      </div>
+    </div>
+    <% if (!fixed) { %><div class="row"><button class="btn btn-primary">Save what the client pays</button><span class="small muted" data-made-note aria-live="polite"><%= ship.quote_status === QUOTE_SENT ? 'The price is with the client. Saving takes it back, so send it again.' : '' %></span></div><% } %>
+  </form>
+</section>

@@ -641,7 +641,7 @@ r.post('/docs/:id/delete', editor, (req, res, next) => {
 r.post('/shipments/:id/price', admin, (req, res, next) => {
   const sh = getShipment(req);
   if (!sh) return next();
-  const back = `/admin/shipments/${sh.id}#price`;
+  const back = s(req.body.back) === 'costs' ? `/admin/spend?open=${sh.id}#made` : `/admin/shipments/${sh.id}#price`;
   if (sh.quote_status === F.QUOTE_OK) {
     res.flash('The client has approved this price. Reopen it first if it has to change.', 'err');
     return res.redirect(back);
@@ -661,9 +661,10 @@ r.post('/shipments/:id/price', admin, (req, res, next) => {
       db.prepare("UPDATE shipments SET quote_status = 'none', quote_sent_at = NULL WHERE id = ?").run(sh.id);
     }
   });
-  const m = D.shipmentMoney(sh.id);
+  const m = D.shipmentMoney(sh.id, { expenses: true });
   res.flash(m.hasPrice
-    ? `Price saved: ${F.money(m.charged, res.locals.cur)} for ${sh.shipment_no}. Send it to the client when you are ready.`
+    ? s(req.body.back) === 'costs' ? `Saved. You ${m.profit < 0 ? 'lost' : 'made'} ${F.money(Math.abs(m.profit), res.locals.cur)} on ${sh.shipment_no}.`
+      : `Price saved: ${F.money(m.charged, res.locals.cur)} for ${sh.shipment_no}. Send it to the client when you are ready.`
     : 'Price cleared. The client has no total to approve yet.');
   res.redirect(back);
 });
@@ -1291,6 +1292,7 @@ r.get('/spend', admin, (req, res) => {
   for (const k of kinds) k.pct = all ? Math.round((k.total / all) * 100) : 0;
   const total = sum(ships, (x) => x.costs.total), paid = sum(ships, (x) => x.costs.paid);
   res.render('admin/spend', { title: open ? 'Costs of ' + open.shipment_no : 'Costs', nav: 'spend', q, loc, show, places, rows, hits: hits.length, open, kinds, labels: costLabels(), rates: rates(),
+    bill: open ? D.shipmentMoney(open.id, { expenses: true }) : null,
     newer: at > 0 ? ships[at - 1] : null, older: at >= 0 ? ships[at + 1] || null : null,
     clients: db.prepare("SELECT id, name, number FROM users WHERE role = 'client' ORDER BY name COLLATE NOCASE").all(),
     totals: { total, paid, left: total - paid, ships: ships.length, topay: ships.filter((x) => x.costs.unpaid).length, nofile: ships.filter((x) => x.costs.noFile).length } });

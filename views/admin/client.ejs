@@ -88,7 +88,7 @@
 </form>
 <section class="tile table-tile">
   <% if (!ships.length) { %><div class="empty">Nothing charged yet.</div><% } else { %>
-  <div class="scroll"><table><thead><tr><th>Shipment</th><th>Their watches</th><th>They pay</th><th>It cost us</th><th>Left for us</th></tr></thead><tbody>
+  <div class="scroll"><table><thead><tr><th>Shipment</th><th>Their watches</th><th>They pay</th><th>It cost us</th><th>You made</th></tr></thead><tbody>
     <% ships.forEach((s) => { %><tr><td class="b"><a href="<%= open(s.id) %>"><%= s.shipment_no %></a></td><td><%= s.part.mine.length %></td><td><%= s.part.cost === null ? 'No price yet' : money(s.part.cost, cur) %></td><td><%= money(s.spent, cur) %></td><td class="b"><%= s.part.cost === null ? '—' : money(s.part.cost - s.spent, cur) %></td></tr><% }) %>
   </tbody></table></div><% } %>
 </section>

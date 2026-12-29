@@ -270,6 +270,24 @@
     f.querySelector('[data-broker-all]').addEventListener('click', function () { rows.forEach(function (r) { r.mode.value = 'same'; }); draw(true); });
   });
 
+  // ---- what we made on a shipment, worked out while typing what the client pays ----
+  document.querySelectorAll('form[data-made-form]').forEach(function (f) {
+    var cur = f.dataset.madeForm, box = f.closest('section'), at = function (k) { return box.querySelector('[data-made' + k + ']'); };
+    f.addEventListener('input', function (e) {
+      if (e.target.type !== 'number') return;
+      var pays = 0, any = false;
+      f.querySelectorAll('.broker-r').forEach(function (r) {
+        var v = r.querySelector('input[type=number]').value, left = Math.round((Number(v) - Number(r.dataset.cost)) * 100) / 100;
+        if (v !== '') { any = true; pays += Number(v) || 0; }
+        r.querySelector('[data-made-row]').textContent = v === '' ? '—' : (left < 0 ? '−' : '') + cash(Math.abs(left), cur);
+      });
+      var made = Math.round((pays - Number(f.dataset.spent)) * 100) / 100, lost = any && made < 0, text = any ? cash(Math.abs(made), cur) : '—';
+      at('').textContent = any ? text : 'No price yet'; at('').className = 't-big nowrap ' + (lost ? 'made-lost' : 'made-won');
+      at('-title').textContent = lost ? 'You lost on this shipment' : 'You made on this shipment'; at('-word').textContent = lost ? 'You lost' : 'You made';
+      at('-pays').textContent = any ? cash(Math.round(pays * 100) / 100, cur) : '—'; at('-eq').textContent = text; at('-note').textContent = 'Not saved yet';
+    });
+  });
+
   // ---- a field that is missing something is never hidden in a folded part or on another tab ----
   document.addEventListener('invalid', function (e) {
     for (var d = e.target.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;

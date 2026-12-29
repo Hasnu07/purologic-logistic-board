@@ -331,7 +331,7 @@
 <div class="tiles">
   <div class="tile t1"><div class="t-label">The client pays</div><div class="t-num"><%= money(bill.charged, cur) %></div></div>
   <div class="tile t1"><div class="t-label">It cost us</div><div class="t-num"><%= money(bill.spent, cur) %></div></div>
-  <div class="tile t1"><div class="t-label">Left for us</div><div class="t-num"><%= money(bill.profit, cur) %></div><div class="t-note"><%= bill.realMargin === null ? 'no price set yet' : Math.round(bill.realMargin * 100) + '% margin' %></div></div>
+  <div class="tile t1"><div class="t-label"><%= bill.hasPrice && bill.profit < 0 ? 'You lost' : 'You made' %></div><div class="t-num"><%= bill.hasPrice ? money(Math.abs(bill.profit), cur) : '—' %></div><div class="t-note"><%= bill.realMargin === null ? 'no price set yet' : Math.round(bill.realMargin * 100) + '% margin' %></div></div>
 </div>
 <section class="tile stack">
   <div class="row between"><h2>How it is split between the clients</h2><a class="b small" href="/admin/spend?open=<%= sh.id %>#who">Move watches between clients</a></div>

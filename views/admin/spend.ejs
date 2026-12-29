@@ -14,10 +14,13 @@
     <div class="rt" style="margin-top:8px"><%- arrows(s.stops.length ? s.stops : ['No route set']) %></div></div>
   <div class="row"><% if (older) { %><a class="btn btn-sm" href="/admin/spend?open=<%= older.id %>"><%= older.shipment_no %></a><% } %><% if (newer) { %><a class="btn btn-sm" href="/admin/spend?open=<%= newer.id %>"><%= newer.shipment_no %></a><% } %><a class="btn" href="/admin/shipments/<%= s.id %>">Open the shipment</a></div>
 </div>
+<a class="made-top" href="#made"><% if (bill.hasPrice) { %>You <%= bill.profit < 0 ? 'lost' : 'made' %> <b class="<%= bill.profit < 0 ? 'made-lost' : 'made-won' %>"><%= money(Math.abs(bill.profit), cur) %></b> on this shipment<% } else { %>Type what the client pays to see how much you made<% } %><%- icon('down', 16, 2.4) %></a>
 
 <%- include('../partials/costs', { ship: s, costs: s.costs, back: 'costs', labels }) %>
 
 <%- include('../partials/broker', { ship: s, costs: s.costs, back: 'costs' }) %>
+
+<%- include('../partials/made', { ship: s, costs: s.costs, bill, watches: s.watches }) %>
 
 <section class="tile stack" id="who">
   <div><h2>How it is split between the clients</h2><p class="hint">Watches worth more carry more of the cost. Press a name to see their watches or move one to someone else. Clients never see this.</p></div>
@@ -78,6 +81,7 @@
     <span class="rt small"><%- arrows(s.stops.length ? s.stops : ['No route set']) %></span>
     <span class="whos"><% s.owners.slice(0, 4).forEach((o) => { %><span class="who"><span><%= o.name || 'No client' %></span><b><%= o.watches.length %></b></span><% }) %><% if (s.owners.length > 4) { %><span class="who">+<%= s.owners.length - 4 %> more</span><% } %></span>
     <span class="row between" style="margin-top:auto;flex-wrap:nowrap"><span class="locbtn-total"><%= money(s.costs.total, cur) %></span><span class="chip <%= !s.costs.items.length ? '' : s.costs.unpaid ? 'chip-amber' : 'chip-teal' %>"><%= left(s) %></span></span>
+    <% const made = s.cost === null || s.cost === undefined ? null : s.cost - s.costs.total; %><span class="locbtn-made"><%= made === null ? 'No client price yet' : made < 0 ? 'You lost' : 'You made' %><% if (made !== null) { %><b class="<%= made < 0 ? 'made-lost' : 'made-won' %>"><%= money(Math.abs(made), cur) %></b><% } %></span>
   </a>
   <% }) %>
 </div>
