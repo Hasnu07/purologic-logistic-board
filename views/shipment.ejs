@@ -157,9 +157,9 @@
     </div>
 
     <% if (calc && calc.warnings && calc.warnings.length) { %>
-    <div style="padding:16px;background:var(--color-warn-bg);border:1px solid var(--color-warn-border);border-radius:4px">
-      <div class="b">Warnings</div>
-      <ul style="margin:8px 0 0 20px">
+    <div class="note note-amber" style="display:flex;flex-direction:column;gap:8px">
+      <div class="t" style="font-size:15px">Warnings</div>
+      <ul class="s" style="margin:4px 0 0 16px;padding:0">
         <% calc.warnings.forEach((w) => { %>
           <li class="small"><%= w %></li>
         <% }); %>
