@@ -164,11 +164,22 @@ function filterShipments(query) {
 
 r.get('/shipments', (req, res) => {
   const f = filterShipments(req.query);
+  const sort = s(req.query.sort) || 'newest';
+  const cmp = {
+    newest: (a, b) => b.id - a.id,
+    oldest: (a, b) => a.id - b.id,
+    no_asc: (a, b) => String(a.shipment_no || '').localeCompare(String(b.shipment_no || ''), undefined, { numeric: true }),
+    no_desc: (a, b) => String(b.shipment_no || '').localeCompare(String(a.shipment_no || ''), undefined, { numeric: true }),
+    client_asc: (a, b) => String(a.client_name || '').localeCompare(String(b.client_name || '')),
+    client_desc: (a, b) => String(b.client_name || '').localeCompare(String(a.client_name || '')),
+    watches_desc: (a, b) => (b.watch_count || 0) - (a.watch_count || 0)
+  }[sort] || ((a, b) => b.id - a.id);
+  f.rows.sort(cmp);
   const all = D.listShipments();
   const active = all.filter((x) => !F.isClosed(x.status));
-  const qs = new URLSearchParams(Object.entries({ q: f.q, courier: f.courier, route: f.route, from: f.from, to: f.to }).filter(([, v]) => v)).toString();
+  const qs = new URLSearchParams(Object.entries({ q: f.q, courier: f.courier, route: f.route, from: f.from, to: f.to, sort: sort === 'newest' ? '' : sort }).filter(([, v]) => v)).toString();
   res.render('admin/shipments', {
-    title: 'Shipments', nav: 'shipments', ...f, qs,
+    title: 'Shipments', nav: 'shipments', ...f, sort, qs,
     couriers: [...new Set(all.map((x) => x.courier).filter(Boolean))].sort(),
     routes: [...new Set(all.map((x) => F.route(x)).filter((x) => x !== '—'))].sort(),
     collectedToday: all.filter((x) => !F.isAwaiting(x.status) && new Date(x.collected_at) >= dayStart()).length,
@@ -535,10 +546,19 @@ r.post('/shipments/:id/docs', editor, docUpload.single('doc'), (req, res, next) 
   if (!sh) { if (req.file) removeFile(req.file.filename); return next(); }
   if (req.file) {
     const name = s(req.body.name) || path.parse(req.file.originalname).name;
-    const watchId = req.body.watch_id ? Number(req.body.watch_id) : null;
+    const docType = ['Authority letter', 'Transport document', 'Real invoice', 'Proforma invoice', 'Other'].includes(req.body.doc_type) ? req.body.doc_type : 'Other';
+    const rawIds = req.body.watch_ids;
+    let watchIds = (Array.isArray(rawIds) ? rawIds : (rawIds ? [rawIds] : [])).map(Number).filter(Boolean);
+    if (req.body.all_watches === '1') {
+      watchIds = D.watchesOf(sh.id).map((w) => w.id);
+    }
+    const singleWatchId = watchIds.length === 1 ? watchIds[0] : null;
     const legId = req.body.leg_id ? Number(req.body.leg_id) : null;
-    db.prepare('INSERT INTO docs(shipment_id, watch_id, leg_id, name, filename, mime, size, created_at) VALUES(?,?,?,?,?,?,?,?)')
-      .run(sh.id, watchId, legId, name, req.file.filename, req.file.mimetype, req.file.size, D.now());
+    const info = db.prepare('INSERT INTO docs(shipment_id, watch_id, leg_id, doc_type, name, filename, mime, size, created_at) VALUES(?,?,?,?,?,?,?,?,?)')
+      .run(sh.id, singleWatchId, legId, docType, name, req.file.filename, req.file.mimetype, req.file.size, D.now());
+    const docId = Number(info.lastInsertRowid);
+    const ins = db.prepare('INSERT OR IGNORE INTO doc_watches(doc_id, watch_id) VALUES(?, ?)');
+    for (const wid of watchIds) ins.run(docId, wid);
     res.flash('Document added.');
   } else {
     res.flash('No document added. Use a PDF or an image.', 'err');

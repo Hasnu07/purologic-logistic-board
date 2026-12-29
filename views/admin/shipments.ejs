@@ -23,6 +23,15 @@
   <div style="flex:1 1 150px"><label class="sr" for="f-route">Route</label><select id="f-route" name="route" class="in"><option value="">All routes</option><% routes.forEach((c) => { %><option <%= c === route ? 'selected' : '' %>><%= c %></option><% }) %></select></div>
   <div style="flex:1 1 140px"><label class="sr" for="f-from">Received from</label><input id="f-from" name="from" type="date" class="in" value="<%= from %>" title="Received from"></div>
   <div style="flex:1 1 140px"><label class="sr" for="f-to">Received to</label><input id="f-to" name="to" type="date" class="in" value="<%= to %>" title="Received to"></div>
+  <div style="flex:1 1 160px"><label class="sr" for="f-sort">Sort</label><select id="f-sort" name="sort" class="in" onchange="this.form.submit()">
+    <option value="newest" <%= sort === 'newest' ? 'selected' : '' %>>Newest first</option>
+    <option value="oldest" <%= sort === 'oldest' ? 'selected' : '' %>>Oldest first</option>
+    <option value="no_asc" <%= sort === 'no_asc' ? 'selected' : '' %>>Shipment no. (A–Z)</option>
+    <option value="no_desc" <%= sort === 'no_desc' ? 'selected' : '' %>>Shipment no. (Z–A)</option>
+    <option value="client_asc" <%= sort === 'client_asc' ? 'selected' : '' %>>Client name (A–Z)</option>
+    <option value="client_desc" <%= sort === 'client_desc' ? 'selected' : '' %>>Client name (Z–A)</option>
+    <option value="watches_desc" <%= sort === 'watches_desc' ? 'selected' : '' %>>Most watches</option>
+  </select></div>
   <button class="btn">Filter</button>
   <% if (qs) { %><a class="b" href="/admin/shipments?tab=<%= tab %>">Clear</a><% } %>
   <% if (user.role === 'admin') { %>
@@ -35,7 +44,17 @@
 <div class="tile table-tile">
   <% if (!rows.length) { %><div class="empty"><%= qs ? 'Nothing matches these filters.' : 'Nothing here yet.' %></div><% } else { %>
   <div class="scroll"><table>
-    <thead><tr><th>Shipment</th><th>Watch no.</th><th>Watches</th><th>Client</th><th>Received</th><th>Status</th><% if (showCost) { %><th>Cost</th><% } %><th><span class="sr">Open</span></th></tr></thead>
+    <% const sortLink = (key) => { const p = new URLSearchParams({ tab, q, courier, route, from, to, sort: key }); for (const [k, v] of [...p]) if (!v) p.delete(k); return '/admin/shipments?' + p.toString(); }; %>
+    <thead><tr>
+      <th><a href="<%= sortLink(sort === 'no_asc' ? 'no_desc' : 'no_asc') %>" style="color:inherit;text-decoration:none">Shipment <%= sort === 'no_asc' ? '↑' : sort === 'no_desc' ? '↓' : '↕' %></a></th>
+      <th>Watch no.</th>
+      <th><a href="<%= sortLink('watches_desc') %>" style="color:inherit;text-decoration:none">Watches <%= sort === 'watches_desc' ? '↓' : '↕' %></a></th>
+      <th><a href="<%= sortLink(sort === 'client_asc' ? 'client_desc' : 'client_asc') %>" style="color:inherit;text-decoration:none">Client <%= sort === 'client_asc' ? '↑' : sort === 'client_desc' ? '↓' : '↕' %></a></th>
+      <th><a href="<%= sortLink(sort === 'newest' ? 'oldest' : 'newest') %>" style="color:inherit;text-decoration:none">Received <%= sort === 'newest' ? '↓' : sort === 'oldest' ? '↑' : '↕' %></a></th>
+      <th>Status</th>
+      <% if (showCost) { %><th>Cost</th><% } %>
+      <th><span class="sr">Open</span></th>
+    </tr></thead>
     <tbody>
     <% rows.forEach((r) => { %>
     <tr>

@@ -246,6 +246,13 @@ addColumn('expenses', 'rate_value', 'REAL');
 addColumn('docs', 'watch_id', 'INTEGER REFERENCES watches(id) ON DELETE SET NULL');
 addColumn('docs', 'leg_id', 'INTEGER REFERENCES legs(id) ON DELETE SET NULL');
 addColumn('docs', 'invoice_id', 'INTEGER REFERENCES invoices(id) ON DELETE SET NULL');
+addColumn('docs', 'doc_type', "TEXT NOT NULL DEFAULT 'Other'");
+
+db.exec(`CREATE TABLE IF NOT EXISTS doc_watches (
+  doc_id INTEGER NOT NULL REFERENCES docs(id) ON DELETE CASCADE,
+  watch_id INTEGER NOT NULL REFERENCES watches(id) ON DELETE CASCADE,
+  PRIMARY KEY (doc_id, watch_id)
+);`);
 
 db.exec(`CREATE TABLE IF NOT EXISTS legs (
   id INTEGER PRIMARY KEY,
@@ -873,8 +880,19 @@ function shipmentDetail(id) {
   const end = closed && events[0] ? t(events[0]) : Date.now();
   const watches = watchesOf(id);
   const byWatch = new Map(watches.map((w) => [w.id, w]));
+  const docLinks = db.prepare(`SELECT dw.doc_id, dw.watch_id FROM doc_watches dw
+    JOIN docs d ON d.id = dw.doc_id WHERE d.shipment_id = ?`).all(id);
+  const docWatchMap = new Map();
+  for (const dl of docLinks) {
+    if (!docWatchMap.has(dl.doc_id)) docWatchMap.set(dl.doc_id, []);
+    docWatchMap.get(dl.doc_id).push(dl.watch_id);
+  }
   const docs = db.prepare('SELECT * FROM docs WHERE shipment_id = ? ORDER BY id DESC').all(id)
-    .map((d) => ({ ...d, watch_no: d.watch_id && byWatch.has(d.watch_id) ? byWatch.get(d.watch_id).watch_no : '' }));
+    .map((d) => {
+      const wids = docWatchMap.get(d.id) || (d.watch_id ? [d.watch_id] : []);
+      const wnos = wids.map((wid) => byWatch.has(wid) ? byWatch.get(wid).watch_no : '').filter(Boolean);
+      return { ...d, watch_ids: wids, watch_nos: wnos, watch_no: wnos[0] || '' };
+    });
   const bill = shipmentMoney(id, { watches, expenses: true });
   const legs = legsOf(id);
   const invoices = invoicesOf(id);

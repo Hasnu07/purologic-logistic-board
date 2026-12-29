@@ -14,7 +14,16 @@ function send(table) {
   return (req, res, next) => {
     const row = db.prepare(`SELECT f.*, s.client_id FROM ${table} f JOIN shipments s ON s.id = f.shipment_id WHERE f.id = ?`).get(req.params.id);
     // A picture or paper of one watch is for that watch's owner. A paper or picture of the whole shipment is for a client who owns all of it.
-    if (!row || (req.user.role === 'client' && !D.clientSees(req.user.id, row.shipment_id, row.watch_id || null))) return next();
+    let allowed = !row;
+    if (row && req.user.role === 'client') {
+      let sees = D.clientSees(req.user.id, row.shipment_id, row.watch_id || null);
+      if (!sees && table === 'docs') {
+        const linked = db.prepare('SELECT 1 FROM doc_watches dw JOIN watches w ON w.id = dw.watch_id WHERE dw.doc_id = ? AND w.client_id = ? LIMIT 1').get(row.id, req.user.id);
+        if (linked) sees = true;
+      }
+      if (!sees) return next();
+    }
+    if (allowed) return next();
     const headers = { 'Content-Type': row.mime, 'Cache-Control': 'private, no-cache' };
     if (table === 'docs') {
       const ext = path.extname(row.filename);
