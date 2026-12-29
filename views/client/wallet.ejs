@@ -11,18 +11,20 @@
 <section class="tile stack" style="padding:28px 24px">
   <h2>Statement</h2>
   <% if (!lines.length) { %><p class="small muted">No wallet activity yet.</p><% } else { %>
-  <div class="scroll"><table>
-    <thead><tr><th>Date</th><th>Description</th><th>Shipment</th><th>Amount</th><th>Balance</th></tr></thead>
+  <table class="two rows">
+    <thead><tr><th>What</th><th>Date</th><th>Amount</th><th>Balance</th></tr></thead>
     <tbody><% lines.forEach((l) => { %>
-    <tr><td class="muted"><%= fmtDay(l.at) %></td><td class="b" style="font-weight:600"><%= l.what %></td><td class="muted"><%= l.ref %></td><td class="b" style="color:<%= l.amount < 0 ? (l.pending ? 'var(--amber-ink)' : 'var(--ink)') : 'var(--accent)' %>"><%= l.amount < 0 ? '−' + money(-l.amount, cur) : '+' + money(l.amount, cur) %></td><td><%= money(l.balance, cur) %></td></tr>
+    <tr><td><span class="l1"><%= l.what %></span><span class="l2"><%= l.ref %></span></td><td data-l="Date"><%= fmtDay(l.at) %></td><td data-l="Amount"><b style="color:<%= l.amount < 0 ? (l.pending ? 'var(--amber-ink)' : 'var(--ink)') : 'var(--green)' %>"><%= l.amount < 0 ? '\u2212' + money(-l.amount, cur) : '+' + money(l.amount, cur) %></b></td><td data-l="Balance"><%= money(l.balance, cur) %></td></tr>
     <% }) %></tbody>
-  </table></div>
+  </table>
   <% } %>
 </section>
 
 <%- include('../partials/mid') %>
 <h2>Situation</h2>
-<% if (wallet.available >= 0) { %>
+<% if (wallet.available >= 0 && owed > 0) { %>
+<a class="note note-amber" href="/client/account"><span class="ico"><%- icon('cost') %></span><div><div class="t" style="font-size:17px">You owe <%= money(owed, cur) %></div><div class="s">See what it is for under Costs.</div></div></a>
+<% } else if (wallet.available >= 0) { %>
 <div class="note"><span class="ico"><%- icon('tick', 18, 2.4) %></span><div><div class="t" style="font-size:17px">Good standing</div><div class="s">No overdue shipping.<%= wallet.pending ? ' Next charge ' + money(wallet.pending, cur) + ' on delivery.' : '' %></div></div></div>
 <% } else { %>
 <div class="note note-coral"><span class="ico"><%- icon('cost') %></span><div><div class="t" style="font-size:17px">Top-up needed</div><div class="s">Your balance is <%= money(-wallet.available, cur) %> short of the pending charges.</div></div></div>

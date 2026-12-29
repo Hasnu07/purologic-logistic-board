@@ -6,12 +6,13 @@ const path = require('path');
 const D = require('../db');
 const { db } = D;
 const A = require('../auth');
+const T = require('../thumbs');
 
 const r = express.Router();
 r.use(A.requireUser);
 
 function send(table) {
-  return (req, res, next) => {
+  return async (req, res, next) => {
     const row = db.prepare(`SELECT f.*, s.client_id FROM ${table} f JOIN shipments s ON s.id = f.shipment_id WHERE f.id = ?`).get(req.params.id);
     // A picture or paper of one watch is for that watch's owner. A paper or picture of the whole shipment is for a client who owns all of it.
     // A paper marked as ours alone is not there at all for a client.
@@ -22,6 +23,9 @@ function send(table) {
       const safe = row.name.replace(/[^\w .()-]+/g, '_');
       headers['Content-Disposition'] = `${row.mime === 'application/pdf' ? 'inline' : 'attachment'}; filename="${safe}${safe.toLowerCase().endsWith(ext) ? '' : ext}"`;
     }
+    // ?w=200 or ?w=640 asks for a small copy of a picture.
+    const mini = table === 'photos' && req.query.w ? await T.small(row.filename, Number(req.query.w)) : null;
+    if (mini) return res.sendFile(mini, { root: T.DIR, headers: { ...headers, 'Content-Type': 'image/webp' } }, (err) => { if (err && !res.headersSent) next(); });
     res.sendFile(row.filename, { root: D.UPLOADS, headers }, (err) => { if (err && !res.headersSent) next(); });
   };
 }

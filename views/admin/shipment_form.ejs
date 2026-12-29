@@ -120,7 +120,7 @@
     <% if (isAdmin) { %>
     <div class="grid2">
       <div><label class="lb" for="f-cost">The client pays, <%= cur %>, optional</label><input id="f-cost" name="cost" class="in" type="number" min="0" step="0.01" value="<%= val('cost') %>" placeholder="0.00"></div>
-      <div><label class="lb" for="f-paid">Paid from</label><select id="f-paid" name="paid_from" class="in"><% PAID_FROM.forEach((p) => { %><option <%= p === v.paid_from ? 'selected' : '' %>><%= p %></option><% }) %></select></div>
+      <div><label class="lb" for="f-paid">Paid from</label><select id="f-paid" name="paid_from" class="in"><option value="">Not from the wallet</option><% PAID_FROM.forEach((p) => { %><option <%= p === v.paid_from ? 'selected' : '' %>><%= p %></option><% }) %></select></div>
       <div><label class="lb" for="f-comm">Broker commission, % of each watch's value</label><input id="f-comm" name="commission_pct" class="in" type="number" min="0" max="100" step="0.001" value="<%= pct(settings.commission_rate_default) %>"><p class="hint" style="margin-top:6px">What we pay the broker. The client never sees it.</p></div>
     </div>
     <% } %>
@@ -145,6 +145,6 @@
 <a class="btn btn-wide" href="<%= sh ? '/admin/shipments/' + sh.id : '/admin/shipments' %>">Cancel</a>
 <% if (!sh) { %><div class="panel"><h3>What happens next</h3><ol class="small muted" style="padding-left:18px;display:flex;flex-direction:column;gap:6px"><li>You land on the shipment. It always tells you the next step.</li><li>Take pictures and tick what came with each watch.</li><li>Set the price and ask the client to approve.</li></ol></div><% } %>
 <script>window.__BRAND_ACC = <%- JSON.stringify(Object.assign({ '': STD_ACCESSORIES, Other: STD_ACCESSORIES }, BRAND_ACCESSORIES)) %>;</script>
-<script src="/static/form.js" defer></script>
-<script src="/static/brand.js" defer></script>
+<script src="/static/form.js?v=<%= ASSET_V %>" defer></script>
+<script src="/static/brand.js?v=<%= ASSET_V %>" defer></script>
 <%- include('../partials/bottom') %>

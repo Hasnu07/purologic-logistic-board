@@ -7,6 +7,8 @@
   const moneyTab = !staffView || isAdmin;
   const home = staffView ? '/admin/shipments' : '/client/shipments';
   const many = watches.length > 1;
+  // Where the watches on this page go, which is not always the one place typed on the shipment.
+  const way = route({ ...sh, goes: [...new Set(watches.map((w) => (w.dest || '').trim()).filter(Boolean))].join(', ') });
   // A client sees what the inspection found once we have packed the shipment, not while we are still checking.
   const showInspection = staffView || seesInspection(sh.status);
   // With several watches, each watch shows its own pictures on its own card; the top tile keeps the ones of the box as a whole.
@@ -32,7 +34,7 @@
 
 <div class="head">
   <div style="min-width:0;flex:1 1 320px"><div class="row" style="gap:12px"><h1><%= many ? sh.shipment_no : sh.watch_label && focus ? watches[0].watch : sh.watch %></h1><span class="<%= chipClass(sh.status) %>"><%= say(sh.status) %></span></div>
-    <p class="sub"><%= many ? watches.length + ' watches' : sh.shipment_no + ', ' + watches[0].watch_no %> for <%= focus ? focus.name : multiOwners ? owners.map((o) => o.name).join(', ') : sh.client_name %>.<%= route(sh) === '—' ? '' : ' ' + route(sh) + (sh.courier ? ' with ' + sh.courier : '') + '.' %></p></div>
+    <p class="sub"><%= many ? watches.length + ' watches' : sh.shipment_no + ', ' + watches[0].watch_no %> for <%= focus ? focus.name : multiOwners ? owners.map((o) => o.name).join(', ') : sh.client_name %>.<%= way === '—' ? '' : ' ' + way + (sh.courier ? ' with ' + sh.courier : '') + '.' %></p></div>
   <% if (staffView && !focus) { %>
   <div class="row">
     <a class="btn" href="/admin/shipments/<%= sh.id %>/print?auto=1" target="_blank" rel="noopener"><%- icon('print') %>Print label</a>
@@ -57,7 +59,7 @@
   <section class="tile t1">
     <div class="t-label"><%= staffView ? 'Client says it is worth' : 'Declared value' %></div>
     <div class="t-num"><%= money(totalValue, cur) %></div>
-    <div class="t-note"><%= many ? (locals.partOwner || focus ? 'for these ' + watches.length + ' watches' : 'for all ' + watches.length + ' watches') : (sh.insurance || 'Insurance not recorded') %></div>
+    <div class="t-note"><%= many ? (locals.partOwner || focus ? 'for these ' + watches.length + ' watches' : 'for all ' + watches.length + ' watches') : (sh.insurance || (staffView ? 'Insurance not recorded' : '')) %></div>
   </section>
   <% if (isAdmin) { %><section class="tile t1"><div class="t-label">Value we declare</div><div class="t-num"><%= adminValue === null ? 'Not set' : money(adminValue, cur) %></div></section><% } %>
   <% if (showCost) { const price = focus ? focus.price : sh.cost; %><section class="tile t1"><div class="t-label"><%= staffView ? (focus ? 'They pay' : 'The client pays') : locals.partOwner ? 'Your part of the cost' : 'Shipment cost' %></div><div class="t-num"><%= price === null ? (staffView ? 'No price yet' : 'To be confirmed') : money(price, cur) %></div></section><% } %>
@@ -70,7 +72,7 @@
     <div><dt><%= isClosed(sh.status) ? 'Received to ' + sh.status.toLowerCase() : isAwaiting(sh.status) ? 'Waiting for the watches' : 'Time since received' %></dt><dd><%= elapsed %></dd></div>
     <div><dt>Courier</dt><dd><%= sh.courier || 'Not booked' %></dd></div>
     <div><dt>Tracking number</dt><dd><%= sh.awb || 'None yet' %></dd></div>
-    <div><dt><%= sh.status === 'Delivered' ? 'Delivered' : 'Route' %></dt><dd><%= sh.status === 'Delivered' ? fmtDT(sh.delivered_at) + (sh.signed_by ? ', signed by ' + sh.signed_by : '') : route(sh) %></dd></div>
+    <div><dt><%= sh.status === 'Delivered' ? 'Delivered' : 'Route' %></dt><dd><%= sh.status === 'Delivered' ? fmtDT(sh.delivered_at) + (sh.signed_by ? ', signed by ' + sh.signed_by : '') : way %></dd></div>
     <div><dt><%= multiOwners ? 'Clients' : 'Client' %></dt><dd><% if (staffView && owners.length) { owners.forEach((o, i) => { %><%- i ? '<br>' : '' %><% if (isAdmin) { %><a href="/admin/clients/<%= o.id %>"><%= o.name %></a><% } else { %><%= o.name %><% } %><% }); } else { %><%= sh.client_name %><% } %></dd></div>
     <% if (!focus || !many || sh.client_id === focus.id) { %><div style="grid-column:span 2"><dt>Delivery address</dt><dd style="white-space:pre-line"><%= [sh.addr_name || sh.client_name, sh.addr_lines || 'No address on file', sh.addr_phone, sh.addr_note, isClosed(sh.status) ? '' : sh.eta_note].filter(Boolean).join('\n') %></dd></div><% } %>
   </dl>
@@ -78,7 +80,7 @@
 <% if (!focus && (topPhotos.length || canEdit || !many)) { %>
 <section class="tile stack">
   <div class="row between"><h2><%= many ? 'Pictures of the box' : 'Pictures' %></h2><% if (topPhotos.length && showInspection) { %><span class="small muted"><%= topPhotos.length %></span><% } %></div>
-  <% if (!showInspection) { %><p class="small muted">We are checking the watches now. The pictures we take appear here when we ask you to confirm them.</p><% } else if (!topPhotos.length) { %><p class="small muted"><%= many ? 'Pictures of the whole box go here. Each watch has its own, under Watches.' : 'No pictures yet.' %></p><% } else { %>
+  <% if (!showInspection) { %><p class="small muted"><%= isAwaiting(sh.status) ? 'Pictures appear here once the watches are with us and checked.' : 'We are checking the watches now. The pictures we take appear here when we ask you to confirm them.' %></p><% } else if (!topPhotos.length) { %><p class="small muted"><%= many ? 'Pictures of the whole box go here. Each watch has its own, under Watches.' : 'No pictures yet.' %></p><% } else { %>
   <div class="photos"><% topPhotos.forEach((p) => { %><%- include('partials/photo', { p, canEdit }) %><% }) %></div><% } %>
   <% if (canEdit) { %>
   <form class="stack" method="post" action="/admin/shipments/<%= sh.id %>/photos" enctype="multipart/form-data" style="gap:10px">
@@ -99,14 +101,14 @@
 <details class="fold watch-fold" id="watch-<%= w.id %>"<%= many ? '' : ' open' %>>
   <summary class="watch-sum">
     <span class="fold-arrow"><%- icon('down', 20, 2.4) %></span>
-    <span class="watch-thumb"><% if (thumb) { %><img src="/files/photo/<%= thumb.id %>" alt="<%= w.watch %>" loading="lazy"><% } else { %><%- icon('watch', 18, 1.8) %><% } %></span>
+    <span class="watch-thumb"><% if (thumb) { %><img src="/files/photo/<%= thumb.id %>?w=200" alt="<%= w.watch %>" loading="lazy"><% } else { %><%- icon('watch', 18, 1.8) %><% } %></span>
     <span class="no" style="font-size:14px"><%= w.watch_no %></span>
     <span class="watch-sum-main"><%= [w.brand, w.watch].filter(Boolean).join(' ') %></span>
     <span class="watch-sum-meta"><b>Serial</b><%= serialTail %></span>
     <% if (!showInspection) { %>
-      <span class="watch-sum-meta"><b>Received</b>Checking</span>
+      <span class="watch-sum-meta"><b>Came with it</b>Being checked</span>
     <% } else if (!recItems.length) { %>
-      <span class="watch-sum-meta"><b>Received</b>None</span>
+      <span class="watch-sum-meta"><b>Came with it</b><%= w.accessories.some((a) => accState(a) === 'open') ? 'Not checked yet' : 'Watch only' %></span>
     <% } else { %>
       <ul class="watch-rec-bullets" aria-label="Received items"><% recItems.forEach((item) => { %><li><%= item %></li><% }) %></ul>
     <% } %>
@@ -567,20 +569,16 @@
 </details>
 <% } %>
 
-<% if (isAdmin && !focus) { %>
+<% if (canEdit && !focus) { %>
 <details class="fold" id="booking" <%= sh.status === PACKING ? 'open' : '' %>>
   <summary><span class="fold-arrow"><%- icon('down', 20, 2.4) %></span><span class="grow">Courier and tracking number</span><span class="small muted fold-peek"><%= sh.courier || 'Not chosen' %></span></summary>
   <div class="fold-body">
-<form class="panel" method="post" action="/admin/cost">
-  <div><p class="hint">Who is carrying it, the tracking number, and how the client pays.</p></div>
-  <input type="hidden" name="shipment_id" value="<%= sh.id %>"><input type="hidden" name="back" value="shipment">
+<form class="panel" method="post" action="/admin/shipments/<%= sh.id %>/booking">
+  <div><p class="hint">Who is carrying it, and the tracking number. The client sees both.</p></div>
   <div><label class="lb" for="c-courier">Courier</label><input id="c-courier" name="courier" class="in" list="couriers" value="<%= sh.courier %>"><datalist id="couriers"><% COURIERS.forEach((c) => { %><option value="<%= c %>"><% }) %></datalist></div>
   <div><label class="lb" for="c-awb">Tracking number</label><input id="c-awb" name="awb" class="in" value="<%= sh.awb %>"></div>
-  <div class="grid2">
-    <div><label class="lb" for="c-cost">One flat price for the client, <%= cur %></label><input id="c-cost" name="cost" class="in" type="number" min="0" step="0.01" value="<%= bill.extra === null ? '' : bill.extra %>" required></div>
-    <div><label class="lb" for="c-paid">Paid from</label><select id="c-paid" name="paid_from" class="in"><% PAID_FROM.forEach((p) => { %><option <%= p === sh.paid_from ? 'selected' : '' %>><%= p %></option><% }) %></select></div>
-  </div>
-  <div><button class="btn">Save booking</button><p class="hint" style="margin-top:8px">A flat amount saved here becomes the whole price and clears any price set per watch. Our own costs are not touched.</p></div>
+  <% if (isAdmin) { %><div><label class="lb" for="c-paid">The client pays from</label><select id="c-paid" name="paid_from" class="in"><option value="">Not from the wallet</option><% PAID_FROM.forEach((p) => { %><option <%= p === sh.paid_from ? 'selected' : '' %>><%= p %></option><% }) %></select></div><% } %>
+  <div><button class="btn btn-primary">Save</button></div>
 </form>
   </div>
 </details>

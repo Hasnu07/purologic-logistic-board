@@ -7,8 +7,8 @@
 
 <div class="tiles">
   <div class="tile t1"><div class="t-label">Charged to clients</div><div class="t-num"><%= money(kpi.charged, cur) %></div><div class="t-note"><%= money(kpi.monthBilled, cur) %> of it in <%= month %></div></div>
-  <div class="tile tile-amber t1"><div class="t-label">What it cost us</div><div class="t-num"><%= money(kpi.spent, cur) %></div><div class="t-note">invoices and commissions paid</div></div>
-  <div class="tile <%= kpi.profit < 0 ? '' : 'tile-teal' %> t1"><div class="t-label">Profit</div><div class="t-num"><%= money(kpi.profit, cur) %></div><div class="t-note"><%= kpi.margin === null ? 'nothing charged yet' : Math.round(kpi.margin * 100) + '% margin' %></div></div>
+  <div class="tile tile-amber t1"><div class="t-label">What it cost us</div><div class="t-num"><%= money(kpi.spent, cur) %></div><div class="t-note">trips, invoices and commission</div></div>
+  <div class="tile <%= kpi.profit < 0 ? '' : 'tile-teal' %> t1"><div class="t-label"><%= kpi.charged && kpi.profit < 0 ? 'You lost' : 'You made' %></div><div class="t-num"><%= kpi.charged ? money(Math.abs(kpi.profit), cur) : 'No prices yet' %></div><div class="t-note"><%= kpi.margin === null ? 'type what clients pay to see it' : Math.round(kpi.margin * 100) + '% margin' %></div></div>
   <div class="tile t1"><div class="t-label">Owed by clients</div><div class="t-num"><%= money(kpi.owed, cur) %></div><div class="t-note"><%= money(kpi.paid, cur) %> received so far</div></div>
 </div>
 
@@ -31,7 +31,7 @@
   <div><% waiting.forEach((x) => { %>
   <div class="costline" id="s<%= x.id %>">
     <span class="grow" style="flex:1 1 200px"><a class="b" href="/admin/shipments/<%= x.id %>#price"><%= x.shipment_no %></a> <span class="muted"><%= x.client_name %></span><span class="small muted" style="display:block"><%= x.watch_label %></span></span>
-    <form class="row" method="post" action="/admin/cost" style="flex-wrap:nowrap;gap:8px"><input type="hidden" name="shipment_id" value="<%= x.id %>"><input type="hidden" name="paid_from" value="<%= x.paid_from || PAID_FROM[0] %>">
+    <form class="row" method="post" action="/admin/cost" style="flex-wrap:nowrap;gap:8px"><input type="hidden" name="shipment_id" value="<%= x.id %>"><input type="hidden" name="paid_from" value="<%= x.paid_from %>">
       <label class="sr" for="flat-<%= x.id %>">One price for <%= x.shipment_no %></label><input id="flat-<%= x.id %>" name="cost" class="in" type="number" min="0" step="0.01" placeholder="Amount, <%= cur %>" required style="width:150px"><button class="btn">Save</button></form>
   </div><% }) %></div>
 </section>
@@ -40,45 +40,41 @@
 <section id="board" class="tile stack">
   <div class="row between"><h2>Every shipment, both sides</h2><span class="small muted b">Showing <%= board.length %> of <%= boardCount %></span></div>
   <% if (!board.length) { %><p class="small muted">No prices or costs yet.</p><% } else { %>
-  <div class="scroll"><table>
-    <thead><tr><th>Shipment</th><th>Client</th><th>Watches</th><th>Approval</th><th>Client pays</th><th>What it cost us</th><th>Profit</th></tr></thead>
+  <table class="two rows pay pay-5">
+    <thead><tr><th>Shipment</th><th>Client</th><th>Client pays</th><th>It cost us</th><th>You made</th></tr></thead>
     <tbody>
     <% board.forEach((x) => { %>
     <tr>
       <td class="b"><a href="/admin/shipments/<%= x.id %>#money"><%= x.shipment_no %></a><div class="tiny muted"><%= fmtReceived(x, fmtDay) %></div></td>
-      <td><%= x.client_no %><div class="small muted"><%= x.client_name %></div></td>
-      <td><%= x.watch_count %><div class="small muted"><%= x.watch_label %></div></td>
-      <td><span class="<%= quoteChip(x.quote_status) %>"><%= quoteLabel(x.quote_status) %></span></td>
-      <td class="b nowrap"><%= money(x.cost, cur) %></td>
-      <td class="nowrap"><%= x.spent ? money(x.spent, cur) : '—' %><% if (x.expenseCount) { %><div class="tiny muted"><%= x.expenseCount %> line<%= x.expenseCount === 1 ? '' : 's' %></div><% } %></td>
-      <td class="b nowrap" style="color:<%= x.billable && x.profit < 0 ? 'var(--coral-ink)' : 'inherit' %>"><% if (!x.billable) { %><span class="muted small">Not approved</span><% } else { %><%= money(x.profit, cur) %><% } %></td>
+      <td><span class="l1"><%= x.client_name %></span><span class="l2"><%= x.watch_count %> watch<%= x.watch_count === 1 ? '' : 'es' %></span></td>
+      <td data-l="Client pays"><span><% if (x.cost === null) { %><a class="b" href="/admin/spend?open=<%= x.id %>#made">Set the price</a><% } else { %><b><%= money(x.cost, cur) %></b><span class="l2"><%= quoteLabel(x.quote_status) %></span><% } %></span></td>
+      <td data-l="It cost us"><span><a href="/admin/spend?open=<%= x.id %>"><%= x.spent ? money(x.spent, cur) : 'Add a cost' %></a></span></td>
+      <td data-l="You made"><span class="<%= x.billable ? 'b' : 'muted' %> <%= x.billable && x.profit < 0 ? 'made-lost' : '' %>"><%= x.billable ? money(x.profit, cur) : x.cost === null ? '—' : 'Not approved yet' %></span></td>
     </tr>
     <% }) %>
     </tbody>
-  </table></div>
+  </table>
   <% } %>
 </section>
 
 <section id="clients" class="tile stack">
-  <div><h2>By client</h2><p class="hint">What each client has been charged, what their shipments cost us, and what they still owe.</p></div>
+  <div><h2>By client</h2><p class="hint">What each client pays, what their watches cost us, and what is still open.</p></div>
   <% if (!clients.length) { %><p class="small muted">No clients with shipments yet.</p><% } else { %>
-  <div class="scroll"><table>
-    <thead><tr><th>Client</th><th>Shipments</th><th>Charged</th><th>Cost to us</th><th>Profit</th><th>Paid</th><th>Balance</th><th><span class="sr">Record a payment</span></th></tr></thead>
+  <table class="two rows pay pay-6">
+    <thead><tr><th>Client</th><th>They pay</th><th>It cost us</th><th>You made</th><th>Paid so far</th><th>Still open</th></tr></thead>
     <tbody>
     <% clients.forEach((u) => { %>
     <tr id="client-<%= u.id %>">
-      <td class="b"><a href="/admin/clients/<%= u.id %>?tab=money"><%= u.name %></a><div class="tiny muted"><%= u.number %></div></td>
-      <td><%= u.shipments %></td>
-      <td class="b nowrap"><%= money(u.charged, cur) %></td>
-      <td class="nowrap"><%= u.spent ? money(u.spent, cur) : '—' %></td>
-      <td class="b nowrap" style="color:<%= u.profit < 0 ? 'var(--coral-ink)' : 'inherit' %>"><%= money(u.profit, cur) %></td>
-      <td class="nowrap"><%= money(u.paid, cur) %></td>
-      <td class="nowrap"><% if (u.balance > 0) { %><span class="chip chip-amber"><%= money(u.balance, cur) %> owing</span><% } else if (u.balance < 0) { %><span class="chip chip-teal"><%= money(-u.balance, cur) %> in credit</span><% } else { %><span class="chip">Settled</span><% } %></td>
-      <td><a class="btn btn-sm" href="#pay" onclick="document.getElementById('pay-client').value='<%= u.id %>'">Record a payment</a></td>
+      <td class="b"><a href="/admin/clients/<%= u.id %>?tab=money"><%= u.name %></a><span class="l2"><%= u.number %>, <%= u.shipments %> shipment<%= u.shipments === 1 ? '' : 's' %></span></td>
+      <td data-l="They pay"><span class="<%= u.charged ? 'b' : 'muted' %>"><%= u.charged ? money(u.charged, cur) : 'No price yet' %></span></td>
+      <td data-l="It cost us"><span><%= u.spent ? money(u.spent, cur) : '—' %></span></td>
+      <td data-l="You made"><span class="<%= u.charged ? 'b' : 'muted' %> <%= u.charged && u.profit < 0 ? 'made-lost' : '' %>"><%= u.charged ? money(u.profit, cur) : '—' %></span></td>
+      <td data-l="Paid so far"><span><%= money(u.paid, cur) %></span></td>
+      <td data-l="Still open"><span><% if (u.balance > 0) { %><span class="chip chip-amber"><%= money(u.balance, cur) %> owing</span><% } else if (u.balance < 0) { %><span class="chip chip-teal"><%= money(-u.balance, cur) %> in credit</span><% } else { %><span class="muted">Nothing</span><% } %><a class="l2 b" href="#pay" onclick="var c=document.getElementById('pay-client');c.value='<%= u.id %>';c.dispatchEvent(new Event('change'))">They paid me</a></span></td>
     </tr>
     <% }) %>
     </tbody>
-  </table></div>
+  </table>
   <% } %>
 </section>
 

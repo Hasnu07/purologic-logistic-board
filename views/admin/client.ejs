@@ -44,7 +44,7 @@
 <div class="wcards">
   <% watches.forEach((w) => { const facts = [['Reference', w.reference], ['Serial', w.serial], ['Watch no.', w.watch_no], ['Value', w.admin_value ?? w.value ? money(w.admin_value ?? w.value, cur) : '']].filter((x) => x[1]); %>
   <a class="tile wcard" href="<%= open(w.sid, w.id) %>">
-    <span class="wcard-pic"><% if (w.thumb) { %><img src="/files/photo/<%= w.thumb.id %>" alt="" loading="lazy"><% } else { %><span class="wcard-nopic"><%- icon('watch', 30, 1.5) %>No picture yet</span><% } %><span class="<%= chipClass(w.status) %> wcard-status"><%= say(w.status) %></span></span>
+    <span class="wcard-pic"><% if (w.thumb) { %><img src="/files/photo/<%= w.thumb.id %>?w=640" alt="" loading="lazy"><% } else { %><span class="wcard-nopic"><%- icon('watch', 30, 1.5) %>No picture yet</span><% } %><span class="<%= chipClass(w.status) %> wcard-status"><%= say(w.status) %></span></span>
     <span class="wcard-body"><span class="b" style="font-size:16px"><%= [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' ') %></span>
       <dl class="wcard-facts"><% facts.forEach(([k, v]) => { %><div><dt><%= k %></dt><dd><%= v %></dd></div><% }) %></dl>
       <span class="wcard-route" style="margin-top:auto"><span><%= w.shipment_no %></span><span class="wcard-arrow">&rarr;</span><span><%= w.dest || 'No destination' %></span></span></span>

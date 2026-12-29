@@ -5,7 +5,7 @@
 </div>
 
 <div class="tabs">
-  <% [['all', 'All clients'], ['active', 'With active shipments'], ['low', 'Wallet low']].forEach(([key, name]) => { %>
+  <% [['all', 'All clients'], ['active', 'With open shipments'], ['low', 'Wallet low']].forEach(([key, name]) => { %>
   <a class="<%= tab === key ? 'on' : '' %>" href="/admin/clients?tab=<%= key %><%= q ? '&q=' + encodeURIComponent(q) : '' %>"><%= name %><span class="n"><%= tabs[key].length %></span></a>
   <% }) %>
 </div>
@@ -17,8 +17,8 @@
   <% rows.forEach((u) => { %>
   <a class="person" href="/admin/clients/<%= u.id %>">
     <span class="person-top"><span class="<%= avClass(u.id) %> av-lg"><%= initials(u.name) %></span><span class="grow"><span class="b" style="display:block"><%= u.name %></span><span class="small muted"><%= u.number %><%= u.city ? ', ' + u.city : '' %></span></span></span>
-    <dl><div><dt>Active</dt><dd><%= u.active %></dd></div><div><dt>Delivered</dt><dd><%= u.delivered %></dd></div><div class="right-t"><dt>Cost us</dt><dd><%= money(u.spent, cur) %></dd></div></dl>
-    <span class="row between small" style="margin-top:auto"><span class="status-line"><i class="dot <%= u.state === 'Suspended' ? 'dot-coral' : u.state === 'Invited' ? 'dot-amber' : u.state === 'No sign-in' ? 'dot-off' : '' %>"></i><%= u.state %></span><% if (u.wallet.available < 0) { %><span class="chip chip-coral">Wallet low</span><% } %></span>
+    <dl><div><dt>Open</dt><dd><%= u.active %></dd></div><div><dt>Delivered</dt><dd><%= u.delivered %></dd></div><div class="right-t"><dt>Cost us</dt><dd><%= money(u.spent, cur) %></dd></div></dl>
+    <span class="row between small" style="margin-top:auto"><span class="status-line"><i class="dot <%= u.state === 'Suspended' ? 'dot-coral' : u.state === 'Invited' ? 'dot-amber' : u.state === 'No sign-in' ? 'dot-off' : '' %>"></i><%= { Active: 'Signs in', Invited: 'Has not signed in yet', Suspended: 'Blocked' }[u.state] || u.state %></span><% if (u.wallet.available < 0) { %><span class="chip chip-coral">Wallet low</span><% } %></span>
   </a>
   <% }) %>
 </div>
@@ -35,9 +35,9 @@
 <%- include('../partials/mid') %>
 <div class="grid2">
   <div class="tile"><div class="t-label">Clients</div><div class="t-num"><%= kpi.clients %></div></div>
-  <div class="tile"><div class="t-label">Active</div><div class="t-num"><%= kpi.withActive %></div></div>
+  <div class="tile"><div class="t-label">With open shipments</div><div class="t-num"><%= kpi.withActive %></div></div>
 </div>
-<% if (top.length) { %><div class="panel"><h3>Highest shipping cost</h3>
+<% if (top.length) { %><div class="panel"><h3>Cost us the most</h3>
 <% top.forEach((u) => { %>
   <a href="/admin/clients/<%= u.id %>" style="color:var(--ink)"><span class="row between b" style="flex-wrap:nowrap"><span><%= u.name %></span><span class="nowrap"><%= money(u.spent, cur) %></span></span><span class="bar" style="display:block"><i style="width:<%= Math.round((u.spent / topMax) * 100) %>%"></i></span></a>
 <% }) %></div><% } %>

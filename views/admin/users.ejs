@@ -58,13 +58,13 @@
 
 <%- include('../partials/mid') %>
 <div><h2>Signed in now</h2><p class="sub" style="margin-top:2px">One account can be open on several devices. End any session from here.</p></div>
-<% sessions.forEach((x) => { %>
+<% sessions.sort((a, b) => (b.id === currentSession) - (a.id === currentSession)).forEach((x, i) => { %><% if (i === 5) { %><details class="fold"><summary><span class="fold-arrow"><%- icon('down', 18, 2.4) %></span><span class="grow"><%= sessions.length - 5 %> more</span></summary><div class="fold-body stack"><% } %>
 <div class="note <%= Date.now() - new Date(x.last_seen) < 900000 ? '' : 'note-plain' %>">
   <span class="av av-teal" style="width:44px;height:44px"><%= initials(x.name) %></span>
   <div class="grow"><div class="b" style="color:var(--ink)"><%= x.name %>, <%= x.number %></div><div class="s"><%= x.device.replace(' · ', ' on ') %>, since <%= fmtDT(x.created_at) %><%= x.id === currentSession ? ', this device' : '' %></div></div>
   <form method="post" action="/admin/sessions/<%= x.id %>/end" data-confirm="Sign this device out?" data-yes="Yes, sign out"><button class="btn btn-sm"><%= x.id === currentSession ? 'Sign out' : 'End' %></button></form>
 </div>
-<% }) %>
+<% }) %><% if (sessions.length > 5) { %></div></details><% } %>
 
 <form id="invite" class="panel" method="post" action="/admin/users">
   <div><h2>Add a user</h2><p class="hint">Clients get their unique number straight away. Staff and couriers post updates, admins manage costs and users.</p></div>

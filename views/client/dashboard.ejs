@@ -25,7 +25,6 @@
   <a class="tile t1" href="/client/shipments"><div class="t-label">With us or on the way</div><div class="t-num"><%= moving %></div><div class="t-note">watch<%= moving === 1 ? '' : 'es' %></div></a>
   <a class="tile t1" href="/client/shipments?tab=delivered"><div class="t-label">Delivered</div><div class="t-num"><%= arrived %></div><div class="t-note">watch<%= arrived === 1 ? '' : 'es' %></div></a>
   <a class="tile <%= owed > 0 ? 'tile-amber' : '' %> t1" href="/client/account"><div class="t-label"><%= owed > 0 ? 'You owe us' : 'Your wallet' %></div><div class="t-num"><%= money(owed > 0 ? owed : wallet.balance, cur) %></div><div class="t-note"><%= owed > 0 ? 'see your costs' : wallet.pending ? money(wallet.pending, cur) + ' still to be charged' : 'nothing to pay' %></div></a>
-  <a class="tile t1" href="/client/account"><div class="t-label">Shipping, all time</div><div class="t-num"><%= money(total, cur) %></div><div class="t-note"><%= money(account.paid, cur) %> paid</div></a>
 </div>
 <% if (nearest) { %>
 <a class="tile tile-teal row" href="/client/shipments/<%= nearest.id %>">
@@ -49,10 +48,10 @@
   <section class="tile t2 stack" style="padding:26px 20px">
     <div class="row between" style="padding:0 6px"><h2>Shipment cost per watch</h2><a class="b small" href="/client/account">All costs</a></div>
     <% if (!costed.length) { %><p class="small muted" style="padding:0 6px">Shipping costs appear here once we confirm them.</p><% } else { %>
-    <div class="scroll"><table>
-      <thead><tr><th>Watch no.</th><th>Watch</th><th>Shipment</th><th>Date</th><th>Cost</th></tr></thead>
+    <div><table>
+      <thead><tr><th>Watch</th><th>Shipment</th><th>Cost</th></tr></thead>
       <tbody><% costed.slice(0, 5).forEach((c) => { %>
-      <tr><td class="no"><a href="/client/shipments/<%= c.id %>"><%= c.watch_no_label %></a></td><td><%= c.watch_label %></td><td><%= c.shipment_no %></td><td class="muted"><%= fmtReceived(c, fmtDay) %></td><td class="b"><%= money(c.cost, cur) %></td></tr>
+      <tr><td style="white-space:normal"><a class="b" href="/client/shipments/<%= c.id %>"><%= c.watch_label %></a><div class="small muted"><%= c.watch_no_label %></div></td><td><%= c.shipment_no %><div class="small muted"><%= fmtReceived(c, fmtDay) %></div></td><td class="b"><%= money(c.cost, cur) %></td></tr>
       <% }) %></tbody>
     </table></div>
     <% } %>

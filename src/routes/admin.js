@@ -45,7 +45,7 @@ function uploader(types) {
 }
 const photoUpload = uploader(['image/jpeg', 'image/png', 'image/webp']);
 const docUpload = uploader(Object.keys(EXT));
-const removeFile = (filename) => fs.unlink(path.join(D.UPLOADS, path.basename(filename)), () => {});
+const removeFile = (filename) => { fs.unlink(path.join(D.UPLOADS, path.basename(filename)), () => {}); require('../thumbs').drop(filename); };
 
 // Where a small form came from, when it says so. Only ever a page of this board.
 const backTo = (req, otherwise) => (/^\/admin\/[\w\/?=&#-]*$/.test(s(req.body.back)) ? s(req.body.back) : otherwise);
@@ -130,7 +130,8 @@ r.get('/', (req, res) => {
   for (const x of moving) routeCount[F.route(x)] = (routeCount[F.route(x)] || 0) + 1;
   const routes = Object.entries(routeCount).sort((a, b) => b[1] - a[1]).slice(0, 3)
     .map(([name, n]) => ({ name, n, pct: Math.round((n / moving.length) * 100) }));
-  const transit = delivered.map((x) => ms(x.delivered_at) - ms(x.collected_at));
+  // One date for both ends means the time was never typed, not that it took no time.
+  const transit = delivered.map((x) => ms(x.delivered_at) - ms(x.collected_at)).filter((t) => t >= 3600 * 1000);
   const oldest = active.slice().sort((a, b) => a.collected_at.localeCompare(b.collected_at))[0];
   const holds = active.filter((x) => x.status === 'Customs hold').length;
   const noCost = active.filter((x) => x.cost === null).length;
@@ -391,7 +392,7 @@ r.post('/shipments', editor, (req, res) => {
           .run(JSON.stringify(w.accessories.map((a) => ({ ...a, sent: sending.includes(a.label) }))), w.id);
       });
       db.prepare('DELETE FROM request_photos WHERE request_id = ?').run(rq.id);
-      db.prepare("UPDATE requests SET status = 'done' WHERE id = ?").run(rq.id);
+      db.prepare("UPDATE requests SET status = 'done', shipment_id = ? WHERE id = ?").run(id, rq.id);
     }
   }
   res.flash(`Shipment created with ${v.watches.length} watch${v.watches.length === 1 ? '' : 'es'}. The numbers have been issued.`
@@ -405,6 +406,8 @@ r.get('/shipments/:id', (req, res, next) => {
   // ?client=ID, the way in from a client's page: only that client's watches, pictures and papers.
   const who = Number(req.query.client) || 0;
   const part = who ? D.partOf(d.sh, who, d.watches) : null;
+  // What the client pays is not for couriers, also not in the notes on the tracking.
+  if (req.user.role === 'courier') d.events = d.events.map((e) => ({ ...e, note: F.courierNote(e.note) }));
   if (part && !part.whole && part.mine.length) {
     const ids = new Set(part.mine.map((w) => w.id));
     d.focus = { id: who, name: part.mine[0].owner_name, no: part.mine[0].owner_no, all: d.watches.length, price: part.cost, spent: (d.costs.clients.find((c) => c.id === who) || { total: 0 }).total };
@@ -505,7 +508,8 @@ r.post('/shipments/:id/ask', editor, (req, res, next) => {
   if (sendPrice) {
     db.prepare("UPDATE shipments SET quote_status = 'sent', quote_sent_at = ?, quote_decided_at = NULL, quote_by = '' WHERE id = ?").run(D.now(), sh.id);
   }
-  res.flash(askCheck || sendPrice
+  const several = new Set(D.watchesOf(sh.id).map((w) => w.owner_id)).size > 1;
+  res.flash(several ? `Checked. Now ask each client of ${sh.shipment_no}, by phone or message.` : askCheck || sendPrice
     ? `Sent to the client${sendPrice ? ' with the price, ' + F.money(m.charged, res.locals.cur) : ''}. ${sh.shipment_no} waits for their answer.`
     : `${sh.shipment_no} is already with the client. Nothing new was sent.`);
   res.redirect(back);
@@ -1070,7 +1074,10 @@ r.post('/shipments/:id/delete', admin, (req, res, next) => {
     ...db.prepare('SELECT filename FROM cost_files WHERE shipment_id = ?').all(sh.id)
   ].map((f) => f.filename);
   // watches, events, photos and docs all hang off the shipment and go with it.
-  D.tx(() => db.prepare('DELETE FROM shipments WHERE id = ?').run(sh.id));
+  D.tx(() => {
+    db.prepare('DELETE FROM requests WHERE shipment_id = ?').run(sh.id);
+    db.prepare('DELETE FROM shipments WHERE id = ?').run(sh.id);
+  });
   files.forEach(removeFile);
   res.flash(`${sh.shipment_no} deleted, with ${tally.watches} watch${tally.watches === 1 ? '' : 'es'}, `
     + `${tally.events} update${tally.events === 1 ? '' : 's'}, ${tally.photos} picture${tally.photos === 1 ? '' : 's'} `
@@ -1150,17 +1157,16 @@ r.get('/watches', (req, res) => {
 // ---------- clients (admin) ----------
 function clientRows() {
   const all = D.listShipments();
-  const parts = D.partsByClient();
+  const parts = D.partsByClient(), { spent } = D.clientTotals();
   return db.prepare("SELECT * FROM users WHERE role = 'client' ORDER BY id").all().map((u) => {
     // A client's shipments are the ones carrying a watch of theirs. On a shipment shared with others only their own watches count.
     const part = parts.get(u.id) || new Map();
     const mine = all.filter((x) => part.has(x.id));
-    const cost = (x) => part.get(x.id).cost;
     return {
       ...u, wallet: D.wallet(u.id, parts),
       active: mine.filter((x) => !F.isClosed(x.status)).length,
       delivered: mine.filter((x) => x.status === 'Delivered').length,
-      spent: sum(mine.filter((x) => F.isBillable({ cost: cost(x), quote_status: x.quote_status })), cost),
+      spent: spent.get(u.id) || 0, // what their watches cost us, the same figure as on their own page
       state: F.userState(u)
     };
   });
@@ -1177,7 +1183,7 @@ r.get('/clients', admin, (req, res) => {
   const tab = tabs[req.query.tab] ? req.query.tab : 'all';
   const top = everyone.filter((u) => u.spent > 0).sort((a, b) => b.spent - a.spent).slice(0, 4);
   res.render('admin/clients', {
-    title: 'Clients', nav: 'clients', q: s(req.query.q), tab, tabs, rows: tabs[tab], top, topMax: top.length ? top[0].spent : 1,
+    title: 'Clients', nav: 'clients', q: s(req.query.q), tab, tabs, rows: tabs[tab].slice().sort((a, b) => b.active - a.active || b.delivered - a.delivered || a.id - b.id), top, topMax: top.length ? top[0].spent : 1,
     low: everyone.filter((u) => u.wallet.available < 0), numbering: D.numbering(),
     kpi: {
       clients: everyone.length, withActive: everyone.filter((u) => u.active > 0).length, moving: sum(open, (x) => x.watch_count),
@@ -1339,6 +1345,16 @@ r.get('/costs', admin, (req, res) => {
   });
 });
 
+// Who carries it and the tracking number. Nothing here touches a price, so it works at any step, also after the client approved.
+r.post('/shipments/:id/booking', editor, (req, res, next) => {
+  const sh = getShipment(req);
+  if (!sh) return next();
+  const courier = s(req.body.courier).slice(0, 80), awb = s(req.body.awb).slice(0, 80);
+  const paid = req.user.role === 'admin' && ['', ...F.PAID_FROM].includes(req.body.paid_from) ? req.body.paid_from : sh.paid_from;
+  db.prepare('UPDATE shipments SET courier = ?, awb = ?, paid_from = ? WHERE id = ?').run(courier, awb, paid, sh.id);
+  res.flash(courier || awb ? `Saved: ${[courier, awb].filter(Boolean).join(', ')}. The client can see it too.` : 'Saved. No courier is chosen yet.');
+  res.redirect(`/admin/shipments/${sh.id}`);
+});
 r.post('/cost', admin, (req, res) => {
   const sh = db.prepare('SELECT * FROM shipments WHERE id = ?').get(Number(req.body.shipment_id));
   const cost = num(req.body.cost);
@@ -1462,7 +1478,9 @@ r.get('/reports', editor, (req, res) => {
   const stageMax = Math.max(...stages.map((x) => x.avg), 1);
 
   const delivered = rows.filter((x) => x.status === 'Delivered' && x.delivered_at).map((x) => ({ ...x, took: ms(x.delivered_at) - ms(x.collected_at) }));
-  const fastest = delivered.slice().sort((a, b) => a.took - b.took)[0];
+  // Shipments loaded from the sheet carry one date for both ends. That is a missing time, not a delivery in 0 minutes.
+  const timed = delivered.filter((x) => x.took >= 3600 * 1000);
+  const fastest = timed.slice().sort((a, b) => a.took - b.took)[0];
   const open = everything.filter((x) => !F.isClosed(x.status)).map((x) => {
     const last = db.prepare('SELECT status, location, created_at FROM events WHERE shipment_id = ? ORDER BY created_at DESC, id DESC LIMIT 1').get(x.id);
     return { ...x, stuck: Date.now() - ms(last.created_at), open: Date.now() - ms(x.collected_at), where: last.location };
@@ -1473,7 +1491,7 @@ r.get('/reports', editor, (req, res) => {
     c.n++;
     if (held.has(x.id)) c.holds++;
     if (x.cost !== null) c.costs.push(x.cost);
-    const d = delivered.find((y) => y.id === x.id);
+    const d = timed.find((y) => y.id === x.id);
     if (d) c.took.push(d.took);
   }
   const avgOf = (a) => (a.length ? sum(a, (x) => x) / a.length : null);
@@ -1486,7 +1504,7 @@ r.get('/reports', editor, (req, res) => {
   res.render('admin/reports', {
     title: 'Reports', nav: 'reports', months, period, stages, stageMax, week, weekMax: Math.max(...week.map((x) => x.n), 1),
     kpi: {
-      avg: delivered.length ? F.dur(avgOf(delivered.map((x) => x.took))) : '—', deliveredCount: delivered.length, fastest,
+      avg: timed.length ? F.dur(avgOf(timed.map((x) => x.took))) : '—', deliveredCount: timed.length, fastest,
       longest: open.slice().sort((a, b) => b.open - a.open)[0], total: rows.length,
       billed: sum(rows.filter(F.isBillable), (x) => x.cost), holds: rows.filter((x) => held.has(x.id)).length
     },
@@ -1512,7 +1530,7 @@ r.get('/requests', editor, (req, res) => {
       watches: waiting.reduce((a, x) => a + x.watch_items.length, 0),
       declared: waiting.reduce((a, x) => a + (x.declared || 0), 0),
       collections: waiting.filter((x) => x.kind !== 'dropoff').length,
-      next: waiting.slice().sort((a, b) => a.preferred_at.localeCompare(b.preferred_at))[0]
+      next: waiting.filter((x) => x.kind !== 'dropoff').sort((a, b) => a.preferred_at.localeCompare(b.preferred_at))[0]
     }
   });
 });

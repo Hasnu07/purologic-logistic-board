@@ -76,7 +76,7 @@
 
 <%- include('../partials/mid') %>
 <div><h2>Waiting</h2><p class="sub" style="margin-top:2px">Requests nobody has turned into a shipment yet.</p></div>
-<div class="grid2">
+<% if (kpi.open) { %><div class="grid2">
   <div class="tile tile-teal"><div class="t-num"><%= kpi.open %></div><div class="t-note">request<%= kpi.open === 1 ? '' : 's' %> waiting</div></div>
   <div class="tile tile-amber"><div class="t-num"><%= kpi.watches %></div><div class="t-note">watches in them</div></div>
 </div>
@@ -84,7 +84,7 @@
   <div class="b">Declared value waiting</div>
   <div class="t-big" style="font-size:38px"><%= money(kpi.declared, cur) %></div>
   <div class="kv"><span>Collections to book</span><b><%= kpi.collections %></b></div>
-</div>
+</div><% } %>
 <% if (kpi.next) { %>
 <h3>Next collection</h3>
 <div class="note note-amber" style="display:block">

@@ -27,6 +27,9 @@ const PLAIN = {
   [CONFIRMED]: 'Client approved', [DECLINED]: 'Client said no', [PACKING]: 'Packing', [IN_ROUTE]: 'On the way'
 };
 const say = (status) => PLAIN[status] || status;
+// The same names said to the client: it is their turn, their yes and their no. On a box shared with others nobody approves here.
+const sayYou = (status) => ({ [AWAIT_CONF]: 'Waiting for you', [CONFIRMED]: 'You approved', [DECLINED]: 'You said no' }[status] || say(status));
+const sayShared = (status) => ({ [AWAIT_CONF]: 'Being confirmed', [CONFIRMED]: 'Confirmed', [DECLINED]: 'Being confirmed' }[status] || say(status));
 const CLOSED = [DELIVERED, 'Returned to sender'];
 const isClosed = (status) => CLOSED.includes(status);
 const CHIP = {
@@ -85,7 +88,15 @@ const quoteLabel = (q) => QUOTE_LABEL[q] || QUOTE_LABEL[QUOTE_NONE];
 const quoteChip = (q) => QUOTE_CHIP[q] || 'chip';
 // A shipment counts against the client's account once they have approved it, or when we entered
 // the cost straight away without a quote. A quote still out, or turned down, is not billed.
-const isBillable = (s) => s.cost !== null && s.cost !== undefined && (s.quote_status === QUOTE_OK || !s.quote_status || s.quote_status === QUOTE_NONE);
+// A price typed while we still check the watches is a draft: nobody but us sees it, and nobody owes it, until it is sent to
+// the client or the shipment is being packed.
+const priceHeld = (s) => (!s.quote_status || s.quote_status === QUOTE_NONE) && !!s.status && stepIndex(s.status) <= 3 && s.status !== PACKING && s.status !== 'Packed';
+// Notes the board writes about the price: a courier reads them without the amount, a client reads them as said to them.
+const PRICE_NOTE = /^(Approved by the client|Approved for the client by|Costs approved by the client)\b/;
+const NO_NOTE = /^The client did not approve the costs/;
+const courierNote = (note) => (PRICE_NOTE.test(note) ? 'Approved by the client.' : NO_NOTE.test(note) ? 'The client did not approve the price.' : note);
+const clientNote = (note) => String(note || '').replace(/^Approved by the client, with/, 'You approved, with').replace(/^Costs approved by the client/, 'You approved the price').replace(/^The client did not approve the costs/, 'You did not approve the price');
+const isBillable = (s) => !priceHeld(s) && s.cost !== null && s.cost !== undefined && (s.quote_status === QUOTE_OK || !s.quote_status || s.quote_status === QUOTE_NONE);
 
 // What a shipment costs us, broken down the way the invoices arrive.
 // The kinds of cost we pay on a shipment. 'Courier invoice' is the older name for a delivery cost and is still shown on old lines.
@@ -178,7 +189,8 @@ function fileSize(bytes) {
   return Math.max(1, Math.round(bytes / 1024)) + ' KB';
 }
 const initials = (name) => String(name).split(/[\s.()]+/).filter(Boolean).map((p) => p[0]).join('').slice(0, 2).toUpperCase();
-const route = (s) => [s.origin, s.destination].filter(Boolean).join(' to ') || '—';
+// `goes` is where the watches on it really go, which can be more than one place; the shipment's own destination is only a fallback.
+const route = (s) => [s.origin, s.goes || s.destination].filter(Boolean).join(' to ') || '—';
 const avClass = (id) => 'av ' + ['', 'av-coral', 'av-amber', 'av-teal'][Number(id) % 4];
 const fmtDay = (iso) => { const d = new Date(iso); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
 
@@ -259,11 +271,19 @@ const hello = (name) => { const first = String(name || '').trim().split(/\s+/)[0
 // The caption of a product picture used until there is a photo of the watch itself. A real photo always goes before it.
 const CATALOGUE_TAG = 'Catalogue picture, not this exact watch';
 
+// A mark of what is in public/: it changes when a style or script does, and with it the address the browser asks for.
+const ASSET_V = (() => {
+  const fs = require('fs'), path = require('path'), dir = path.join(__dirname, '../public'), h = require('crypto').createHash('sha1');
+  for (const f of fs.readdirSync(dir).filter((x) => /\.(css|js)$/.test(x)).sort()) h.update(fs.readFileSync(path.join(dir, f)));
+  return h.digest('hex').slice(0, 10);
+})();
+
 module.exports = {
+  ASSET_V,
   CATALOGUE_TAG, APP_NAME, pct, hello,
   STATUSES, ALL_STATUSES, LEGACY_STATUSES, CLOSED, isClosed, chipClass, toneClass, isMoving, needsAttention, avClass, fmtDay, stepOf, NEXT_STATUS,
   ACCEPTED, RECEIVED, INSPECTING, PACKING, IN_ROUTE, DELIVERED, seesInspection, isAwaiting, fmtReceived, OLD_RECEIVED, INSPECTION_TAG, say, STEPS, stepIndex, AWAIT_CONF, CONFIRMED, DECLINED, accState,
-  STEP, needsApproval, QUOTE_NONE, QUOTE_SENT, QUOTE_OK, QUOTE_NO, QUOTE_LABEL, quoteLabel, quoteChip, isBillable, EXPENSE_KINDS, EXPENSE_KINDS_ALL, DOC_TYPES, stops, PAY_METHODS,
+  STEP, needsApproval, QUOTE_NONE, QUOTE_SENT, QUOTE_OK, QUOTE_NO, QUOTE_LABEL, quoteLabel, quoteChip, isBillable, priceHeld, courierNote, clientNote, sayYou, sayShared, EXPENSE_KINDS, EXPENSE_KINDS_ALL, DOC_TYPES, stops, PAY_METHODS,
   quoteRates, quoteFor, quotesOn,
   STD_ACCESSORIES, BRANDS, BRAND_ACCESSORIES, accessoriesFor, CONDITIONS, PAID_FROM, COURIERS, CURRENCIES, ROLE_LABEL, NO_LOGIN, noLogin, userState,
   money, fmtDate, fmtTime, fmtDT, toLocalInput, dur, fileSize, initials, route, icon, code39

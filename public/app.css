@@ -511,3 +511,32 @@ tr[data-row] a.l1::after{content:'';position:absolute;inset:0}
 .locbtn-made{display:flex;justify-content:space-between;gap:10px;padding-top:12px;border-top:1px solid var(--line);font-size:15px;color:var(--muted)}
 @media (max-width:700px){.made .broker-r{grid-template-columns:1fr 1fr}.made .broker-r .broker-w,.made .broker-r:last-child .broker-w{grid-column:1/-1}.made .broker-r label:not(.b){grid-column:1/-1;grid-row:3}}
 .extra>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:14px;font-weight:700;color:var(--accent)}.extra>summary::-webkit-details-marker{display:none}
+
+/* ---- moving between pages: the page fades over in place, the menu and the bar stay still ---- */
+@view-transition{navigation:auto}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.16s}
+.side{view-transition-name:side}.topbar{view-transition-name:topbar}.menubar{view-transition-name:menubar}
+@media (prefers-reduced-motion:reduce){@view-transition{navigation:none}}
+
+/* ---- one New shipment button per screen: the big one is enough where there is one ---- */
+.body:has(.bigbar,.btn-hero) .topbar [data-main]{display:none}
+h1 .live{margin-left:12px}
+
+/* ---- watch groups that open and close ---- */
+.wsec>summary{display:flex;align-items:center;gap:14px;cursor:pointer;list-style:none;margin-bottom:14px}.wsec>summary::-webkit-details-marker{display:none}.wsec:not([open])>summary{margin-bottom:0;padding:18px 20px;border:1px solid var(--line);border-radius:var(--r);background:var(--card)}
+.wsec-t{display:block;font-size:24px;font-weight:800;letter-spacing:-.02em}.wsec-t .muted{font-weight:600}.wsec-b::after{content:'Show them'}.wsec[open]>summary .wsec-b::after{content:'Hide'}
+.wcard-facts a{color:inherit;text-decoration:underline;text-decoration-color:var(--field);text-underline-offset:3px}.wcard-facts a:hover{color:var(--accent)}
+
+/* ---- the two payment lists ---- */
+table.pay th{width:auto!important}table.pay td{overflow:visible}.pay-5 th:nth-child(1){width:17%!important}.pay-5 th:nth-child(2){width:26%!important}.pay-6 th:nth-child(1){width:25%!important}.pay-6 th:nth-child(6){width:19%!important}
+.bars small{font-size:13px}
+@media (max-width:900px){
+  table.two td:last-child{padding-left:10px}
+  table.two td[data-l]{display:flex;justify-content:space-between;align-items:baseline;gap:16px;text-align:right}table.two td[data-l]::before{content:attr(data-l);color:var(--muted);font-weight:500;font-size:14.5px;text-align:left}table.two td[data-l] .l2{justify-content:flex-end}
+  .crumbs a{padding:12px 0;margin:-12px 0}.linkish{min-height:44px}.cost-do a,.cost-do .linkish{padding:10px 0}
+}
+
+/* ---- four tiles stand two by two where one row is too narrow, never three and a leftover ---- */
+@media (max-width:1700px){.tiles:has(>.t1:nth-child(4):last-child)>.t1{flex-basis:calc(50% - 7px)}}
+.l2-end,.pay-6 td:last-child .l2{justify-content:flex-end}
+table.two .chip{white-space:normal;max-width:100%;height:auto}

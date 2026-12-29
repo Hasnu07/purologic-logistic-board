@@ -34,7 +34,7 @@
     <div class="t-note"><%= purse.owing ? 'across ' + purse.owing + ' client' + (purse.owing === 1 ? '' : 's') + ', see who' : 'everyone is settled' %></div>
   </a>
   <a class="tile <%= purse.profit < 0 ? '' : 'tile-teal' %> t1 stack" href="/admin/costs">
-    <div class="t-label">Left for you, all shipments</div>
+    <div class="t-label">You made, all shipments</div>
     <div class="t-num"><%= purse.charged ? money(purse.profit, cur) : 'No prices yet' %></div>
     <div class="t-note"><%= purse.margin === null ? 'set what clients pay to see it' : Math.round(purse.margin * 100) + '% margin on ' + money(purse.charged, cur) %></div>
   </a>
@@ -95,14 +95,15 @@
   <summary>
     <span class="fold-arrow"><%- icon('down', 20, 2.4) %></span>
     <span class="grow">Numbers and charts</span>
-    <span class="small muted fold-peek"><%= kpi.active %> active<%= purse ? ' \u00b7 ' + money(purse.profit, cur) + ' profit' : '' %><%= kpi.attention ? ' \u00b7 ' + kpi.attention + ' need attention' : '' %></span>
+    <span class="small muted fold-peek"><%= kpi.active %> active<%= purse && purse.charged ? ' \u00b7 ' + (purse.profit < 0 ? 'lost ' : 'made ') + money(Math.abs(purse.profit), cur) : '' %><%= kpi.attention ? ' \u00b7 ' + kpi.attention + ' need attention' : '' %></span>
   </summary>
   <div class="fold-body">
-<%- include('../partials/billed', { billed6 }) %>
+<% if (canEdit) { %><%- include('../partials/billed', { billed6 }) %><% } %>
 
 <div class="tiles">
   <div class="t2 stack" style="gap:20px">
     <div class="tiles">
+      <% if (canEdit) { // money is not for couriers %>
       <div class="tile t1 stack" style="gap:6px">
         <div class="t-label">Shipping billed, <%= kpi.month %></div>
         <div class="t-num"><%= money(kpi.billed, cur) %></div>
@@ -111,14 +112,15 @@
         <div class="dash"></div>
         <div class="row between small b"><span class="muted">Charged to clients, all time</span><span class="nowrap"><%= money(purse.charged, cur) %></span></div>
         <div class="row between small b"><span class="muted">What it cost us</span><span class="nowrap"><%= money(purse.spent, cur) %></span></div>
-        <div class="row between small b"><span class="muted">Profit<%= purse.margin === null ? '' : ', ' + Math.round(purse.margin * 100) + '% margin' %></span><span class="nowrap"><%= money(purse.profit, cur) %></span></div>
+        <div class="row between small b"><span class="muted">Profit<%= purse.margin === null ? '' : ', ' + Math.round(purse.margin * 100) + '% margin' %></span><span class="nowrap"><%= purse.charged ? money(purse.profit, cur) : 'No prices yet' %></span></div>
         <a class="b small" href="/admin/costs" style="margin-top:4px">Open the money page</a>
         <% } %>
       </div>
+      <% } %>
       <a class="tile tile-amber t1 stack" href="/admin/shipments?tab=attention" style="gap:4px;justify-content:center;align-items:center;text-align:center;color:var(--ink)">
         <div class="b">Needs attention</div>
         <div class="t-big" style="font-size:56px"><%= kpi.attention %></div>
-        <div class="t-note"><%= kpi.attention ? kpi.holds + ' customs hold, ' + kpi.noCost + ' without a cost' : 'Everything is on track' %></div>
+        <div class="t-note"><%= kpi.attention ? kpi.holds + ' customs hold' + (canEdit ? ', ' + kpi.noCost + ' without a price' : '') : 'Everything is on track' %></div>
       </a>
     </div>
     <div class="tile tile-teal row" style="flex:1;padding:26px 28px;gap:18px">
@@ -168,5 +170,5 @@
 
 <%- include('../partials/mid') %>
 <%- include('../partials/calendar') %>
-<script src="/static/fold.js" defer></script>
+<script src="/static/fold.js?v=<%= ASSET_V %>" defer></script>
 <%- include('../partials/bottom') %>

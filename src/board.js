@@ -63,7 +63,7 @@ function todayItems(rows, requests, base, own) {
     return {
       at: e.created_at, time: F.fmtTime(e.created_at), tone: F.toneClass(e.status),
       icon: F.stepOf(e.status) === 1 ? 'truck' : e.status === 'Delivered' ? 'check' : F.isMoving(e.status) ? 'briefcase' : 'pin',
-      title: `${F.say(e.status)}: ${row ? row.watch_label : e.watch + (e.watch_count > 1 ? ' + ' + (e.watch_count - 1) + ' more' : '')}`,
+      title: `${(!own ? F.say : row && row.shared ? F.sayShared : F.sayYou)(e.status)}: ${row ? row.watch_label : e.watch + (e.watch_count > 1 ? ' + ' + (e.watch_count - 1) + ' more' : '')}`,
       sub: [e.shipment_no, row && row.shared ? '' : e.location].filter(Boolean).join(', '), href: `${base}/shipments/${e.sid}`
     };
   });

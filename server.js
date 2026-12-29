@@ -16,7 +16,12 @@ app.use((req, res, next) => {
   next();
 });
 app.get('/healthz', (req, res) => res.type('text').send('ok')); // used by the host to check the app is up
-app.use('/static', express.static(path.join(__dirname, 'public')));
+// Styles and scripts are asked for with ?v= and a mark of what is in them, so a browser can keep them for good: a new
+// version has a new address. Fonts never change. While working on the board locally everything is asked for again.
+const keep = process.env.NODE_ENV === 'production';
+app.use('/static', express.static(path.join(__dirname, 'public'), { setHeaders: (res, file) => {
+  if (keep && (res.req.query.v === F.ASSET_V || file.endsWith('.woff2'))) res.set('Cache-Control', 'public, max-age=31536000, immutable');
+} }));
 app.use(express.urlencoded({ extended: false }));
 // A form with no fields at all sends no body; every route can still read req.body.
 app.use((req, res, next) => { if (!req.body) req.body = {}; next(); });

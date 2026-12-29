@@ -7,10 +7,10 @@
   <% ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].forEach((w) => { %><div class="wd"><%= w %></div><% }) %>
   <% cal.days.forEach((d) => { %><div class="d <%= d.cls %>"><span><%= d.n %></span><i></i></div><% }) %>
 </div>
-<div class="legend"><span><i class="dot dot-amber"></i>Today</span><span><i class="dot"></i><%= user.role === 'client' ? 'Delivered to you' : 'Delivered' %></span><span><i class="dot dot-coral"></i><%= user.role === 'client' ? 'Collected' : 'Collection' %></span></div>
+<div class="legend"><span><i class="dot" style="background:var(--brand)"></i>Today</span><span><i class="dot"></i><%= user.role === 'client' ? 'Delivered to you' : 'Delivered' %></span><span><i class="dot dot-amber"></i><%= user.role === 'client' ? 'Collected' : 'Collection' %></span></div>
 <h3 style="margin-top:6px">Today</h3>
 <div class="day">
-  <% if (!todayItems.length) { %><div class="slot"><span class="time">—</span><div class="line"></div></div><p class="small muted">No updates yet today. Tracking updates and collections show up here as they happen.</p><% } %>
+  <% if (!todayItems.length) { %><p class="small muted">No updates yet today. Tracking updates and collections show up here as they happen.</p><% } %>
   <% todayItems.forEach((e) => { %>
   <div class="slot">
     <span class="time"><%= e.time %></span>

@@ -150,6 +150,8 @@ addColumn('requests', 'total_value', 'REAL');
 addColumn('watches', 'brand', "TEXT NOT NULL DEFAULT ''");
 addColumn('watches', 'condition', "TEXT NOT NULL DEFAULT ''");
 addColumn('watches', 'condition_note', "TEXT NOT NULL DEFAULT ''");
+// The shipment a request became, so that deleting the shipment takes the request with it.
+addColumn('requests', 'shipment_id', 'INTEGER');
 addColumn('requests', 'brand', "TEXT NOT NULL DEFAULT ''");
 // A document can be attached to one tracking update. If that update is removed, the document stays on the shipment.
 addColumn('docs', 'event_id', 'INTEGER REFERENCES events(id) ON DELETE SET NULL');
@@ -609,7 +611,8 @@ const SHIP_SELECT = `SELECT s.*, u.name AS client_name, u.number AS client_no, u
   (SELECT location FROM events e WHERE e.shipment_id = s.id ORDER BY e.created_at DESC, e.id DESC LIMIT 1) AS last_location,
   (SELECT COUNT(*) FROM photos p WHERE p.shipment_id = s.id) AS photo_count,
   (SELECT COUNT(*) FROM watches w WHERE w.shipment_id = s.id) AS watch_count,
-  (SELECT GROUP_CONCAT(x.watch_no, ', ') FROM (SELECT watch_no FROM watches WHERE shipment_id = s.id ORDER BY pos, id) x) AS watch_nos
+  (SELECT GROUP_CONCAT(x.watch_no, ', ') FROM (SELECT watch_no FROM watches WHERE shipment_id = s.id ORDER BY pos, id) x) AS watch_nos,
+  (SELECT GROUP_CONCAT(y.d, ', ') FROM (SELECT DISTINCT COALESCE(NULLIF(TRIM(w.destination), ''), s.destination) AS d FROM watches w WHERE w.shipment_id = s.id) y WHERE y.d <> '') AS goes
   FROM shipments s JOIN users u ON u.id = s.client_id`;
 
 // `watch` and `watch_no` on a shipment row are the first watch. These two read well when there are several.
@@ -872,6 +875,12 @@ function partRow(sh, part, user) {
 }
 // A client's shipments, as that client may see them: whole where every watch is theirs, and only their own part of a
 // shipment shared with other clients. Every row carries its `part`.
+// A row as the client may see it: a price we have not sent yet is not there at all.
+function asShown(row) {
+  if (!F.priceHeld(row)) return row;
+  const part = { ...row.part, cost: null, extra: null, mine: row.part.mine.map((w) => ({ ...w, price: null })) };
+  return { ...row, cost: null, price_extra: null, price_extra_label: '', part };
+}
 function clientShipments(user, { q = '' } = {}) {
   const out = [];
   for (const row of listShipments({ clientId: user.id, q })) {
@@ -1257,9 +1266,9 @@ function clientTotals() {
   const add = (m, k, v) => m.set(k, (m.get(k) || 0) + v);
   // A shipment shared by several clients is split between them: each is charged their own part, and carries the part
   // of what it cost us that falls on their watches. The parts always add up to the shipment.
-  const quote = new Map(db.prepare('SELECT id, quote_status FROM shipments').all().map((s) => [s.id, s.quote_status]));
+  const quote = new Map(db.prepare('SELECT id, quote_status, status FROM shipments').all().map((s) => [s.id, s]));
   for (const [cid, parts] of partsByClient()) {
-    for (const [sid, p] of parts) if (F.isBillable({ cost: p.cost, quote_status: quote.get(sid) })) add(charged, cid, p.cost);
+    for (const [sid, p] of parts) if (F.isBillable({ ...quote.get(sid), cost: p.cost })) add(charged, cid, p.cost);
   }
   for (const sid of quote.keys()) for (const c of shipmentCosts(sid).clients) if (c.total) add(spent, c.id, c.total);
   for (const r of db.prepare('SELECT client_id cid, SUM(amount) t FROM payments GROUP BY client_id').all()) add(paid, r.cid, r.t);
@@ -1288,9 +1297,9 @@ function wallet(clientId, everyPart = null) {
   const parts = (everyPart || partsByClient()).get(clientId) || new Map();
   let charged = 0;
   const pendingItems = [];
-  for (const r of db.prepare("SELECT id, status, shipment_no FROM shipments WHERE paid_from = 'Wallet' ORDER BY id").all()) {
+  for (const r of db.prepare("SELECT id, status, shipment_no, quote_status FROM shipments WHERE paid_from = 'Wallet' ORDER BY id").all()) {
     const p = parts.get(r.id);
-    if (!p || p.cost === null) continue;
+    if (!p || p.cost === null || F.priceHeld(r)) continue;
     if (F.isClosed(r.status)) charged += p.cost;
     else pendingItems.push({ status: r.status, cost: p.cost, shipment_no: r.shipment_no });
   }
@@ -1302,7 +1311,7 @@ function wallet(clientId, everyPart = null) {
 module.exports = {
   db, tx, now, DATA_DIR, UPLOADS,
   getSettings, setSetting, DEFAULTS, nextNumber, numbering,
-  createUser, getUser, userCount, addClientByName, clientsNamed, ownClient, settleOwners, giveWatches, partsByClient, shares, partOf, partRow, clientShipments, asOwn,
+  createUser, getUser, userCount, addClientByName, clientsNamed, ownClient, settleOwners, giveWatches, partsByClient, shares, partOf, partRow, asShown, clientShipments, asOwn,
   createShipment, addEvent, undoLastEvent, listShipments, listWatches, openRequests, requestsFor, getRequest, shipmentDetail, wallet,
   saveShipmentWatches, syncShipmentWatches, watchesOf, parseAcc, label, EMPTY_WATCH,
   clientSees, chargesOf, expensesOf, legsOf, saveLeg, deleteLeg, invoicesOf, saveInvoice, deleteInvoice, shipmentCalc, shipmentCosts, syncShipmentCost, shipmentMoney, accountFor, breakdownFor, clientTotals, moneyBoard, paidByMonth, paidIn

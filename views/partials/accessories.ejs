@@ -41,7 +41,7 @@
         <div class="acc-pics">
           <% pics.forEach((p) => { %>
           <span class="acc-pic">
-            <a href="/files/photo/<%= p.id %>" data-view="<%= a.label %>" target="_blank" rel="noopener"><img src="/files/photo/<%= p.id %>" alt="<%= a.label %>" loading="lazy"></a>
+            <a href="/files/photo/<%= p.id %>" data-view="<%= a.label %>" target="_blank" rel="noopener"><img src="/files/photo/<%= p.id %>?w=200" alt="<%= a.label %>" loading="lazy"></a>
             <% if (canEdit) { %><form method="post" action="/admin/photos/<%= p.id %>/delete" data-confirm="Remove this picture? It cannot be brought back."><button aria-label="Remove picture of <%= a.label %>" title="Remove picture">&times;</button></form><% } %>
           </span>
           <% }) %>

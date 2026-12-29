@@ -14,8 +14,11 @@ const r = express.Router();
 r.use(A.requireRole('client'));
 // Two figures beside the name in the top bar: what is open, and what is waiting on the client.
 r.use((req, res, next) => {
+  // The board speaks to the client here: "Waiting for you", not "Waiting for the client".
+  res.locals.say = F.sayYou;
+  res.locals.STEPS = F.STEPS.map((x) => (x === 'Client approves' ? 'You approve' : x));
   // Every client page starts from the same rows: the client's shipments as they may see them (D.clientShipments).
-  const ships = req.ships = D.clientShipments(req.user);
+  const ships = req.ships = D.clientShipments(req.user).map(D.asShown);
   const active = ships.filter((x) => !F.isClosed(x.status)).length;
   // Only a shipment that is all theirs waits for their answer. One shared with other clients is confirmed with them directly.
   const confirm = ships.filter((x) => x.part.whole && x.status === F.AWAIT_CONF).length;
@@ -83,7 +86,7 @@ r.get('/', (req, res) => {
 
 r.get('/shipments', (req, res) => {
   const q = s(req.query.q);
-  const rows = q ? D.clientShipments(req.user, { q }) : req.ships;
+  const rows = q ? D.clientShipments(req.user, { q }).map(D.asShown) : req.ships;
   const tabs = { active: rows.filter((x) => !F.isClosed(x.status)), delivered: rows.filter((x) => F.isClosed(x.status)), all: rows };
   const tab = tabs[req.query.tab] ? req.query.tab : 'active';
   res.render('client/shipments', {
@@ -240,6 +243,8 @@ r.post('/shipments/:id/decline', (req, res, next) => {
     res.flash('Tell us what is missing or wrong, so we can put it right.', 'err');
     return res.redirect(`/client/shipments/${sh.id}#confirm`);
   }
+  // A price that went out with it comes back too: it is sent again together with the next question.
+  if (sh.quote_status === F.QUOTE_SENT) db.prepare("UPDATE shipments SET quote_status = 'none', quote_sent_at = NULL WHERE id = ?").run(sh.id);
   D.addEvent(sh.id, { status: F.DECLINED, note: reason }, req.user.name);
   res.flash('We have your reason and will look into it. You will be asked to confirm again.');
   res.redirect(`/client/shipments/${sh.id}`);
@@ -257,7 +262,9 @@ r.get('/shipments/:id', (req, res, next) => {
   if (!d) return next();
   // A shipment can carry other clients' watches too. This client gets only their own watches, and the things that
   // belong to the whole shipment (its papers, the notes and files on its updates, who signed) only when every watch is theirs.
-  const part = D.partOf(d.sh, req.user.id, d.watches);
+  const full = D.partOf(d.sh, req.user.id, d.watches);
+  const shown = full && D.asShown({ ...d.sh, part: full });
+  const part = shown && shown.part;
   if (!part || (d.watches.length && !part.mine.length)) return next();
   const mine = part.mine.map((w) => ({ ...w, admin_value: null }));
   if (!part.whole) {
@@ -268,8 +275,8 @@ r.get('/shipments/:id', (req, res, next) => {
     const steps = d.events.filter((e) => e.status !== F.DECLINED).filter((e, i, a) => i === a.length - 1 || a[i + 1].status !== e.status)
       .map((e) => ({ id: e.id, status: e.status, created_at: e.created_at, dur: e.dur, location: '', note: '', by_name: '', files: [] }));
     return res.render('shipment', {
-      title: mine[0].watch, nav: 'shipments', staffView: false, partOwner: true, part, adminValue: null,
-      sh: D.partRow(d.sh, part, req.user), watches: mine, events: steps, elapsed: d.elapsed,
+      title: mine[0].watch, nav: 'shipments', staffView: false, partOwner: true, say: F.sayShared, STEPS: F.STEPS.map((x) => (x === 'Client approves' ? 'Confirmed' : x)), part, adminValue: null,
+      sh: D.partRow(shown, part, req.user), watches: mine, events: steps, elapsed: d.elapsed,
       accessories: mine[0].accessories, photos: d.photos.filter((p) => p.watch_id && ids.has(p.watch_id)), docs: [],
       totalValue: mine.some((w) => w.value !== null) ? mine.reduce((a, w) => a + (w.value || 0), 0) : null,
       bill: billFor(d.sh, part)
@@ -278,7 +285,7 @@ r.get('/shipments/:id', (req, res, next) => {
   // What the shipment costs us, and the value we declare for it, are ours alone. The client's
   // copy is rebuilt without the cost lines and without our declared value.
   res.render('shipment', { title: d.sh.watch_label, nav: 'shipments', ...d, calc: null, costs: null, legs: [], invoices: [], docs: d.docs.filter((x) => !x.internal), staffView: false, part,
-    sh: D.asOwn(d.sh, req.user), adminValue: null, watches: mine, bill: billFor(d.sh, part) });
+    events: d.events.map((e) => ({ ...e, note: F.clientNote(e.note) })), sh: D.asOwn(shown, req.user), adminValue: null, watches: mine, bill: billFor(d.sh, part) });
 });
 
 // ---- approving the costs ----
@@ -319,7 +326,7 @@ r.get('/account', (req, res) => {
   for (const s0 of rows) {
     for (const w of s0.perWatch) {
       watchLines.push({ shipment_no: s0.shipment_no, sid: s0.id, collected_at: s0.collected_at, status: s0.status,
-        watch_no: w.watch_no, watch: [w.brand, w.watch].filter(Boolean).join(' '), price: w.price,
+        watch_no: w.watch_no, watch: [w.brand, w.watch].filter(Boolean).join(' '), price: w.price, hasPrice: s0.hasPrice,
         quote_status: s0.quote_status });
     }
   }
@@ -362,7 +369,7 @@ r.get('/wallet', (req, res) => {
   let running = 0;
   for (const l of lines) { running += l.amount; l.balance = running; }
   const costed = all.filter(F.isBillable);
-  res.render('client/wallet', { title: 'Shipment wallet', nav: 'wallet', lines: lines.reverse(), wallet: D.wallet(req.user.id), spent: sum(costed, (x) => x.cost), count: costed.length });
+  res.render('client/wallet', { title: 'Shipment wallet', nav: 'wallet', owed: D.accountFor(req.user.id, all).owed, lines: lines.reverse(), wallet: D.wallet(req.user.id), spent: sum(costed, (x) => x.cost), count: costed.length });
 });
 
 module.exports = r;

@@ -14,6 +14,8 @@
       <div style="flex:0 1 170px"><label class="lb" for="bk-all">For all watches, %</label><input id="bk-all" name="pct_all" class="in" type="number" min="0" max="100" step="0.001" value="<%= all %>" required></div>
       <button type="button" class="btn" data-broker-all>Put it on every watch</button>
     </div>
+    <% const same = list.every((w) => w.commission_fixed === null && w.commission_rate === null), tuck = list.length > 3 && same; // all alike: the long list waits behind one press %>
+    <% if (tuck) { %><details class="movewho" id="broker-each"><summary><span class="fold-arrow"><%- icon('down', 16, 2.4) %></span>See or change it watch by watch</summary><% } %>
     <div class="broker">
       <div class="broker-h" aria-hidden="true"><span>Watch</span><span>Worth</span><span>Percent</span><span>Amount, <%= cur %></span><span></span></div>
       <% list.forEach((w) => { const mode = w.commission_fixed !== null && w.commission_fixed !== undefined ? 'fixed' : w.commission_rate !== null && w.commission_rate !== undefined ? 'rate' : 'same', name = [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' '); %>
@@ -27,6 +29,7 @@
       </div>
       <% }) %>
     </div>
+    <% if (tuck) { %></details><% } %>
     <div class="row"><button class="btn btn-primary">Save the commission</button><span class="small muted" data-broker-note aria-live="polite"></span></div>
   </form>
 </section>

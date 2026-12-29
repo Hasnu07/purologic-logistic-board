@@ -403,7 +403,7 @@
     }
     if (e.defaultPrevented) return;
     leaving = true;
-    if ((form.method || '').toLowerCase() !== 'post') return;
+    if ((form.getAttribute('method') || '').toLowerCase() !== 'post') return;
     if (form._sent) { e.preventDefault(); return; }
     form._sent = true;
     setTimeout(function () { $$('button:not([type="button"])', form).forEach(function (b) { b.classList.add('busy'); b.setAttribute('aria-busy', 'true'); }); }, 0);

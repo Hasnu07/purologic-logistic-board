@@ -10,9 +10,9 @@
 </div>
 
 <div class="tiles">
-  <div class="tile tile-teal t1"><div class="t-label">Collection to delivery</div><div class="t-num"><%= kpi.avg %></div><div class="t-note">average, <%= kpi.deliveredCount %> delivered</div></div>
-  <div class="tile t1"><div class="t-label">Fastest</div><div class="t-num"><%= kpi.fastest ? dur(kpi.fastest.took) : '—' %></div><div class="t-note"><%= kpi.fastest ? kpi.fastest.shipment_no + ', ' + route(kpi.fastest) : 'nothing delivered in this period' %></div></div>
-  <div class="tile tile-amber t1"><div class="t-label">Longest open now</div><div class="t-num"><%= kpi.longest ? dur(kpi.longest.open) : '—' %></div><div class="t-note"><%= kpi.longest ? kpi.longest.shipment_no + ', ' + kpi.longest.status.toLowerCase() : 'nothing is open' %></div></div>
+  <div class="tile tile-teal t1"><div class="t-label">Collection to delivery</div><div class="t-num"><%= kpi.avg %></div><div class="t-note"><%= kpi.deliveredCount ? 'average of ' + kpi.deliveredCount + ' deliver' + (kpi.deliveredCount === 1 ? 'y' : 'ies') : 'no delivery with both times yet' %></div></div>
+  <div class="tile t1"><div class="t-label">Fastest</div><div class="t-num"><%= kpi.fastest ? dur(kpi.fastest.took) : '—' %></div><div class="t-note"><%= kpi.fastest ? kpi.fastest.shipment_no + ', ' + route(kpi.fastest) : 'no delivery with both times yet' %></div></div>
+  <div class="tile tile-amber t1"><div class="t-label">Longest open now</div><div class="t-num"><%= kpi.longest ? dur(kpi.longest.open) : '—' %></div><div class="t-note"><%= kpi.longest ? kpi.longest.shipment_no + ', ' + say(kpi.longest.status).toLowerCase() : 'nothing is open' %></div></div>
 </div>
 <div class="tiles">
   <div class="tile t1"><div class="t-label">Shipments</div><div class="t-num"><%= kpi.total %></div><div class="t-note">collected in this period</div></div>
@@ -30,20 +30,20 @@
 <section class="tile stack" style="padding:28px 24px">
   <h2>By courier</h2>
   <% if (!couriers.length) { %><p class="small muted">No shipments in this period.</p><% } else { %>
-  <div class="scroll"><table>
-    <thead><tr><th>Courier</th><th>Shipments</th><th>Average time</th><th>Holds</th><th>Average cost</th></tr></thead>
+  <table class="two rows">
+    <thead><tr><th>Courier</th><th>Shipments</th><th>Average time</th><th>Holds</th><th>Average price</th></tr></thead>
     <tbody><% couriers.forEach((c) => { %>
-    <tr><td class="b"><%= c.name %></td><td><%= c.n %></td><td><%= c.avg === null ? '—' : dur(c.avg) %></td><td><%= c.holds %></td><td class="b"><%= money(c.cost, cur) %></td></tr>
+    <tr><td class="b"><%= c.name %></td><td data-l="Shipments"><%= c.n %></td><td data-l="Average time"><%= c.avg === null ? '—' : dur(c.avg) %></td><td data-l="Holds"><%= c.holds %></td><td data-l="Average price" class="b"><%= money(c.cost, cur) %></td></tr>
     <% }) %></tbody>
-  </table></div>
+  </table>
   <% } %>
 </section>
 
 <%- include('../partials/mid') %>
 <div><h2>This week</h2><p class="sub" style="margin-top:2px">Watches collected per day, last 7 days</p></div>
-<div class="bars">
+<% if (!week.some((d) => d.n)) { %><p class="small muted">No watches came in during the last 7 days.</p><% } else { %><div class="bars">
   <% week.forEach((d) => { %><div class="<%= d.today ? 'today' : '' %>"><span><%= d.n %></span><i style="height:<%= Math.round((d.n / weekMax) * 75) %>%"></i><small><%= d.label %></small></div><% }) %>
-</div>
+</div><% } %>
 <h3>Slowest right now</h3>
 <% if (!slowest.length) { %><p class="small muted">Nothing is open.</p><% } %>
 <% slowest.forEach((x, i) => { %>
