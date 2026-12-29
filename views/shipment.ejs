@@ -182,7 +182,7 @@
       const legDocs = docs.filter((d) => d.leg_id === leg.id);
       const legWatchCount = leg.watch_ids ? leg.watch_ids.length : 0;
     %>
-    <div style="padding:20px;background:var(--color-bg-light);border:1px solid var(--color-border-light);border-radius:4px">
+    <div style="padding:20px;background:var(--card);border:1px solid var(--color-border-light);border-radius:4px">
       <div class="row between" style="margin-bottom:16px">
         <div>
           <div class="b">Leg <%= leg.pos || legIdx + 1 %></div>
