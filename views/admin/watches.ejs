@@ -11,6 +11,9 @@
   const here = locations.find((l) => l.key === dest);
   const n = (c, one, many) => c + ' ' + (c === 1 ? one : many);
   const total = groups.reduce((a, g) => a + g.rows.length, 0);
+  const full = (r) => [r.brand === 'Other' ? '' : r.brand, r.watch].filter(Boolean).join(' ');
+  const route = (r) => [r.origin || r.client_city || 'Not set', r.via, r.destination || 'Not set'].filter((x, i, a) => x && x !== a[i + 1]); // a stop named twice in a row is one stop
+  const link = (r) => '/admin/shipments/' + r.id + '#watch-' + r.watch_row_id;
 %>
 <div class="row between">
   <div class="viewsw" role="group" aria-label="How to show the watches">
@@ -55,34 +58,22 @@
 <section id="g-<%= g.key %>" class="stack" style="gap:14px">
   <div><h2 class="big" style="font-size:24px"><%= g.name %> <span class="muted" style="font-weight:600"><%= g.rows.length %></span></h2><p class="sub" style="margin-top:2px"><%= g.hint %></p></div>
   <div class="wcards">
-    <% g.rows.forEach((r) => { const pic = thumbs.get(r.watch_row_id); %>
+    <% g.rows.forEach((r) => { const pic = thumbs.get(r.watch_row_id), stops = route(r); %>
     <article class="tile wcard">
-      <a class="wcard-pic" href="/admin/shipments/<%= r.id %>#watch-<%= r.watch_row_id %>" aria-label="Open <%= r.watch_no %>">
-        <% if (pic) { %><img src="/files/photo/<%= pic %>" alt="<%= [r.brand === 'Other' ? '' : r.brand, r.watch].filter(Boolean).join(' ') %>" loading="lazy"><% } else { %><span class="wcard-nopic"><%- icon('image', 28) %><span>No picture yet</span></span><% } %>
+      <a class="wcard-pic" href="<%= link(r) %>" aria-label="Open <%= r.watch_no %>">
+        <% if (pic) { %><img src="/files/photo/<%= pic.id %>" alt="<%= full(r) %>" loading="lazy"><% if (pic.catalogue) { %><span class="wcard-cat">Catalogue picture</span><% } %><% } else { %><span class="wcard-nopic"><%- icon('image', 28) %><span>No picture yet</span></span><% } %>
         <span class="<%= chipClass(r.status) %> wcard-status"><%= say(r.status) %></span>
       </a>
       <div class="wcard-body">
-        <div class="row between" style="flex-wrap:nowrap;align-items:flex-start;gap:8px">
-          <h3><%= [r.brand === 'Other' ? '' : r.brand, r.watch].filter(Boolean).join(' ') %></h3>
-          <span class="no small"><%= r.stock_no ? '#' + r.stock_no : r.watch_no %></span>
-        </div>
+        <div><h3><%= full(r) %></h3>
+          <div class="small muted" style="margin-top:4px"><%= [r.watch_no, r.stock_no ? 'stock ' + r.stock_no : ''].filter(Boolean).join(', ') %></div></div>
         <dl class="wcard-facts">
-          <div><dt>Reference</dt><dd><%= r.reference || '—' %></dd></div>
-          <div><dt>Serial</dt><dd><%= r.serial || '—' %></dd></div>
-          <div><dt>Date</dt><dd><%= r.watch_date || '—' %></dd></div>
-          <div><dt>Owner</dt><dd><%= r.client_name %> <span class="muted"><%= r.client_no %></span></dd></div>
+          <% [['Reference', r.reference], ['Serial', r.serial], ['Owner', r.client_name], ['Worth', r.value ? money(r.value, cur) : ''], ['Date', r.watch_date]].filter((x) => x[1]).forEach(([k, v]) => { %><div><dt><%= k %></dt><dd><%= v %></dd></div><% }) %>
         </dl>
-        <div class="wcard-route" title="From, to">
-          <%- icon('pin', 16, 2) %>
-          <span><%= r.origin || r.client_city || 'Not set' %></span>
-          <% if (r.via) { %><span class="wcard-arrow" aria-label="to">&rarr;</span><span><%= r.via %></span><% } %>
-          <span class="wcard-arrow" aria-label="to">&rarr;</span>
-          <span class="b"><%= r.destination || 'Not set' %></span>
-        </div>
-        <% if (r.last_location) { %><div class="small muted">Now at <%= r.last_location %></div><% } %>
+        <div class="wcard-route"><%- icon('pin', 17, 2) %><span class="wcard-stops"><% stops.forEach((x, i) => { %><%- i ? '<span class="wcard-arrow" aria-label="to">&rarr;</span>' : '' %><span class="<%= i === stops.length - 1 ? 'b' : '' %>"><%= x %></span><% }) %><% if (r.last_location) { %><small>Now at <%= r.last_location %></small><% } %></span></div>
         <div class="row between" style="flex-wrap:nowrap;margin-top:auto">
-          <span class="small muted"><%= r.shipment_no %><%= r.watch_count > 1 ? ' · ' + r.watch_count + ' watches' : '' %></span>
-          <a class="btn btn-sm" href="/admin/shipments/<%= r.id %>#watch-<%= r.watch_row_id %>">Open</a>
+          <span class="small muted"><%= r.shipment_no %><%= r.watch_count > 1 ? ', ' + r.watch_count + ' watches' : '' %></span>
+          <a class="btn" href="<%= link(r) %>">Open</a>
         </div>
       </div>
     </article>
@@ -98,40 +89,20 @@
   <% }) %>
 </div>
 
-<div class="tile table-tile">
-  <% if (!rows.length) { %><div class="empty"><%= q ? 'No watch matches that search.' : 'No watches on file yet.' %></div><% } else { %>
-  <table class="two">
-    <thead><tr><th>Watch</th><th>Reference and serial</th><th>Owner</th><th>From and to</th><th>Where it is</th><th><span class="sr">Open</span></th></tr></thead>
-    <tbody>
-    <% rows.forEach((r) => { %>
-    <tr>
-      <td>
-        <span class="l1"><%= [r.brand === 'Other' ? '' : r.brand, r.watch].filter(Boolean).join(' ') %></span>
-        <span class="l2"><a class="no" href="<%= qs('view=list&tab=' + tab + '&w=' + encodeURIComponent(r.watch_no)) %>"><%= r.watch_no %></a><%= r.stock_no ? ' · stock ' + r.stock_no : '' %> · <%= r.shipment_no %><%= r.watch_count > 1 ? ', ' + r.watch_count + ' watches' : '' %></span>
-      </td>
-      <td>
-        <span class="l1"><%= r.reference || '—' %></span>
-        <span class="l2">Serial <%= r.serial || '—' %><%= r.watch_date ? ' · ' + r.watch_date : '' %></span>
-      </td>
-      <td>
-        <span class="l1"><%= r.client_name %></span>
-        <span class="l2"><%= r.client_no %> · <%= money(r.value, cur) %></span>
-      </td>
-      <td>
-        <span class="l1"><%= r.origin || r.client_city || 'Not set' %> <span class="wcard-arrow">&rarr;</span> <%= r.destination || 'Not set' %></span>
-        <span class="l2"><%= r.last_location ? 'Now at ' + r.last_location : ' ' %></span>
-      </td>
-      <td>
-        <span class="l1"><%= placeName.get(r.watch_row_id) %></span>
-        <span class="l2"><span class="<%= chipClass(r.status) %>"><%= say(r.status) %></span> <span class="status-line" title="Pictures on file"><%- icon('image', 14) %><%= r.photo_count %></span></span>
-      </td>
-      <td><a class="btn btn-sm" href="/admin/shipments/<%= r.id %>#watch-<%= r.watch_row_id %>">Open</a></td>
-    </tr>
-    <% }) %>
-    </tbody>
-  </table>
-  <% } %>
+<% if (!rows.length) { %><div class="tile empty"><%= q || dest ? 'No watch matches that.' : 'No watches here.' %></div><% } else { %>
+<div class="wlist">
+  <% rows.forEach((r) => { const pic = thumbs.get(r.watch_row_id), stops = route(r); %>
+  <a class="tile wrow" href="<%= link(r) %>">
+    <span class="wrow-pic"><% if (pic) { %><img src="/files/photo/<%= pic.id %>" alt="" loading="lazy"><% } else { %><%- icon('image', 24) %><% } %></span>
+    <span class="wrow-main"><b><%= full(r) %></b>
+      <small><%= [r.stock_no ? 'Stock ' + r.stock_no : r.watch_no, r.reference ? 'ref. ' + r.reference : '', r.serial ? 'serial ' + r.serial : ''].filter(Boolean).join(', ') %></small></span>
+    <span class="wrow-who"><b><%= r.client_name %></b><small><%= r.value ? money(r.value, cur) : 'No value yet' %></small></span>
+    <span class="wrow-way"><span><% stops.forEach((x, i) => { %><%- i ? ' <span class="wcard-arrow" aria-label="to">&rarr;</span> ' : '' %><%= x %><% }) %></span><small><%= [r.last_location ? 'Now at ' + r.last_location : '', r.shipment_no].filter(Boolean).join(', ') %></small></span>
+    <span class="wrow-end"><span class="<%= chipClass(r.status) %>"><%= say(r.status) %></span><%- icon('down', 18, 2.4) %></span>
+  </a>
+  <% }) %>
 </div>
+<% } %>
 <% } %>
 
 <%- include('../partials/mid') %>

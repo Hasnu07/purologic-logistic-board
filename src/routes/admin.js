@@ -1118,12 +1118,12 @@ r.get('/watches', (req, res) => {
   ].map(([key, name, hint]) => ({ key, name, hint, rows: rows.filter((x) => place(x) === key) }));
   // One picture per watch for its card: its own first, or else one of the whole shipment.
   const thumbs = new Map();
-  if (view === 'cards' && rows.length) {
+  if (rows.length) {
     const ids = [...new Set(rows.map((x) => x.id))];
-    const pics = db.prepare(`SELECT id, shipment_id, watch_id FROM photos WHERE accessory = '' AND shipment_id IN (${ids.map(() => '?').join(',')}) ORDER BY label = ?, id`).all(...ids, F.CATALOGUE_TAG);
+    const pics = db.prepare(`SELECT id, shipment_id, watch_id, label = ? AS catalogue FROM photos WHERE accessory = '' AND shipment_id IN (${ids.map(() => '?').join(',')}) ORDER BY label = ?, id`).all(F.CATALOGUE_TAG, ...ids, F.CATALOGUE_TAG);
     for (const x of rows) {
       const p = pics.find((p) => p.watch_id === x.watch_row_id) || pics.find((p) => p.shipment_id === x.id && !p.watch_id);
-      if (p) thumbs.set(x.watch_row_id, p.id);
+      if (p) thumbs.set(x.watch_row_id, p);
     }
   }
   // The list has the same sections as the cards, as tabs, with All in front.
