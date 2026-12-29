@@ -25,10 +25,53 @@
     b.addEventListener('click', function () {
       var on = root.classList.toggle('menu');
       $$('[data-menu][aria-expanded]').forEach(function (x) { x.setAttribute('aria-expanded', on ? 'true' : 'false'); });
-      if (on) { var a = document.querySelector('.side a'); if (a) a.focus(); }
+      if (on) { var a = $$('.side a').filter(function (x) { return x.getClientRects().length; })[0]; if (a) a.focus({ preventScroll: true }); }
     });
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') root.classList.remove('menu'); });
+
+  // ---- the bar on top of a phone: back, the name of the page once it scrolled away, and search ----
+  var bar = document.querySelector('.topbar'), head1 = document.querySelector('.left h1'), barTitle = document.querySelector('[data-bar-title]');
+  if (bar && head1 && barTitle) {
+    barTitle.textContent = [].filter.call(head1.childNodes, function (n) { return !(n.classList && n.classList.contains('live')); }).map(function (n) { return n.textContent; }).join('').trim();
+    if (window.IntersectionObserver) new IntersectionObserver(function (e) {
+      var last = e[e.length - 1]; root.classList.toggle('scrolled', !last.isIntersecting && last.boundingClientRect.top < 100);
+    }, { rootMargin: '-60px 0px 0px 0px' }).observe(head1);
+  }
+  var back = document.querySelector('[data-back]'), parents = $$('.left .crumbs a'), parent = parents[parents.length - 1];
+  if (back && parent) {
+    back.href = parent.href; back.querySelector('[data-from]').textContent = parent.textContent.trim();
+    // Coming from that very page, go back to it as it was, so a long list stays where it was scrolled to.
+    back.addEventListener('click', function (e) {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || history.length < 2 || !document.referrer) return;
+      var from = new URL(document.referrer);
+      if (from.origin === location.origin && from.pathname === new URL(back.href).pathname) { e.preventDefault(); history.back(); }
+    });
+  }
+  $$('[data-search]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var on = root.classList.toggle('searching'), q = document.getElementById('q');
+      if (on && q) q.focus(); else document.querySelector('.bar-search').focus();
+    });
+  });
+  // The keyboard is up: the bar at the bottom makes room for what is being typed.
+  var seen = window.visualViewport;
+  if (seen) seen.addEventListener('resize', function () { root.classList.toggle('typing', seen.scale < 1.05 && window.innerHeight - seen.height > 140); });
+
+  // ---- pull the menu down to close it ----
+  var sheet = document.getElementById('side'), pullY = null, pulled = 0;
+  var closeMenu = function () { root.classList.remove('menu'); $$('[data-menu][aria-expanded]').forEach(function (x) { x.setAttribute('aria-expanded', 'false'); }); };
+  if (sheet) {
+    sheet.addEventListener('touchstart', function (e) { pullY = sheet.scrollTop <= 0 && matchMedia('(max-width:640px)').matches ? e.touches[0].clientY : null; pulled = 0; }, { passive: true });
+    sheet.addEventListener('touchmove', function (e) {
+      if (pullY === null) return;
+      pulled = Math.max(0, e.touches[0].clientY - pullY);
+      if (sheet.scrollTop > 0) pulled = 0;
+      sheet.style.transition = 'none'; sheet.style.transform = pulled ? 'translateY(' + pulled + 'px)' : '';
+    }, { passive: true });
+    var letGo = function () { if (pullY === null) return; sheet.style.transition = ''; sheet.style.transform = ''; if (pulled > 90) closeMenu(); pullY = null; };
+    sheet.addEventListener('touchend', letGo); sheet.addEventListener('touchcancel', letGo);
+  }
 
   // ---- the parts of a shipment, one at a time (without scripts they simply follow each other) ----
   var tabs = document.querySelector('[data-tabs]');
@@ -262,6 +305,28 @@
   if (/iPhone|iPod|iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) root.classList.add('is-ios');
   else if (/Android/.test(ua)) root.classList.add('is-android');
   if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) root.classList.add('is-app');
+  // An iPhone has no way to refresh a page opened from its own icon: pull it down. Never while something typed is not saved yet.
+  if (root.classList.contains('is-app') && root.classList.contains('is-ios')) (function () {
+    var y = null, x = 0, d = 0, typed = false, spin = document.createElement('div');
+    spin.className = 'pull'; spin.setAttribute('aria-hidden', 'true'); document.body.appendChild(spin);
+    document.addEventListener('input', function () { typed = true; });
+    document.addEventListener('touchstart', function (e) {
+      y = !typed && window.scrollY <= 0 && e.touches.length === 1 && !root.classList.contains('menu') && !e.target.closest('dialog,canvas,.viewer,input,select,textarea') ? e.touches[0].clientY : null; d = 0;
+      x = e.touches[0].clientX;
+    }, { passive: true });
+    document.addEventListener('touchmove', function (e) {
+      if (y === null) return;
+      d = e.touches[0].clientY - y;
+      if (window.scrollY > 0 || Math.abs(e.touches[0].clientX - x) > Math.max(30, d)) { y = null; d = 0; }
+      spin.style.transform = 'translate(-50%,' + Math.min(90, Math.max(0, d) / 2) + 'px) rotate(' + d * 2 + 'deg)'; spin.classList.toggle('on', d > 20);
+    }, { passive: true });
+    document.addEventListener('touchend', function () {
+      if (y !== null && d > 130) { spin.classList.add('go'); location.reload(); } else { spin.classList.remove('on'); spin.style.transform = ''; }
+      y = null;
+    });
+  })();
+  // Amounts bring up the keyboard with numbers and a point.
+  $$('input[type=number]:not([inputmode])').forEach(function (i) { i.inputMode = 'decimal'; });
   var offerOn = function () { $$('[data-install]').forEach(function (b) { b.hidden = !offer; }); };
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); offer = e; offerOn(); });
   window.addEventListener('appinstalled', function () { offer = null; offerOn(); });

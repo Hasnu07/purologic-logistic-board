@@ -49,6 +49,7 @@
     <% if (!user.must_change) { %><a class="getapp-link c-green" href="/app" data-getapp><%- icon('phone', 19, 2) %><span>Get the phone app</span></a>
     <%- link('help', isClient ? '/client/help' : '/admin/help', 'help', 'How to use it') %><% } %>
     <% if (!user.must_change) { %><%- link('me', '/account', 'user', 'My account') %><% } %>
+    <button type="button" class="side-theme" data-theme-toggle><%- icon('sun', 19, 2) %><span>Light or dark</span></button>
     <form method="post" action="/logout"><button class="side-out"><%- icon('logout', 19, 2) %><span>Sign out</span></button></form>
   </div>
 </nav>
@@ -56,15 +57,21 @@
 
 <div class="body">
 <header class="topbar">
+  <%# On a phone: a way back (or the logo), the name of the page once it has scrolled away, and search behind a button. %>
+  <a class="bar-back" href="/" data-back><%- icon('left', 24, 2.2) %><span class="sr">Back</span><span class="bar-from" data-from aria-hidden="true"></span></a>
+  <a class="bar-logo" href="/" aria-label="<%= APP_NAME %> home"><span class="logo"><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 6h8l5 6-5 6H3l5-6z"/><path d="M13 6h3l5 6-5 6h-3l5-6z" opacity=".55"/></svg></span><span class="bar-name"><%= APP_NAME %></span></a>
+  <span class="bar-title" data-bar-title aria-hidden="true"></span>
   <% if (!user.must_change) { %>
   <form class="search" method="get" action="<%= sr.action %>" role="search">
     <label class="sr" for="q"><%= sr.placeholder %></label>
     <% if (sr.tab) { %><input type="hidden" name="tab" value="<%= sr.tab %>"><% } %>
     <span class="search-ico"><%- icon('search', 18) %></span>
     <input id="q" name="q" class="in" type="search" value="<%= locals.q || '' %>" placeholder="<%= sr.placeholder %>">
+    <button type="button" class="search-x" data-search aria-label="Close"><%- icon('cross', 20, 2) %></button>
   </form>
   <% } %>
   <div class="topbar-end">
+    <% if (!user.must_change) { %><button type="button" class="bell bar-search" data-search aria-label="<%= sr.placeholder %>" aria-controls="q"><%- icon('search', 20, 2) %></button><% } %>
     <% if (!user.must_change && !isClient && !isCourier) { const n = locals.alerts || 0; %>
     <a class="bell" href="/admin/shipments?tab=attention" aria-label="<%= n ? n + (n === 1 ? ' shipment needs attention' : ' shipments need attention') : 'Nothing needs attention' %>" title="<%= n ? n + ' need attention' : 'Nothing needs attention' %>"><%- icon('bell', 19, 2) %><% if (n) { %><i></i><% } %></a>
     <% } %>
