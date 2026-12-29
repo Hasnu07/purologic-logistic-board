@@ -16,4 +16,5 @@
 <script>document.documentElement.classList.add('js');try{if(localStorage.getItem('theme')==='light'){document.documentElement.classList.add('light');document.querySelector('meta[name=theme-color]').content='#F6F5F8'}}catch(e){}</script>
 <script>/* Entrance animations start from invisible, so they are switched off again after a moment: if the browser is not drawing frames, the page still appears. */var quiet=false;try{quiet=sessionStorage.getItem('quiet')==='1';sessionStorage.removeItem('quiet')}catch(e){}if(!quiet&&document.visibilityState==='visible'){document.documentElement.classList.add('anim');setTimeout(function(){document.documentElement.classList.remove('anim')},1800)}</script>
 <% if (locals.user && !user.must_change) { %><script type="speculationrules">{"prefetch":[{"where":{"and":[{"href_matches":"/(admin|client|account)*"},{"not":{"href_matches":"/*export*"}},{"not":{"href_matches":"/*.csv*"}},{"not":{"href_matches":"/*/print*"}},{"not":{"selector_matches":"[target=_blank]"}}]},"eagerness":"moderate"}]}</script><% } %>
-</head>
+<% if (locals.words) { %><script>window.__T = <%- JSON.stringify(words).replace(/</g, '\\u003c') %>;</script>
+<% } %></head>

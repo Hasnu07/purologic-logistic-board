@@ -73,7 +73,7 @@
     <div><dt><%= isClosed(sh.status) ? 'Received to ' + sh.status.toLowerCase() : isAwaiting(sh.status) ? 'Waiting for the watches' : 'Time since received' %></dt><dd><%= elapsed %></dd></div>
     <div><dt>Courier</dt><dd><%= sh.courier || 'Not booked' %></dd></div>
     <div><dt>Tracking number</dt><dd><%= sh.awb || 'None yet' %></dd></div>
-    <div><dt><%= sh.status === 'Delivered' ? 'Delivered' : 'Route' %></dt><dd><%= sh.status === 'Delivered' ? fmtDT(sh.delivered_at) + (sh.signed_by ? ', signed by ' + sh.signed_by : '') : way %></dd></div>
+    <div><dt><%= sh.status === 'Delivered' ? 'Delivered' : 'Route' %></dt><dd><%= sh.status === 'Delivered' ? fmtDT(sh.delivered_at) + (sh.signed_by ? ', signed by ' + sh.signed_by : '') : locals.lang ? way.replace(' to ', ' → ') : way %></dd></div>
     <div><dt><%= multiOwners ? 'Clients' : 'Client' %></dt><dd><% if (staffView && owners.length) { owners.forEach((o, i) => { %><%- i ? '<br>' : '' %><% if (isAdmin) { %><a href="/admin/clients/<%= o.id %>"><%= o.name %></a><% } else { %><%= o.name %><% } %><% }); } else { %><%= sh.client_name %><% } %></dd></div>
     <% if (!focus || !many || sh.client_id === focus.id) { %><div style="grid-column:span 2"><dt>Delivery address</dt><dd style="white-space:pre-line"><%= [sh.addr_name || sh.client_name, sh.addr_lines || 'No address on file', sh.addr_phone, sh.addr_note, isClosed(sh.status) ? '' : sh.eta_note].filter(Boolean).join('\n') %></dd></div><% } %>
   </dl>

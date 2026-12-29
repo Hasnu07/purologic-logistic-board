@@ -49,7 +49,7 @@
       }).format(total);
     }
     if (sub) {
-      sub.textContent = 'For ' + watches + ' watch' + (watches === 1 ? '' : 'es')
+      sub.textContent = window.__T ? watches + ' ' + window.__T[watches === 1 ? 'watch' : 'watches'] + (declared > 0 ? ' · ' + new Intl.NumberFormat('en-US', { style: 'currency', currency: d.cur || 'USD', maximumFractionDigits: 0 }).format(declared) : '') : 'For ' + watches + ' watch' + (watches === 1 ? '' : 'es')
         + (declared > 0 ? ' worth ' + new Intl.NumberFormat('en-US', { style: 'currency', currency: d.cur || 'USD', maximumFractionDigits: 0 }).format(declared) : '');
     }
   }
@@ -67,7 +67,7 @@
       var l = document.createElement('label');
       var c = document.createElement('input');
       c.type = 'checkbox'; c.name = 'sending_' + (block.dataset.i || '0'); c.value = label; c.checked = !!ticked[label];
-      l.appendChild(c); l.appendChild(document.createTextNode(label));
+      l.appendChild(c); l.appendChild(document.createTextNode((window.__T && window.__T[label]) || label));
       box.appendChild(l);
     });
   }

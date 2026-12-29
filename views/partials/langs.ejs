@@ -1,0 +1,6 @@
+<%# The language of a client's pages, one button each (nothing to save after). On the open pages and on a client's account. %>
+<% const back = locals.here || '/'; %>
+<form class="langs" method="post" action="/lang" aria-label="Language">
+  <input type="hidden" name="back" value="<%= back %>">
+  <% LANGS.forEach(([code, name]) => { %><button name="lang" value="<%= code %>" lang="<%= code || 'en' %>"<% if (locals.lang === code) { %> class="on" aria-pressed="true"<% } %>><%= name %></button><% }) %>
+</form>

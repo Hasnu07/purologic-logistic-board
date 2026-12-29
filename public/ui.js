@@ -1,6 +1,8 @@
 // Small interactions shared by every page. Nothing here is needed for the app to work:
 // with scripts off, every form and link still does its job.
 (function () {
+  // The words this script says by itself, in the language of the page (src/i18n.js puts the list in the page).
+  var T = function (s) { return (window.__T && window.__T[s]) || s; };
   var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
 
   // ---- light / dark: the choice is kept on this device ----
@@ -49,16 +51,16 @@
     var side = $$('.side a:not(.brand)');
     if (!side.length) return;
     var q = document.getElementById('q');
-    var items = side.map(function (a) { return { text: a.textContent.trim(), hint: 'Go to', href: a.getAttribute('href') }; });
+    var items = side.map(function (a) { return { text: a.textContent.trim(), hint: T('Go to'), href: a.getAttribute('href') }; });
     var main = document.querySelector('[data-main]');
-    if (main) items.unshift({ text: main.textContent.trim(), hint: 'Start', href: main.getAttribute('href') });
-    items.push({ text: 'Switch between light and dark', hint: 'Look', run: function () { setTheme(!root.classList.contains('light')); } });
+    if (main) items.unshift({ text: main.textContent.trim(), hint: T('Start'), href: main.getAttribute('href') });
+    items.push({ text: T('Switch between light and dark'), hint: T('Look'), run: function () { setTheme(!root.classList.contains('light')); } });
     var out = document.querySelector('.side-out');
-    if (out) items.push({ text: 'Sign out', hint: 'Account', run: function () { out.form.submit(); } });
+    if (out) items.push({ text: T('Sign out'), hint: T('Account'), run: function () { out.form.submit(); } });
     var box, input, list, shown = [], at = 0;
     function build() {
-      box = document.createElement('div'); box.className = 'jump'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Quick jump');
-      box.innerHTML = '<div class="jump-box"><input type="text" placeholder="Go to a page, or type to search" aria-label="Go to a page, or type to search" autocomplete="off"><ul role="listbox"></ul><div class="jump-foot"><span>↑ ↓ to move</span><span>Enter to open</span><span>Esc to close</span></div></div>';
+      box = document.createElement('div'); box.className = 'jump'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', T('Quick jump'));
+      box.innerHTML = '<div class="jump-box"><input type="text" placeholder="' + T('Go to a page, or type to search') + '" aria-label="' + T('Go to a page, or type to search') + '" autocomplete="off"><ul role="listbox"></ul><div class="jump-foot"><span>' + T('↑ ↓ to move') + '</span><span>' + T('Enter to open') + '</span><span>' + T('Esc to close') + '</span></div></div>';
       document.body.appendChild(box);
       input = box.querySelector('input'); list = box.querySelector('ul');
       box.addEventListener('click', function (e) {
@@ -77,9 +79,9 @@
       var words = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
       shown = items.filter(function (it) { var t = it.text.toLowerCase(); return words.every(function (w) { return t.indexOf(w) !== -1; }); });
       // Whatever was typed can also be sent to the page's own search.
-      if (q && input.value.trim()) shown.push({ text: 'Search for “' + input.value.trim() + '”', hint: q.getAttribute('placeholder') || 'Search', search: input.value.trim() });
+      if (q && input.value.trim()) shown.push({ text: T('Search for “{0}”').replace('{0}', function () { return input.value.trim(); }), hint: q.getAttribute('placeholder') || T('Search'), search: input.value.trim() });
       list.textContent = '';
-      if (!shown.length) { var e = document.createElement('li'); e.className = 'jump-empty'; e.textContent = 'Nothing matches.'; list.appendChild(e); return; }
+      if (!shown.length) { var e = document.createElement('li'); e.className = 'jump-empty'; e.textContent = T('Nothing matches.'); list.appendChild(e); return; }
       at = Math.min(at, shown.length - 1);
       shown.forEach(function (it, i) {
         var li = document.createElement('li'); li.setAttribute('data-i', i); li.setAttribute('role', 'option'); if (i === at) li.className = 'on';
@@ -158,7 +160,7 @@
   // ---- messages at the top of the page can be closed; good news clears itself ----
   $$('.flash[role="status"]').forEach(function (f) {
     var x = document.createElement('button');
-    x.type = 'button'; x.className = 'flash-x'; x.setAttribute('aria-label', 'Dismiss'); x.innerHTML = '&times;';
+    x.type = 'button'; x.className = 'flash-x'; x.setAttribute('aria-label', T('Dismiss')); x.innerHTML = '&times;';
     var gone = function () { f.classList.add('flash-out'); setTimeout(function () { f.remove(); }, 250); };
     x.addEventListener('click', gone);
     f.appendChild(x);
@@ -170,8 +172,8 @@
     if (el.closest('a, button, label') || el.tagName === 'A' || !navigator.clipboard) return;
     var text = el.textContent.trim();
     if (!text || text === '—') return;
-    el.classList.add('copyable'); el.title = 'Click to copy'; el.tabIndex = 0; el.setAttribute('role', 'button');
-    var copy = function () { navigator.clipboard.writeText(text).then(function () { toast('Copied ' + text); }, function () {}); };
+    el.classList.add('copyable'); el.title = T('Click to copy'); el.tabIndex = 0; el.setAttribute('role', 'button');
+    var copy = function () { navigator.clipboard.writeText(text).then(function () { toast(T('Copied') + ' ' + text); }, function () {}); };
     el.addEventListener('click', copy);
     el.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); copy(); } });
   });
@@ -221,7 +223,7 @@
         var ok = words.every(function (w) { return text.indexOf(w) !== -1; });
         card.hidden = !ok; if (ok) shown++;
       });
-      if (count) count.textContent = !words.length ? (count.getAttribute('data-idle') || '') : shown ? shown + ' of ' + cards.length + ' ' + (form.getAttribute('data-noun') || 'shipment matches.|shipments match.').split('|')[cards.length === 1 ? 0 : 1] : 'Nothing matches.';
+      if (count) count.textContent = !words.length ? (count.getAttribute('data-idle') || '') : shown ? window.__T ? shown + ' / ' + cards.length : shown + ' of ' + cards.length + ' ' + (form.getAttribute('data-noun') || 'shipment matches.|shipments match.').split('|')[cards.length === 1 ? 0 : 1] : T('Nothing matches.');
       if (none) none.hidden = shown > 0 || !cards.length;
       if (clear) clear.hidden = !words.length;
     };
@@ -272,8 +274,8 @@
     fetch(a.href).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (t) {
       var body = new DOMParser().parseFromString(t, 'text/html').querySelector('[data-getapp-body]'); if (!body) throw 0;
       root.classList.remove('menu');
-      var d = document.createElement('dialog'); d.className = 'drawer'; d.setAttribute('aria-label', 'Get the phone app');
-      var x = document.createElement('button'); x.type = 'button'; x.className = 'drawer-x'; x.setAttribute('aria-label', 'Close'); x.textContent = '×';
+      var d = document.createElement('dialog'); d.className = 'drawer'; d.setAttribute('aria-label', T('Get the phone app'));
+      var x = document.createElement('button'); x.type = 'button'; x.className = 'drawer-x'; x.setAttribute('aria-label', T('Close')); x.textContent = '×';
       d.append(x, body); document.body.appendChild(d); offerOn(); d.showModal();
       d.addEventListener('click', function (ev) { if (ev.target === d || ev.target === x) d.close(); });
       d.addEventListener('close', function () { d.remove(); a.focus(); });
@@ -361,11 +363,11 @@
     var wrap = document.createElement('span'); wrap.className = 'pw-wrap';
     input.parentNode.insertBefore(wrap, input); wrap.appendChild(input);
     var b = document.createElement('button');
-    b.type = 'button'; b.className = 'pw-eye'; b.textContent = 'Show'; b.setAttribute('aria-label', 'Show password');
+    b.type = 'button'; b.className = 'pw-eye'; b.textContent = T('Show'); b.setAttribute('aria-label', T('Show password'));
     b.addEventListener('click', function () {
       var show = input.type === 'password';
       input.type = show ? 'text' : 'password';
-      b.textContent = show ? 'Hide' : 'Show'; b.setAttribute('aria-label', (show ? 'Hide' : 'Show') + ' password');
+      b.textContent = show ? T('Hide') : T('Show'); b.setAttribute('aria-label', show ? T('Hide password') : T('Show password'));
     });
     wrap.appendChild(b);
   });
@@ -376,7 +378,7 @@
   function give(input, files) {
     var kinds = (input.accept || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
     var ok = Array.prototype.filter.call(files, function (f) { return !kinds.length || kinds.indexOf(f.type) !== -1; });
-    if (!ok.length) return toast(kinds.indexOf('application/pdf') === -1 ? 'Use a JPG, PNG or WebP picture' : 'Use a PDF or a picture');
+    if (!ok.length) return toast(kinds.indexOf('application/pdf') === -1 ? T('Use a JPG, PNG or WebP picture') : T('Use a PDF or a picture'));
     var d = new DataTransfer();
     ok.slice(0, input.multiple ? 12 : 1).forEach(function (f) { d.items.add(f); });
     input.files = d.files;
@@ -397,7 +399,7 @@
       input.addEventListener('change', function () {
         if (!input.files.length) return;
         var big = Array.prototype.some.call(input.files, function (f) { return f.size > 15 * 1048576; });
-        if (big) { input.value = ''; return toast('That file is too large, 15 MB at most'); }
+        if (big) { input.value = ''; return toast(T('That file is too large, 15 MB at most')); }
         var lab = input.closest('label'); if (lab) { lab.classList.add('busy'); var t = lab.querySelector('span'); if (t) t.textContent = 'Adding…'; }
         if (input.form.requestSubmit) input.form.requestSubmit(); else input.form.submit();
       });
@@ -406,8 +408,8 @@
     var box = document.createElement('div'); box.className = 'drop';
     var pdf = (input.accept || '').indexOf('pdf') !== -1;
     box.innerHTML = '<span class="drop-ico">' + CLIP + '</span><span><span class="drop-t"></span><span class="drop-s"></span></span>';
-    box.querySelector('.drop-t').textContent = matchMedia('(pointer: coarse)').matches ? input.hasAttribute('capture') ? 'Take the picture' : (pdf ? 'Take a picture or choose a file' : 'Take or choose pictures') : (pdf ? 'Drop files here, or press to choose' : 'Drop pictures here, or press to choose');
-    box.querySelector('.drop-s').textContent = (pdf ? 'PDF or picture' : 'JPG, PNG or WebP') + (input.multiple ? ', several at once' : '') + ', up to 15 MB each';
+    box.querySelector('.drop-t').textContent = matchMedia('(pointer: coarse)').matches ? input.hasAttribute('capture') ? T('Take the picture') : (pdf ? T('Take a picture or choose a file') : T('Take or choose pictures')) : (pdf ? T('Drop files here, or press to choose') : T('Drop pictures here, or press to choose'));
+    box.querySelector('.drop-s').textContent = (pdf ? T('PDF or picture') : T('JPG, PNG or WebP')) + (input.multiple ? T(', several at once') : '') + T(', up to 15 MB each');
     input.classList.remove('in');
     input.parentNode.insertBefore(box, input); box.appendChild(input);
     dropOn(box, input);
@@ -424,7 +426,7 @@
         var name = document.createElement('span');
         name.textContent = f.name + ' · ' + (f.size > 1048576 ? (f.size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(f.size / 1024)) + ' KB');
         item.appendChild(name);
-        if (f.size > 15 * 1048576) { item.classList.add('picked-big'); name.textContent += ' · too large, 15 MB at most'; }
+        if (f.size > 15 * 1048576) { item.classList.add('picked-big'); name.textContent += ' · ' + T('too large, 15 MB at most'); }
         list.appendChild(item);
       });
     };
@@ -437,13 +439,13 @@
     if (!window.HTMLDialogElement) { if (window.confirm(text)) then(); return; }
     if (!dlg) {
       dlg = document.createElement('dialog'); dlg.className = 'ask';
-      dlg.innerHTML = '<p></p><div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-no>Keep it</button><button type="button" class="btn btn-danger" data-yes></button></div>';
+      dlg.innerHTML = '<p></p><div class="row" style="justify-content:flex-end"><button type="button" class="btn" data-no>' + T('Keep it') + '</button><button type="button" class="btn btn-danger" data-yes></button></div>';
       document.body.appendChild(dlg);
       dlg.addEventListener('click', function (e) { if (e.target === dlg || e.target.hasAttribute('data-no')) dlg.close(); });
     }
     dlg.querySelector('p').textContent = text;
     var ok = dlg.querySelector('[data-yes]');
-    ok.textContent = yes || 'Yes, remove';
+    ok.textContent = yes || T('Yes, remove');
     ok.onclick = function () { dlg.close(); then(); };
     dlg.showModal();
     dlg.querySelector('[data-no]').focus();

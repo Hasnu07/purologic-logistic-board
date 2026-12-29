@@ -4,11 +4,11 @@
 
   <form class="search" method="get" action="/admin/update" style="margin:0;max-width:none;flex:none">
     <label class="sr" for="u-w">Watch or shipment number</label>
-    <input id="u-w" name="w" class="in" type="search" value="<%= w %>" placeholder="Watch or shipment number" style="height:56px;padding-left:18px;font-size:18px" autofocus>
+    <input id="u-w" name="w" class="in" type="search" value="<%= w %>" placeholder="Watch or shipment number" style="height:56px;padding:0 60px 0 18px;font-size:18px" autofocus>
     <button aria-label="Find the watch" class="rb" style="top:6px;right:8px;position:absolute;width:44px;height:44px"><%- icon('search', 20) %></button>
   </form>
 
-  <a class="btn btn-wide" href="/admin/scan" style="min-height:52px"><%- icon('scan', 20, 2) %>Scan the label</a>
+  <a class="btn btn-wide" href="/admin/scan" style="min-height:52px"><%- icon('scan', 20, 2) %>Scan a label</a>
 
   <% if (w && !found) { %><div class="flash flash-err">No watch matches “<%= w %>”. Check the number on the watch sheet.</div><% } %>
   <% if (found) { %>

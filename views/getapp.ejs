@@ -6,6 +6,7 @@
     <h1 class="sr">Get the phone app</h1>
     <div class="tile" style="padding:28px"><%- include('partials/getapp') %></div>
     <p class="hint" style="text-align:center">Then open it from your home screen and sign in once. <a href="/guide">See how it works</a></p>
+    <% if (!locals.user || user.role === 'client') { %><%- include('partials/langs') %><% } %>
   </main>
 </div>
 <script src="/static/ui.js?v=<%= ASSET_V %>" defer></script>

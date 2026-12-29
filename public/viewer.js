@@ -2,17 +2,18 @@
 // Left and right step through the other files on the page; Escape or a click outside closes it.
 (function () {
   var links = [], at = 0, box, img, pdf, cap, count, tab, last;
+  var T = function (s) { return (window.__T && window.__T[s]) || s; }; // words in the language of the page
   function build() {
     box = document.createElement('div');
     box.className = 'viewer';
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-modal', 'true');
-    box.setAttribute('aria-label', 'File viewer');
-    box.innerHTML = '<button type="button" class="viewer-x" aria-label="Close">&times;</button>' +
-      '<button type="button" class="viewer-nav viewer-prev" aria-label="Previous">&#8249;</button>' +
-      '<figure><img alt=""><iframe title="Document"></iframe><figcaption><span class="viewer-cap"></span><span class="viewer-count"></span>' +
-      '<a class="viewer-tab" target="_blank" rel="noopener">Open in a new tab</a></figcaption></figure>' +
-      '<button type="button" class="viewer-nav viewer-next" aria-label="Next">&#8250;</button>';
+    box.setAttribute('aria-label', T('File viewer'));
+    box.innerHTML = '<button type="button" class="viewer-x" aria-label="' + T('Close') + '">&times;</button>' +
+      '<button type="button" class="viewer-nav viewer-prev" aria-label="' + T('Previous') + '">&#8249;</button>' +
+      '<figure><img alt=""><iframe title="' + T('Document') + '"></iframe><figcaption><span class="viewer-cap"></span><span class="viewer-count"></span>' +
+      '<a class="viewer-tab" target="_blank" rel="noopener">' + T('Open in a new tab') + '</a></figcaption></figure>' +
+      '<button type="button" class="viewer-nav viewer-next" aria-label="' + T('Next') + '">&#8250;</button>';
     document.body.appendChild(box);
     img = box.querySelector('img'); pdf = box.querySelector('iframe'); tab = box.querySelector('.viewer-tab'); cap = box.querySelector('.viewer-cap'); count = box.querySelector('.viewer-count');
     box.addEventListener('click', function (e) {

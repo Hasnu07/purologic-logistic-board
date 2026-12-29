@@ -47,13 +47,36 @@ Needs Node.js 22.13 or newer. No separate database to install.
 - **Collection requests:** a client can ask for a collection from My shipments; it appears on the admin overview, where you turn it into a shipment.
 - **Post an update:** a phone-sized page for couriers and staff to find a watch by number and post its next status.
 - **Reports:** time at each stage, by courier, and shipments per day. The shipments list exports to CSV.
+- **Scan the label:** every printed sheet has a square code. The phone's camera opens the shipment, for whoever is allowed to see it.
+- **Proof of delivery:** the person who takes the box signs with a finger, and a picture of the handover can go with it.
+- **Invoices for clients:** one button makes a numbered PDF from what the client pays. Change the price and a new one takes its place. How to pay you is typed once in Team and settings.
+- **Usual price:** where a route was sent before, the price page says what it usually cost and what clients usually paid, and can fill it in.
+- **History of a watch:** every shipment with the same serial on one page without prices, to print or save as a PDF.
+- **Languages:** clients can read their pages in English, Italian, German, Spanish or French (My account, or below the sign-in form). The words are in `src/lang.js`.
 - **Print:** one A4 page per shipment — address label on top, watch sheet below.
 - **Multi login:** an account can be signed in on several devices; admins can end any session in Users.
 
 ## Your data
 
 Everything lives in the `data` folder: `purologic.db` (the database) and `uploads` (photos and documents).
-**Back up that folder regularly** — copy it somewhere safe while the app is stopped.
+
+- **Every night** the board copies its database into `data/backups` and keeps the last 14. That copy is on the same disk, so it helps after a mistake, not after a broken disk.
+- **Download a backup** (Team and settings, admins only) gives one ZIP with the database and every file. Keep one somewhere else, once a week.
+- **To put a backup back:** stop the app, put `purologic.db` and `uploads` from the ZIP into an empty `data` folder, start the app. Everyone signs in again.
+
+## Emails
+
+Emails are off until you connect a sending service (any that gives you an SMTP address). Set two secrets, then switch emails on in
+Team and settings. Type them yourself and never put them in the code:
+
+- `SMTP_URL`, like `smtps://user:password@smtp.example.com:465`
+- `MAIL_FROM`, like `PuroLogic <board@example.com>`
+
+On Fly.io: `fly secrets set SMTP_URL=... MAIL_FROM=... -a purologic-board`.
+
+Then a client gets an email when their watches arrive, when their answer is needed, when they leave and when they are delivered;
+anyone can ask for a new password; and admins and staff can get a list of what waits each morning (My account). An email never carries a price.
+Each update waits three minutes, so one posted by mistake can be taken back first.
 
 ## Live site
 

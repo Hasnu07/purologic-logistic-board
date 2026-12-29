@@ -222,12 +222,12 @@ function standing() {
     const mine = watches.filter((w) => w.id === x.id), days = daysSince((since.get(x.id) || { at: x.collected_at }).at);
     return { ...x, days, late: F.isMoving(x.status) && days >= LATE_DAYS, worth: sum(mine, (w) => w.value || 0), pics: [...new Set(mine.map((w) => thumbs.get(w.watch_row_id)).filter(Boolean).map((p) => p.id))] };
   }).sort((a, b) => b.late - a.late || b.days - a.days);
-  return { all, watches, requests, open };
+  return { all, watches, requests, open, thumbs };
 }
 r.todoFor = (boss) => { const x = standing(); return todoList(x.open, x.all, x.requests, boss); };
 
 r.get('/', (req, res) => {
-  const boss = req.user.role === 'admin', month = monthStart(), { all, watches, requests, open } = standing();
+  const boss = req.user.role === 'admin', month = monthStart(), { all, watches, requests, open, thumbs } = standing();
   const places = [['incoming', 'Incoming', 'coming to you'], ['received', 'Received', 'being checked'], ['stock', 'In stock', 'client to answer'], ['ready', 'Ready to deliver', 'pack and send'], ['moving', 'On the way', 'left you'], ['delivered', 'Delivered', 'handed over']]
     .map(([key, name, short]) => { const on = watches.filter((w) => placeOf(w) === key); return { key, name, short, n: on.length, worth: sum(on, (w) => w.value || 0) }; });
   const care = places.filter((p) => !['incoming', 'delivered'].includes(p.key));

@@ -4,6 +4,11 @@
 - Icons: [Lucide](https://github.com/lucide-icons/lucide), shapes copied into `ICONS` in `src/format.js`.
 - Typeface: [Geist](https://github.com/vercel/geist-font), in `public/fonts` with its licence (SIL Open Font License 1.1).
 
+## Packages it runs on
+
+Installed with npm, each with its own licence in `node_modules`: among them [Nodemailer](https://github.com/nodemailer/nodemailer) (MIT-0) sends the emails, and
+[jsQR](https://github.com/cozmo/jsQR) (Apache License 2.0) reads the code on a label in the browser.
+
 ## Radix Colors
 
 MIT License
