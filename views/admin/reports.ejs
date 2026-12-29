@@ -40,7 +40,7 @@
 </section>
 
 <%- include('../partials/mid') %>
-<div><h1 style="font-size:28px">This week</h1><p class="sub" style="margin-top:2px">Watches collected per day, last 7 days</p></div>
+<div><h2>This week</h2><p class="sub" style="margin-top:2px">Watches collected per day, last 7 days</p></div>
 <div class="bars">
   <% week.forEach((d) => { %><div class="<%= d.today ? 'today' : '' %>"><span><%= d.n %></span><i style="height:<%= Math.round((d.n / weekMax) * 75) %>%"></i><small><%= d.label %></small></div><% }) %>
 </div>

@@ -1,6 +1,6 @@
 <%- include('../partials/top') %>
 <div class="head">
-  <div><h1>My shipments</h1><p class="sub">Every watch we have collected from you, with its collected date and time, status and cost.</p></div>
+  <div><h1>My shipments</h1><p class="sub">Press a shipment to see its pictures, tracking and cost.</p></div>
   <a class="btn btn-primary" href="/client/shipments/new"><%- icon('plus', 18, 2.2) %>New shipment</a>
 </div>
 
@@ -12,28 +12,25 @@
 
 <div class="tile table-tile">
   <% if (!rows.length) { %><div class="empty"><%= q ? 'Nothing matches that search.' : tab === 'active' ? 'No shipments are moving right now.' : 'Nothing here yet.' %></div><% } else { %>
-  <div class="scroll"><table>
-    <thead><tr><th>Watch no.</th><th>Watch</th><th>Shipment</th><th>Received</th><th>Status</th><th>Cost</th><th>Delivered</th><th><span class="sr">Open</span></th></tr></thead>
+  <table class="two rows">
+    <thead><tr><th>Shipment</th><th>Received</th><th>Delivered</th><th>Status</th><th>Cost</th></tr></thead>
     <tbody>
     <% rows.forEach((r) => { %>
-    <tr>
-      <td class="no"><%= r.watch_no_label %></td>
-      <td class="b"><%= r.watch_label %></td>
-      <td><%= r.shipment_no %></td>
-      <td><%= fmtReceived(r) %></td>
+    <tr data-row>
+      <td><a class="l1 b" href="/client/shipments/<%= r.id %>"><%= r.watch_label %></a><span class="l2"><%= r.shipment_no %>, <%= r.watch_no_label %></span></td>
+      <td><%= fmtReceived(r, fmtDay) %></td>
+      <td><%= r.delivered_at ? fmtDay(r.delivered_at) : 'Not yet' %><% if (r.signed_by) { %><span class="l2"><%= r.signed_by %></span><% } %></td>
       <td><span class="<%= chipClass(r.status) %>"><%= say(r.status) %></span></td>
-      <td class="b"><%= r.cost === null ? 'To confirm' : money(r.cost, cur) %></td>
-      <td class="muted"><%= r.delivered_at ? fmtDT(r.delivered_at) + (r.signed_by ? ', ' + r.signed_by : '') : '—' %></td>
-      <td><a class="rb rb-line rb-sm" href="/client/shipments/<%= r.id %>" aria-label="Track <%= r.shipment_no %>"><%- icon('arrow', 16, 2.2) %></a></td>
+      <td class="b nowrap"><%= r.cost === null ? 'To confirm' : money(r.cost, cur) %></td>
     </tr>
     <% }) %>
     </tbody>
-  </table></div>
+  </table>
   <% } %>
 </div>
 
 <%- include('../partials/mid') %>
-<div id="request" class="row between" style="align-items:baseline"><h1 style="font-size:28px">Your requests</h1><span class="small muted b"><%= requests.length %></span></div>
+<div id="request" class="row between" style="align-items:baseline"><h2>Your requests</h2><span class="small muted b"><%= requests.length %></span></div>
 <p class="sub" style="margin-top:-8px">A request is what you send us. Once we have the watches it becomes a shipment with its own numbers.</p>
 <a class="btn btn-primary btn-wide" href="/client/shipments/new"><%- icon('plus', 18, 2.2) %>New shipment</a>
 <% if (!requests.length) { %>

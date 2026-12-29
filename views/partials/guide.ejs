@@ -88,8 +88,8 @@
     </div>
 
   <% } else { %>
-    <h2>On the way</h2>
-    <p>When it arrives, write who signed for it and press the button.</p>
+    <h2>It is on the way. Has it arrived?</h2>
+    <p>When it has, write who signed for it and press Delivered. Until then there is nothing to do.</p>
     <form class="row" method="post" action="<%= act %>/events" style="align-items:flex-end">
       <input type="hidden" name="status" value="<%= DELIVERED %>">
       <div style="flex:1 1 220px"><label class="lb" for="g-sign">Who signed for it</label><input id="g-sign" name="signed_by" class="in" placeholder="Name of the person who signed"></div>

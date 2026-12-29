@@ -14,7 +14,8 @@ function send(table) {
   return (req, res, next) => {
     const row = db.prepare(`SELECT f.*, s.client_id FROM ${table} f JOIN shipments s ON s.id = f.shipment_id WHERE f.id = ?`).get(req.params.id);
     // A picture or paper of one watch is for that watch's owner. A paper or picture of the whole shipment is for a client who owns all of it.
-    if (!row || (req.user.role === 'client' && !D.clientSees(req.user.id, row.shipment_id, row.watch_id || null))) return next();
+    // A paper marked as ours alone is not there at all for a client.
+    if (!row || (req.user.role === 'client' && (row.internal || !D.clientSees(req.user.id, row.shipment_id, row.watch_id || null)))) return next();
     const headers = { 'Content-Type': row.mime, 'Cache-Control': 'private, no-cache' };
     if (table === 'docs') {
       const ext = path.extname(row.filename);
@@ -47,6 +48,23 @@ r.get('/expense/:id', (req, res, next) => {
       'Content-Type': row.mime,
       'Cache-Control': 'private, no-store',
       'Content-Disposition': `${row.mime === 'application/pdf' ? 'inline' : 'attachment'}; filename="${safe}${path.extname(row.filename)}"`
+    }
+  }, (err) => { if (err && !res.headersSent) next(); });
+});
+
+// A file kept with a cost. Admin only.
+r.get('/cost/:id', (req, res, next) => {
+  if (req.user.role !== 'admin') return next();
+  const row = db.prepare('SELECT * FROM cost_files WHERE id = ?').get(Number(req.params.id));
+  if (!row) return next();
+  const safe = (row.name || 'file').replace(/[^\w .()-]+/g, '_');
+  const ext = path.extname(row.filename);
+  res.sendFile(row.filename, {
+    root: D.UPLOADS,
+    headers: {
+      'Content-Type': row.mime,
+      'Cache-Control': 'private, no-store',
+      'Content-Disposition': `${row.mime === 'application/pdf' ? 'inline' : 'attachment'}; filename="${safe}${safe.toLowerCase().endsWith(ext) ? '' : ext}"`
     }
   }, (err) => { if (err && !res.headersSent) next(); });
 });

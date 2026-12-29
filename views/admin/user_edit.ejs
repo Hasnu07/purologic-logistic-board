@@ -3,7 +3,7 @@
 <nav class="crumbs" aria-label="Breadcrumb"><a href="<%= u.role === 'client' ? '/admin/clients' : '/admin/users' %>"><%= u.role === 'client' ? 'Clients' : 'Users' %></a><%- icon('right', 16, 2.2) %><span><%= u.number %></span></nav>
 <div class="head">
   <div><h1><%= u.name %></h1><p class="sub"><%= ROLE_LABEL[u.role] %> <%= u.number %>. Created <%= fmtDate(u.created_at) %>, <%= bare ? 'no sign-in yet' : 'last login ' + (u.last_login ? fmtDT(u.last_login) : 'never') %>.</p></div>
-  <% if (u.role === 'client') { %><a class="btn btn-primary" href="/admin/shipments/new?client=<%= u.id %>"><%- icon('plus', 18, 2.2) %>New shipment</a><% } %>
+  <% if (u.role === 'client') { %><a class="btn" href="/admin/clients/<%= u.id %>">Back to their watches</a><% } %>
 </div>
 <% if (error) { %><div class="flash flash-err" role="alert"><%= error %></div><% } %>
 <% if (temp) { %>
@@ -33,28 +33,14 @@
     <div><label class="lb" for="e-status">Access</label><select id="e-status" name="status" class="in"><option value="active" <%= u.status === 'active' ? 'selected' : '' %>>Active</option><option value="suspended" <%= u.status === 'suspended' ? 'selected' : '' %>>Suspended, cannot sign in</option></select></div>
     <% } %>
   </div>
-  <div><label class="lb" for="e-addr"><%= u.role === 'client' ? 'Default delivery address' : 'Address' %></label><textarea id="e-addr" name="address" class="in" rows="3"><%= u.address %></textarea></div>
+  <div><label class="lb" for="e-addr"><%= u.role === 'client' ? 'Delivery address' : 'Address' %></label><textarea id="e-addr" name="address" class="in" rows="3"><%= u.address %></textarea></div>
   <div><button class="btn btn-primary"><%= u.role === 'client' ? 'Save client' : 'Save user' %></button></div>
   <% if (bare) { %><p class="hint">This client is on the board by name only. Change the name here whenever you like. When they should follow their own watches, type their email above and save: you are shown a temporary password to pass on.</p><% } %>
 </form>
 
-<% if (u.role === 'client') { %>
-<section class="tile stack" style="padding:28px 24px">
-  <h2>Recent shipments</h2>
-  <% if (!shipments.length) { %><p class="small muted">No shipments for this client yet.</p><% } else { %>
-  <div class="scroll"><table>
-    <thead><tr><th>Shipment</th><th>Watch no.</th><th>Watch</th><th>Received</th><th>Status</th><th>Cost</th></tr></thead>
-    <tbody><% shipments.forEach((r) => { %>
-    <tr><td class="b"><a href="/admin/shipments/<%= r.id %>"><%= r.shipment_no %></a></td><td class="no"><%= r.watch_no_label %></td><td><%= r.watch_label %></td><td><%= fmtReceived(r) %></td><td><span class="<%= chipClass(r.status) %>"><%= say(r.status) %></span></td><td class="b"><%= money(r.cost, cur) %></td></tr>
-    <% }) %></tbody>
-  </table></div>
-  <% } %>
-</section>
-<% } %>
-
 <%- include('../partials/mid') %>
 <% if (u.role === 'client') { %>
-<div id="wallet"><h1 style="font-size:28px">Shipment wallet</h1></div>
+<div id="wallet"><h2>Shipment wallet</h2></div>
 <div class="grid2">
   <div class="tile tile-amber"><div class="t-label">Balance</div><div class="t-num"><%= money(wallet.balance, cur) %></div></div>
   <div class="tile tile-teal"><div class="t-label">Available</div><div class="t-num"><%= money(wallet.available, cur) %></div></div>

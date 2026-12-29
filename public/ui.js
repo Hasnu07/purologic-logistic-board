@@ -17,18 +17,35 @@
     b.addEventListener('click', function () { setTheme(!root.classList.contains('light')); });
   });
 
-  // ---- a soft light follows the pointer across a tile ----
-  document.addEventListener('pointermove', function (e) {
-    var t = e.target.closest && e.target.closest('.tile');
-    if (!t) return;
-    var r = t.getBoundingClientRect();
-    t.style.setProperty('--mx', (e.clientX - r.left) + 'px');
-    t.style.setProperty('--my', (e.clientY - r.top) + 'px');
-  }, { passive: true });
+  // ---- the menu on a small screen ----
+  $$('[data-menu]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var on = root.classList.toggle('menu');
+      $$('[data-menu][aria-expanded]').forEach(function (x) { x.setAttribute('aria-expanded', on ? 'true' : 'false'); });
+      if (on) { var a = document.querySelector('.side a'); if (a) a.focus(); }
+    });
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') root.classList.remove('menu'); });
+
+  // ---- the parts of a shipment, one at a time (without scripts they simply follow each other) ----
+  var tabs = document.querySelector('[data-tabs]');
+  function showTab(key) {
+    if (!tabs || !document.querySelector('[data-tab="' + key + '"]')) return;
+    $$('[data-tab]').forEach(function (p) { p.classList.toggle('tab-on', p.getAttribute('data-tab') === key); });
+    $$('[data-show]', tabs).forEach(function (a) { var on = a.getAttribute('data-show') === key; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
+  }
+  if (tabs) tabs.addEventListener('click', function (e) {
+    var a = e.target.closest('[data-show]');
+    if (!a) return;
+    e.preventDefault();
+    showTab(a.getAttribute('data-show'));
+    history.replaceState(null, '', a.getAttribute('href'));
+    if (tabs.getBoundingClientRect().top <= 72) window.scrollTo(0, tabs.nextElementSibling ? window.scrollY + document.querySelector('.tab-on').getBoundingClientRect().top - 140 : 0);
+  });
 
   // ---- quick jump: Ctrl+K (or the button in the search box) opens a box that goes anywhere ----
   (function () {
-    var side = $$('.side a');
+    var side = $$('.side a:not(.brand)');
     if (!side.length) return;
     var q = document.getElementById('q');
     var items = side.map(function (a) { return { text: a.textContent.trim(), hint: 'Go to', href: a.getAttribute('href') }; });
@@ -86,29 +103,6 @@
     $$('[data-jump]').forEach(function (b) { b.addEventListener('click', open); });
   })();
 
-  // ---- headline figures count up to their value ----
-  if (!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
-    $$('.t-big, .t-num').forEach(function (el) {
-      if (el.children.length) return;
-      var m = el.textContent.trim().match(/^(\D*)(\d[\d,]*)(\.\d+)?(\D*)$/);
-      if (!m) return;
-      var target = parseFloat(m[2].replace(/,/g, '') + (m[3] || ''));
-      if (!target) return;
-      var dec = m[3] ? m[3].length - 1 : 0, start = null, final = el.textContent;
-      var fmt = function (v) { return m[1] + v.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + m[4]; };
-      var step = function (t) {
-        if (start === null) start = t;
-        var p = Math.min(1, (t - start) / 900), e = 1 - Math.pow(1 - p, 3);
-        el.textContent = p < 1 ? fmt(target * e) : final;
-        if (p < 1) requestAnimationFrame(step);
-      };
-      el.textContent = fmt(0);
-      requestAnimationFrame(step);
-      // If the tab is in the background the frames never come: make sure the real figure is shown.
-      setTimeout(function () { el.textContent = final; }, 1600);
-    });
-  }
-
   // ---- live pages: the list refreshes by itself while nobody is typing or reading a dialog ----
   $$('[data-live]').slice(0, 1).forEach(function (el) {
     var every = Math.max(30, parseInt(el.getAttribute('data-live'), 10) || 60) * 1000;
@@ -119,7 +113,7 @@
     var busy = function () {
       var a = document.activeElement;
       if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;
-      if (document.querySelector('dialog[open], .viewer.on, .jump.on, .busy')) return true;
+      if (document.querySelector('dialog[open], .viewer.on, .jump.on, .busy, html.menu')) return true;
       return $$('input, textarea').some(function (f) { return f.type !== 'hidden' && f.type !== 'search' && f.type !== 'checkbox' && f.type !== 'radio' && f.value !== f.defaultValue; });
     };
     setInterval(function () {
@@ -132,14 +126,19 @@
   // ---- a link or a redirect to something inside a folded section opens the section first ----
   function reveal() {
     var id = decodeURIComponent(location.hash.slice(1));
+    if (id.indexOf('tab-') === 0) return showTab(id.slice(4));
     var el = id && document.getElementById(id);
     if (!el) return;
+    var pane = el.closest('[data-tab]');
+    if (pane) showTab(pane.getAttribute('data-tab'));
     var d = el.closest('details');
     while (d) { d.open = true; d = d.parentElement && d.parentElement.closest('details'); }
     if (el.tagName === 'DETAILS') el.open = true;
     setTimeout(function () { el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 60);
   }
   window.addEventListener('hashchange', reveal);
+  // The same link pressed twice does not change the address, so it is followed here as well.
+  document.addEventListener('click', function (e) { var a = e.target.closest('a[href^="#"]'); if (a && !a.hasAttribute('data-show') && a.getAttribute('href') === location.hash) reveal(); });
   reveal();
 
   // ---- a choice in a filter dropdown applies straight away ----
@@ -238,6 +237,18 @@
     if (q) { e.preventDefault(); q.focus(); q.select(); }
   });
 
+  // ---- a field that is missing something is never hidden in a folded part or on another tab ----
+  document.addEventListener('invalid', function (e) {
+    for (var d = e.target.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
+    var p = e.target.closest('[data-tab]'); if (p) showTab(p.getAttribute('data-tab'));
+  }, true);
+
+  // ---- a label that stands right before its field belongs to it ----
+  $$('label.lb:not([for])').forEach(function (l, i) {
+    var f = l.parentNode.querySelector('input, select, textarea');
+    if (f) { if (!f.id) f.id = 'fld-' + i; l.htmlFor = f.id; }
+  });
+
   // ---- show / hide on password fields ----
   $$('input[type="password"]').forEach(function (input) {
     var wrap = document.createElement('span'); wrap.className = 'pw-wrap';
@@ -252,18 +263,48 @@
     wrap.appendChild(b);
   });
 
-  // ---- chosen files are shown before they are sent, and can be dropped onto the field ----
+  // ---- files: every file field is a place to drop them or press, and shows what was chosen before it is sent ----
+  var CLIP = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V5M7 10l5-5 5 5M5 20h14"/></svg>';
+  // Files dropped beside the field, but still on its box, go into it. Only the kinds the field takes.
+  function give(input, files) {
+    var kinds = (input.accept || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+    var ok = Array.prototype.filter.call(files, function (f) { return !kinds.length || kinds.indexOf(f.type) !== -1; });
+    if (!ok.length) return toast(kinds.indexOf('application/pdf') === -1 ? 'Use a JPG, PNG or WebP picture' : 'Use a PDF or a picture');
+    var d = new DataTransfer();
+    ok.slice(0, input.multiple ? 12 : 1).forEach(function (f) { d.items.add(f); });
+    input.files = d.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  function dropOn(box, input) {
+    ['dragenter', 'dragover'].forEach(function (ev) { box.addEventListener(ev, function (e) { if (!e.dataTransfer || Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') === -1) return; e.preventDefault(); box.classList.add('over'); }); });
+    box.addEventListener('dragleave', function (e) { if (!box.contains(e.relatedTarget)) box.classList.remove('over'); });
+    box.addEventListener('drop', function (e) { if (!e.dataTransfer.files.length) return; e.preventDefault(); e.stopPropagation(); box.classList.remove('over'); give(input, e.dataTransfer.files); });
+  }
+  // A file let go a little beside a box must not replace the page.
+  ['dragover', 'drop'].forEach(function (ev) { window.addEventListener(ev, function (e) { if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') !== -1) e.preventDefault(); }); });
+  $$('[data-drop]').forEach(function (box) { var i = box.querySelector('input[type="file"]'); if (i) dropOn(box, i); });
   $$('input[type="file"]').forEach(function (input) {
-    // A one-tap "add picture" button sends as soon as the files are chosen.
+    // A one-tap "attach" button sends as soon as the files are chosen.
     if (input.hasAttribute('data-autosubmit')) {
       input.addEventListener('change', function () {
         if (!input.files.length) return;
+        var big = Array.prototype.some.call(input.files, function (f) { return f.size > 15 * 1048576; });
+        if (big) { input.value = ''; return toast('That file is too large, 15 MB at most'); }
+        var lab = input.closest('label'); if (lab) { lab.classList.add('busy'); var t = lab.querySelector('span'); if (t) t.textContent = 'Adding…'; }
         if (input.form.requestSubmit) input.form.requestSubmit(); else input.form.submit();
       });
       return;
     }
+    var box = document.createElement('div'); box.className = 'drop';
+    var pdf = (input.accept || '').indexOf('pdf') !== -1;
+    box.innerHTML = '<span class="drop-ico">' + CLIP + '</span><span><span class="drop-t"></span><span class="drop-s"></span></span>';
+    box.querySelector('.drop-t').textContent = matchMedia('(pointer: coarse)').matches ? (pdf ? 'Take a picture or choose a file' : 'Take or choose pictures') : (pdf ? 'Drop files here, or press to choose' : 'Drop pictures here, or press to choose');
+    box.querySelector('.drop-s').textContent = (pdf ? 'PDF or picture' : 'JPG, PNG or WebP') + (input.multiple ? ', several at once' : '') + ', up to 15 MB each';
+    input.classList.remove('in');
+    input.parentNode.insertBefore(box, input); box.appendChild(input);
+    dropOn(box, input);
     var list = document.createElement('div'); list.className = 'picked'; list.hidden = true;
-    input.insertAdjacentElement('afterend', list);
+    box.insertAdjacentElement('afterend', list);
     var render = function () {
       $$('img', list).forEach(function (i) { URL.revokeObjectURL(i.src); });
       list.innerHTML = '';
@@ -280,8 +321,6 @@
       });
     };
     input.addEventListener('change', render);
-    ['dragenter', 'dragover'].forEach(function (ev) { input.addEventListener(ev, function () { input.classList.add('drop'); }); });
-    ['dragleave', 'drop'].forEach(function (ev) { input.addEventListener(ev, function () { input.classList.remove('drop'); }); });
   });
 
   // ---- ask before something is removed (forms marked data-confirm) ----

@@ -57,7 +57,7 @@ const sum = (rows, f) => rows.reduce((a, x) => a + f(x), 0);
 const docsFor = (ships) => {
   const whole = new Map(ships.filter((x) => x.part.whole).map((x) => [x.id, x]));
   if (!whole.size) return [];
-  return db.prepare(`SELECT * FROM docs WHERE shipment_id IN (${[...whole.keys()].map(() => '?').join(',')}) ORDER BY id DESC`).all(...whole.keys())
+  return db.prepare(`SELECT * FROM docs WHERE internal = 0 AND shipment_id IN (${[...whole.keys()].map(() => '?').join(',')}) ORDER BY id DESC`).all(...whole.keys())
     .map((d) => { const x = whole.get(d.shipment_id); return { ...d, sid: x.id, shipment_no: x.shipment_no, watch: x.watch, watch_label: x.watch_label }; });
 };
 
@@ -277,7 +277,7 @@ r.get('/shipments/:id', (req, res, next) => {
   }
   // What the shipment costs us, and the value we declare for it, are ours alone. The client's
   // copy is rebuilt without the cost lines and without our declared value.
-  res.render('shipment', { title: d.sh.watch_label, nav: 'shipments', ...d, calc: null, legs: [], invoices: [], staffView: false, part,
+  res.render('shipment', { title: d.sh.watch_label, nav: 'shipments', ...d, calc: null, costs: null, legs: [], invoices: [], docs: d.docs.filter((x) => !x.internal), staffView: false, part,
     sh: D.asOwn(d.sh, req.user), adminValue: null, watches: mine, bill: billFor(d.sh, part) });
 });
 
@@ -334,6 +334,8 @@ r.get('/account', (req, res) => {
     byMethod: Object.entries(ledger.reduce((m, l) => { m[l.method] = (m[l.method] || 0) + l.amount; return m; }, {})).sort((a, b) => b[1] - a[1])
   });
 });
+
+r.get('/help', (req, res) => res.render('help', { title: 'Help', nav: 'help' }));
 
 r.get('/docs', (req, res) => {
   const groups = [];

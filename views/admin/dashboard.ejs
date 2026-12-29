@@ -1,7 +1,7 @@
 <%- include('../partials/top') %>
 <% const canEdit = user.role !== 'courier'; const next = requests[0]; %>
 <div class="head">
-  <h1>Shipments overview</h1>
+  <h1>Hello, <%= user.name.split(/\s+/)[0] %></h1>
   <span class="live" data-live="60"><i></i>Live<span class="live-at"></span></span>
 </div>
 
@@ -13,27 +13,35 @@
 </a>
 <% } %>
 
+<% if (canEdit) { %>
+<section class="tile stack todo-tile">
+  <div class="row between"><h2>What to do now</h2><% if (todo.length) { %><span class="chip chip-amber"><%= todo.length %></span><% } %></div>
+  <% if (!todo.length) { %><p class="row" style="gap:10px"><span class="acc-mark"><%- icon('tick', 13, 3) %></span>All done. Nothing needs you right now.</p><% } else { %>
+  <ol class="todolist"><% todo.forEach((t) => { %><li><span class="grow"><span class="b" style="display:block"><%= t.title %></span><span class="small muted"><%= t.sub %></span></span><a class="btn btn-sm" href="<%= t.link %>"><%= t.action %></a></li><% }) %></ol><% } %>
+</section>
+<% } %>
+
 <% if (purse) { %>
 <div class="tiles money-cards">
-  <a class="tile t1 stack" href="/admin/costs#board">
+  <a class="tile t1 stack" href="/admin/spend">
     <div class="t-label">Spent on shipments</div>
     <div class="t-num"><%= money(purse.spent, cur) %></div>
-    <div class="t-note"><%= purse.spentCount ? purse.spentCount + ' shipment' + (purse.spentCount === 1 ? '' : 's') + ' with costs \u00b7 see each one' : 'nothing paid out yet' %></div>
+    <div class="t-note"><%= purse.spentCount ? purse.spentCount + ' shipment' + (purse.spentCount === 1 ? '' : 's') + ' with costs, see each one' : 'nothing paid out yet' %></div>
   </a>
   <a class="tile tile-amber t1 stack" href="/admin/costs#clients">
     <div class="t-label">Clients owe us</div>
     <div class="t-num"><%= money(purse.owed, cur) %></div>
-    <div class="t-note"><%= purse.owing ? 'across ' + purse.owing + ' client' + (purse.owing === 1 ? '' : 's') + ' \u00b7 see who' : 'everyone is settled' %></div>
+    <div class="t-note"><%= purse.owing ? 'across ' + purse.owing + ' client' + (purse.owing === 1 ? '' : 's') + ', see who' : 'everyone is settled' %></div>
   </a>
   <a class="tile <%= purse.profit < 0 ? '' : 'tile-teal' %> t1 stack" href="/admin/costs">
-    <div class="t-label">Profit, all shipments</div>
-    <div class="t-num"><%= money(purse.profit, cur) %></div>
-    <div class="t-note"><%= purse.margin === null ? 'nothing charged yet' : Math.round(purse.margin * 100) + '% margin on ' + money(purse.charged, cur) %></div>
+    <div class="t-label">Left for you, all shipments</div>
+    <div class="t-num"><%= purse.charged ? money(purse.profit, cur) : 'No prices yet' %></div>
+    <div class="t-note"><%= purse.margin === null ? 'set what clients pay to see it' : Math.round(purse.margin * 100) + '% margin on ' + money(purse.charged, cur) %></div>
   </a>
   <a class="tile t1 stack" href="/admin/costs#paid">
     <div class="t-label">Clients paid, <%= kpi.month %></div>
     <div class="t-num"><%= money(purse.paidMonth, cur) %></div>
-    <div class="t-note"><%= money(purse.paidAll, cur) %> all time &middot; see it month by month</div>
+    <div class="t-note"><%= money(purse.paidAll, cur) %> all time</div>
   </a>
 </div>
 

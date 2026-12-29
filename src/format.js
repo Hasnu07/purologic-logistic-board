@@ -30,9 +30,9 @@ const say = (status) => PLAIN[status] || status;
 const CLOSED = [DELIVERED, 'Returned to sender'];
 const isClosed = (status) => CLOSED.includes(status);
 const CHIP = {
-  [ACCEPTED]: 'chip-soft2', [RECEIVED]: 'chip-amber', [OLD_RECEIVED]: 'chip-amber', [INSPECTING]: 'chip-amber', [AWAIT_CONF]: 'chip-amber', [CONFIRMED]: 'chip-soft2', [DECLINED]: 'chip-coral', [PACKING]: '', [IN_ROUTE]: 'chip-teal', [DELIVERED]: 'chip-soft2',
-  'Collected': 'chip-amber', 'Packed': '', 'Handed to courier': 'chip-amber', 'In transit': 'chip-teal',
-  'Out for delivery': 'chip-teal', 'Customs hold': 'chip-coral', 'Returned to sender': 'chip-coral-soft'
+  [ACCEPTED]: 'chip-soft2', [RECEIVED]: 'chip-amber', [OLD_RECEIVED]: 'chip-amber', [INSPECTING]: 'chip-amber', [AWAIT_CONF]: 'chip-amber', [CONFIRMED]: 'chip-soft2', [DECLINED]: 'chip-coral', [PACKING]: '', [IN_ROUTE]: 'chip-blue', [DELIVERED]: 'chip-teal',
+  'Collected': 'chip-amber', 'Packed': '', 'Handed to courier': 'chip-amber', 'In transit': 'chip-blue',
+  'Out for delivery': 'chip-blue', 'Customs hold': 'chip-coral', 'Returned to sender': 'chip-coral-soft'
 };
 const chipClass = (status) => ('chip ' + (CHIP[status] || '')).trim();
 // Colour of a tracking entry: coral when the watches arrive or are held, amber while we handle them, teal while moving.
@@ -91,6 +91,8 @@ const isBillable = (s) => s.cost !== null && s.cost !== undefined && (s.quote_st
 // The kinds of cost we pay on a shipment. 'Courier invoice' is the older name for a delivery cost and is still shown on old lines.
 const EXPENSE_KINDS = ['Delivery cost', 'Commission', 'Customs and duties', 'Insurance', 'Supplementary charge', 'Other'];
 const EXPENSE_KINDS_ALL = [...EXPENSE_KINDS, 'Courier invoice'];
+// The kinds of paper kept with a shipment.
+const DOC_TYPES = ['Air waybill', 'Transport document', 'Authority letter', 'Proforma invoice', 'Real invoice', 'Insurance', 'Customs paper', 'Other'];
 // A shipment's journey, each stop once: Dubai, Belgium, Germany.
 const stops = (s) => [s.origin, s.via, s.destination].map((x) => (x || '').trim()).filter((x, i, a) => x && a.indexOf(x) === i);
 // The quotation a client is shown before we have inspected anything. The rates are ours to set
@@ -181,6 +183,7 @@ const avClass = (id) => 'av ' + ['', 'av-coral', 'av-amber', 'av-teal'][Number(i
 const fmtDay = (iso) => { const d = new Date(iso); return `${d.getDate()} ${MONTHS[d.getMonth()]}`; };
 
 const ICONS = {
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.4 9.3a2.7 2.7 0 1 1 3.8 2.5c-.8.4-1.2.9-1.2 1.9"/><path d="M12 17h.01"/>',
   grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   truck: '<path d="M3 7h11v8H3z"/><path d="M14 10h4l3 3v2h-7z"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>',
   check: '<circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
@@ -205,6 +208,15 @@ const ICONS = {
   down: '<path d="m6 9 6 6 6-6"/>', left: '<path d="m15 6-6 6 6 6"/>', right: '<path d="m9 6 6 6-6 6"/>',
   briefcase: '<path d="M20 7H4a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1zM8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
   download: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
+  home: '<path d="m3 11 9-8 9 8"/><path d="M5 10v10h14V10M10 20v-6h4v6"/>',
+  inbox: '<path d="M4 13 6.5 5h11L20 13v6H4z"/><path d="M4 13h5l1.5 2.5h3L15 13h5"/>',
+  tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.25"/>',
+  chart: '<path d="M4 20V4M4 20h16"/><path d="M8 16v-4M12 16V8M16 16v-6"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  clip: '<path d="m20 11-8.5 8.5a5 5 0 0 1-7-7L13 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L14 7"/>',
+  upload: '<path d="M12 16V5M7 10l5-5 5 5M5 20h14"/>',
+  gear: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   scissors: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.1 15.9M14.5 14.5 20 20M8.1 8.1 12 12"/>'
 };
 function icon(name, size = 18, stroke = 2) {
@@ -240,7 +252,7 @@ function code39(text, height = 56) {
 module.exports = {
   STATUSES, ALL_STATUSES, LEGACY_STATUSES, CLOSED, isClosed, chipClass, toneClass, isMoving, needsAttention, avClass, fmtDay, stepOf, NEXT_STATUS,
   ACCEPTED, RECEIVED, INSPECTING, PACKING, IN_ROUTE, DELIVERED, seesInspection, isAwaiting, fmtReceived, OLD_RECEIVED, INSPECTION_TAG, say, STEPS, stepIndex, AWAIT_CONF, CONFIRMED, DECLINED, accState,
-  STEP, needsApproval, QUOTE_NONE, QUOTE_SENT, QUOTE_OK, QUOTE_NO, QUOTE_LABEL, quoteLabel, quoteChip, isBillable, EXPENSE_KINDS, EXPENSE_KINDS_ALL, stops, PAY_METHODS,
+  STEP, needsApproval, QUOTE_NONE, QUOTE_SENT, QUOTE_OK, QUOTE_NO, QUOTE_LABEL, quoteLabel, quoteChip, isBillable, EXPENSE_KINDS, EXPENSE_KINDS_ALL, DOC_TYPES, stops, PAY_METHODS,
   quoteRates, quoteFor, quotesOn,
   STD_ACCESSORIES, BRANDS, BRAND_ACCESSORIES, accessoriesFor, CONDITIONS, PAID_FROM, COURIERS, CURRENCIES, ROLE_LABEL, NO_LOGIN, noLogin, userState,
   money, fmtDate, fmtTime, fmtDT, toLocalInput, dur, fileSize, initials, route, icon, code39

@@ -246,6 +246,31 @@ addColumn('expenses', 'rate_value', 'REAL');
 addColumn('docs', 'watch_id', 'INTEGER REFERENCES watches(id) ON DELETE SET NULL');
 addColumn('docs', 'leg_id', 'INTEGER REFERENCES legs(id) ON DELETE SET NULL');
 addColumn('docs', 'invoice_id', 'INTEGER REFERENCES invoices(id) ON DELETE SET NULL');
+addColumn('docs', 'doc_type', "TEXT NOT NULL DEFAULT 'Other'");
+// A paper only our own team can open. Clients are never told it is there.
+addColumn('docs', 'internal', 'INTEGER NOT NULL DEFAULT 0');
+
+// Files kept with one cost of a shipment, as many as needed. `item` names the cost: leg1, commission, leg:ID, invoice:ID or
+// expense:ID. Admin only, like the costs themselves.
+db.exec(`CREATE TABLE IF NOT EXISTS cost_files (
+  id INTEGER PRIMARY KEY,
+  shipment_id INTEGER NOT NULL REFERENCES shipments(id) ON DELETE CASCADE,
+  item TEXT NOT NULL,
+  name TEXT NOT NULL DEFAULT '',
+  filename TEXT NOT NULL,
+  mime TEXT NOT NULL DEFAULT '',
+  size INTEGER NOT NULL DEFAULT 0,
+  by_name TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS cost_files_ship ON cost_files(shipment_id);
+CREATE TABLE IF NOT EXISTS cost_marks (
+  shipment_id INTEGER NOT NULL REFERENCES shipments(id) ON DELETE CASCADE,
+  item TEXT NOT NULL,
+  paid INTEGER NOT NULL DEFAULT 0,
+  paid_at TEXT,
+  PRIMARY KEY (shipment_id, item)
+);`);
 
 db.exec(`CREATE TABLE IF NOT EXISTS legs (
   id INTEGER PRIMARY KEY,
@@ -882,7 +907,7 @@ function shipmentDetail(id) {
   // Files attached to a tracking update are shown on that update.
   events.forEach((e) => { e.files = docs.filter((d) => d.event_id === e.id).reverse(); });
   return {
-    sh, events, watches, bill, legs, invoices, calc, accessories: watches.length ? watches[0].accessories : parseAcc(sh.accessories),
+    sh, events, watches, bill, legs, invoices, calc, costs: shipmentCosts(id), accessories: watches.length ? watches[0].accessories : parseAcc(sh.accessories),
     totalValue: watches.some((w) => w.value !== null) ? watches.reduce((a, w) => a + (w.value || 0), 0) : null,
     // What we declare for the shipment ourselves. Admin only, and never the client's figure.
     adminValue: watches.some((w) => w.admin_value !== null) ? watches.reduce((a, w) => a + (w.admin_value || 0), 0) : null,
@@ -1032,8 +1057,10 @@ function shipmentCalc(shipmentId, preloaded = {}) {
   // A cost's `amount` is already its worth in the board's currency, the figure the Costs tab adds up.
   const board = usdRate(s.currency, s);
   const expenses = (preloaded.expenses || expensesOf(shipmentId)).map((e) => ({ ...e, amount_orig: e.amount, currency: 'USD', fx_rate: board }));
+  // A commission written down as a cost of its own is the commission: the automatic one is not added on top of it.
+  const typed = sh.commission_rate === null && expenses.some((e) => e.kind === 'Commission' && e.category !== 'ignored');
   return C.calculateShipment({
-    shipment: sh,
+    shipment: typed ? { ...sh, commission_rate: 0 } : sh,
     watches,
     invoices,
     expenses,
@@ -1043,6 +1070,68 @@ function shipmentCalc(shipmentId, preloaded = {}) {
       commission_rate_default: Number(s.commission_rate_default || 0.003)
     }
   });
+}
+
+// ---- what a shipment costs us: one answer, used by every screen ----
+// The costs of one shipment as a list a person can read: the first leg, every invoice, further legs, anything added by
+// hand, and the commission. They add up to `total`, which is the figure of the calculation (src/calc.js), and `clients`
+// is how that total falls on the clients. All in the board's currency. Lines marked 'ignored' were replaced by an
+// itemised invoice: they are kept in `old`, and never counted.
+let costCache = { at: '', by: new Map() };
+function shipmentCosts(shipmentId) {
+  // Worked out again only after something was written to the database.
+  const at = db.prepare('SELECT total_changes() n').get().n + '/' + db.prepare('PRAGMA data_version').get().data_version;
+  if (costCache.at !== at) costCache = { at, by: new Map() };
+  const id = Number(shipmentId);
+  if (costCache.by.has(id)) return costCache.by.get(id);
+  const sh = db.prepare('SELECT * FROM shipments WHERE id = ?').get(id);
+  if (!sh) return null;
+  const s = getSettings();
+  const board = usdRate(s.currency, s);
+  const own = (usd) => C.round2(usd / board);
+  const watches = watchesOf(id), legs = legsOf(id), invoices = invoicesOf(id), all = expensesOf(id);
+  const calc = shipmentCalc(id, { sh, watches, legs, invoices, expenses: all });
+  const old = all.filter((e) => e.category === 'ignored'), extra = all.filter((e) => e.category !== 'ignored');
+  const marks = new Map(db.prepare('SELECT item, paid FROM cost_marks WHERE shipment_id = ?').all(id).map((m) => [m.item, !!m.paid]));
+  const files = db.prepare('SELECT * FROM cost_files WHERE shipment_id = ? ORDER BY id').all(id);
+  const filesOf = (item, row) => [
+    ...(row && row.filename ? [{ href: `/files/${item.split(':')[0]}/${row.id}`, name: row.invoice_no || row.label || 'Invoice', mime: row.mime, main: true }] : []),
+    ...files.filter((f) => f.item === item).map((f) => ({ id: f.id, href: '/files/cost/' + f.id, name: f.name, mime: f.mime }))];
+  // An invoice counts as paid when it is marked so, or when the line it replaced was.
+  const wasPaid = (no) => !!no && old.some((e) => e.invoice_no === no && e.paid);
+  const leg1 = legs.find((l) => l.amount_orig === null) || null;
+  const items = [];
+  if (!calc.leg1_pending) {
+    items.push({ item: 'leg1', kind: 'Delivery cost', title: 'First trip' + (leg1 && leg1.from_loc ? ', ' + leg1.from_loc + ' to ' + leg1.to_loc : ''), sub: leg1 ? [leg1.mode, leg1.carrier_or_person].filter(Boolean).join(', ') : '',
+      amount: own(calc.leg1_usd), paid: marks.get('leg1') || false, files: filesOf('leg1') });
+  }
+  for (const i of invoices.slice().reverse()) {
+    const lines = i.lines.map((l) => ({ ...l, cur: l.currency || i.currency, worth: l.category === 'ignored' ? 0 : own(C.convertAmount(l.amount_orig, l.fx_rate ?? i.fx_used)) }));
+    items.push({ item: 'invoice:' + i.id, id: i.id, kind: 'Invoice', title: [i.issuer, i.invoice_no].filter(Boolean).join(' ') || 'Invoice', sub: i.inv_date || '', lines,
+      amount: C.round2(sumRows(lines, (l) => l.worth)), orig: i.declared_total, currency: i.currency, paid: marks.get('invoice:' + i.id) ?? wasPaid(i.invoice_no), files: filesOf('invoice:' + i.id, i) });
+  }
+  for (const l of legs.filter((x) => Number(x.amount_orig))) {
+    items.push({ item: 'leg:' + l.id, id: l.id, kind: 'Delivery cost', title: `Trip, ${l.from_loc} to ${l.to_loc}`, sub: [l.mode, l.carrier_or_person, l.awb].filter(Boolean).join(', '),
+      amount: own(C.convertAmount(l.amount_orig, l.fx_rate ?? usdRate(l.currency, s))), orig: l.amount_orig, currency: l.currency, paid: marks.get('leg:' + l.id) || false, files: filesOf('leg:' + l.id) });
+  }
+  for (const e of extra) {
+    items.push({ item: 'expense:' + e.id, id: e.id, kind: e.kind || 'Other', title: e.label, sub: [e.payee ? 'Paid to ' + e.payee : '', e.invoice_no ? 'Invoice ' + e.invoice_no : '', e.note].filter(Boolean).join(', '),
+      amount: C.round2(e.amount), orig: e.currency ? e.amount_orig : null, currency: e.currency, paid: !!e.paid, files: filesOf('expense:' + e.id, e), row: e });
+  }
+  if (calc.total_commission) {
+    items.push({ item: 'commission', kind: 'Commission', title: 'Commission', sub: Math.round(calc.commission_rate * 1e5) / 1e3 + '% of what the watches are worth',
+      amount: own(calc.total_commission), paid: marks.get('commission') || false, files: filesOf('commission') });
+  }
+  const total = C.round2(sumRows(items, (x) => x.amount));
+  // Each client's part, and inside it each watch's, by value.
+  const clients = calc.clients.map((c) => ({ id: c.client_id, name: c.client_name, value: c.watch_value, watches: c.watches, leg1: own(c.leg1_usd), import: own(c.import_usd), export: own(c.export_usd),
+    other: own(c.other_usd), commission: own(c.commission_usd), total: own(c.total_usd) }));
+  const byWatch = new Map();
+  for (const c of clients) for (const w of c.watches) byWatch.set(w.id, c.total * (c.value > 0 ? w.price_usd / c.value : 1 / c.watches.length));
+  const out = { shipment_id: id, calc, items, old, total, paid: C.round2(sumRows(items.filter((x) => x.paid), (x) => x.amount)), unpaid: items.filter((x) => !x.paid).length,
+    noFile: items.filter((x) => !x.files.length && x.item !== 'commission').length, leg1Pending: calc.leg1_pending, clients, byWatch };
+  costCache.by.set(id, out);
+  return out;
 }
 
 // `shipments.cost` is always the sum of the charge lines. Every older screen reads that column,
@@ -1087,8 +1176,9 @@ function shipmentMoney(shipmentId, { watches = null, expenses = false } = {}) {
     margin: hasPrice && charged > 0 ? (charged - ourCost) / charged : null
   };
   if (!expenses) return out;
-  const rows = expensesOf(shipmentId);
-  const spent = rows.reduce((a, e) => a + e.amount, 0);
+  const costs = shipmentCosts(shipmentId);
+  const rows = costs.items;
+  const spent = costs.total;
   const byKind = {};
   for (const e of rows) byKind[e.kind || 'Other'] = (byKind[e.kind || 'Other'] || 0) + e.amount;
   return { ...out, expenses: rows, spent, profit: (hasPrice ? charged : 0) - spent, byKind,
@@ -1163,13 +1253,10 @@ function clientTotals() {
   // A shipment shared by several clients is split between them: each is charged their own part, and carries the part
   // of what it cost us that falls on their watches. The parts always add up to the shipment.
   const quote = new Map(db.prepare('SELECT id, quote_status FROM shipments').all().map((s) => [s.id, s.quote_status]));
-  const costs = new Map(db.prepare('SELECT shipment_id sid, SUM(amount) t FROM expenses GROUP BY shipment_id').all().map((r) => [r.sid, r.t]));
   for (const [cid, parts] of partsByClient()) {
-    for (const [sid, p] of parts) {
-      if (F.isBillable({ cost: p.cost, quote_status: quote.get(sid) })) add(charged, cid, p.cost);
-      if (costs.has(sid)) add(spent, cid, costs.get(sid) * p.weight);
-    }
+    for (const [sid, p] of parts) if (F.isBillable({ cost: p.cost, quote_status: quote.get(sid) })) add(charged, cid, p.cost);
   }
+  for (const sid of quote.keys()) for (const c of shipmentCosts(sid).clients) if (c.total) add(spent, c.id, c.total);
   for (const r of db.prepare('SELECT client_id cid, SUM(amount) t FROM payments GROUP BY client_id').all()) add(paid, r.cid, r.t);
   for (const r of db.prepare('SELECT client_id cid, SUM(amount) t FROM topups GROUP BY client_id').all()) add(paid, r.cid, r.t);
   return { charged, spent, paid };
@@ -1177,15 +1264,14 @@ function clientTotals() {
 
 // Every shipment with both sides of its money, for the admin money screen.
 function moneyBoard() {
-  const spent = new Map(), ours = new Map();
-  for (const r of db.prepare('SELECT shipment_id sid, SUM(amount) t, COUNT(*) n FROM expenses GROUP BY shipment_id').all()) spent.set(r.sid, r);
+  const ours = new Map();
   for (const r of db.prepare('SELECT shipment_id sid, SUM(amount) t FROM charges GROUP BY shipment_id').all()) ours.set(r.sid, r.t);
   return listShipments().map((s) => {
-    const e = spent.get(s.id);
+    const c = shipmentCosts(s.id);
     return {
       ...s, charged: s.cost, billable: F.isBillable(s), ourCost: ours.get(s.id) || 0,
-      spent: e ? e.t : 0, expenseCount: e ? e.n : 0,
-      profit: (s.cost || 0) - (e ? e.t : 0)
+      spent: c.total, expenseCount: c.items.length,
+      profit: (s.cost || 0) - c.total
     };
   });
 }
@@ -1214,5 +1300,5 @@ module.exports = {
   createUser, getUser, userCount, addClientByName, clientsNamed, ownClient, settleOwners, giveWatches, partsByClient, shares, partOf, partRow, clientShipments, asOwn,
   createShipment, addEvent, undoLastEvent, listShipments, listWatches, openRequests, requestsFor, getRequest, shipmentDetail, wallet,
   saveShipmentWatches, syncShipmentWatches, watchesOf, parseAcc, label, EMPTY_WATCH,
-  clientSees, chargesOf, expensesOf, legsOf, saveLeg, deleteLeg, invoicesOf, saveInvoice, deleteInvoice, shipmentCalc, syncShipmentCost, shipmentMoney, accountFor, breakdownFor, clientTotals, moneyBoard, paidByMonth, paidIn
+  clientSees, chargesOf, expensesOf, legsOf, saveLeg, deleteLeg, invoicesOf, saveInvoice, deleteInvoice, shipmentCalc, shipmentCosts, syncShipmentCost, shipmentMoney, accountFor, breakdownFor, clientTotals, moneyBoard, paidByMonth, paidIn
 };

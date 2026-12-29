@@ -1,0 +1,42 @@
+<%- include('partials/top') %>
+<%
+  // Short answers to the things people ask most. Each ends with a button that goes to the right page.
+  const boss = user.role === 'admin', courier = user.role === 'courier';
+  const asks = user.role === 'client' ? [
+    ['Where are my watches?', ['Open My shipments and press the shipment.', 'The numbered steps show where it is. The newest update is under Tracking.'], '/client/shipments', 'My shipments'],
+    ['How do I send you watches?', ['Press New shipment.', 'Say if we collect them or you send them.', 'Type the address and the watches, then press Send the request.'], '/client/shipments/new', 'New shipment'],
+    ['You asked me to approve something. What do I do?', ['Open the shipment. It says Your turn at the top.', 'Look at the pictures and the price.', 'Press the button to approve, or tell us what is wrong.'], '/client/shipments', 'My shipments'],
+    ['Where are my papers?', ['Open Documents. Press Open to read one, or the arrow to download it.'], '/client/docs', 'Documents'],
+    ['What do I owe?', ['Open Costs. It lists every shipment, what you paid and what is left.'], '/client/account', 'Costs'],
+    ['How do I change my password?', ['Open My account and type a new one.'], '/account', 'My account']
+  ] : courier ? [
+    ['How do I post an update?', ['Press Post an update.', 'Type the watch or shipment number.', 'Pick what happened, say where, and press Post.'], '/admin/update', 'Post an update'],
+    ['Where do I find the number?', ['It is printed on the sheet that travels with the watch.', 'Or look it up under Shipments.'], '/admin/shipments', 'Shipments']
+  ] : [
+    ['Watches have arrived. What do I do?', ['Press New shipment.', 'Choose the client, type the watches and where they go.', 'Press Create. The shipment then tells you each next step.'], '/admin/shipments/new', 'New shipment'],
+    ['How do I move a shipment to the next step?', ['Open the shipment.', 'Look at the box What to do now and press its red button.', 'The client sees it right away.'], '/admin/shipments', 'Shipments'],
+    ['How do I add pictures of a watch?', ['Open the shipment and press Watches.', 'Press the watch, then drop the pictures in the box, or press the box to choose them.'], '/admin/shipments', 'Shipments'],
+    ['How do I add a paper for the client?', ['Open the shipment and press Files.', 'Drop the PDF or picture in the box and press Add.', 'Tick Only our team can see it when it is not for the client.'], '/admin/shipments', 'Shipments'],
+    ...(boss ? [
+      ['How do I enter what a shipment cost me?', ['Open Costs and press the shipment.', 'Press Add a cost, type the amount and what it was for.', 'Drop the invoice in the box and press Save this cost.'], '/admin/spend', 'Costs'],
+      ['How do I mark a cost as paid?', ['Open Costs and press the shipment.', 'Press Mark as paid next to the cost. Press it again to undo.'], '/admin/spend?show=topay', 'Costs still to pay'],
+      ['How do I set what a client pays?', ['Open the shipment and press Price and costs.', 'Type a price for each watch and press Save the price.', 'Press Send for approval. The client answers in their own page.'], '/admin/shipments', 'Shipments'],
+      ['A client paid me. Where do I write it?', ['Open the client and press Money.', 'Type the amount and press Save payment.'], '/admin/clients', 'Clients'],
+      ['How do I see only one client?', ['Open Clients and press the name.', 'You see only their watches, files and money.'], '/admin/clients', 'Clients'],
+      ['How do I let a client sign in?', ['Open the client and press Edit.', 'Type their email and save.', 'You get a password to pass on. They choose their own the first time.'], '/admin/clients', 'Clients'],
+      ['A watch is under the wrong client.', ['Open Costs and press the shipment.', 'Go down to How it is split between the clients and press the name.', 'Press Move next to the watch and choose the right client.'], '/admin/spend', 'Costs']
+    ] : []),
+    ['I posted the wrong update.', ['Open the shipment.', 'Under Tracking press Remove the latest update.'], '/admin/shipments', 'Shipments']
+  ];
+%>
+<div><h1>How do I…</h1><p class="sub">Press a question to see the steps.</p></div>
+<div class="stack" style="gap:10px">
+  <% asks.forEach(([title, steps, href, label], i) => { %>
+  <details class="fold" <%= i ? '' : 'open' %>><summary><span class="fold-arrow"><%- icon('down', 18, 2.4) %></span><span class="grow"><%= title %></span></summary>
+    <div class="fold-body stack"><ol class="helpsteps"><% steps.forEach((t) => { %><li><%= t %></li><% }) %></ol><div><a class="btn btn-primary" href="<%= href %>"><%= label %></a></div></div></details>
+  <% }) %>
+</div>
+<%- include('partials/mid') %>
+<div class="panel"><h3>What the steps mean</h3>
+  <dl class="wordlist"><% [['Accepted', 'We said yes. The watches are not with us yet.'], ['Checking', 'We have them and look at each one.'], ['Client approves', 'The client looks at the pictures and the price and says yes.'], ['Packing', 'The box is being closed and the label printed.'], ['On the way', 'The courier has it.'], ['Delivered', 'Someone signed for it.']].forEach(([a, b]) => { %><div><dt><%= a %></dt><dd><%= b %></dd></div><% }) %></dl></div>
+<%- include('partials/bottom') %>

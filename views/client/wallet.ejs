@@ -21,7 +21,7 @@
 </section>
 
 <%- include('../partials/mid') %>
-<h1 style="font-size:28px">Situation</h1>
+<h2>Situation</h2>
 <% if (wallet.available >= 0) { %>
 <div class="note"><span class="ico"><%- icon('tick', 18, 2.4) %></span><div><div class="t" style="font-size:17px">Good standing</div><div class="s">No overdue shipping.<%= wallet.pending ? ' Next charge ' + money(wallet.pending, cur) + ' on delivery.' : '' %></div></div></div>
 <% } else { %>

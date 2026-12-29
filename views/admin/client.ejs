@@ -1,0 +1,105 @@
+<%- include('../partials/top') %>
+<%
+  const bare = noLogin(u), state = userState(u), first = u.name.split(/\s+/)[0];
+  const open = (id, watch) => '/admin/shipments/' + id + '?client=' + u.id + (watch ? '#watch-' + watch : '');
+  const files = docs.length + photos.length, back = '/admin/clients/' + u.id + '?tab=files';
+%>
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/admin/clients">Clients</a><%- icon('right', 16, 2.2) %><span><%= u.name %></span></nav>
+<div class="profile">
+  <span class="<%= avClass(u.id) %> av-xl"><%= initials(u.name) %></span>
+  <div class="grow" style="flex:1 1 220px"><h1><%= u.name %></h1>
+    <p class="sub"><span class="no"><%= u.number %></span><%= u.city ? ', ' + u.city : '' %>. <%= bare ? 'No sign-in yet' : state === 'Invited' ? 'Invited, has not signed in yet' : state === 'Suspended' ? 'Suspended, cannot sign in' : 'Can sign in and follow their watches' %>.</p></div>
+  <div class="row"><a class="btn" href="/admin/users/<%= u.id %>"><%- icon('pencil', 16, 2) %>Edit</a><a class="btn btn-primary" href="/admin/shipments/new?client=<%= u.id %>"><%- icon('plus', 18, 2.4) %>New shipment</a></div>
+</div>
+
+<div class="tiles">
+  <div class="tile t1"><div class="t-label">Their watches</div><div class="t-num"><%= watches.length %></div><div class="t-note"><%= moving ? moving + ' not delivered yet' : watches.length ? 'all delivered' : 'none yet' %></div></div>
+  <div class="tile t1"><div class="t-label">Shipments</div><div class="t-num"><%= ships.length %></div><div class="t-note"><%= active %> active</div></div>
+  <div class="tile t1"><div class="t-label">Their watches cost us</div><div class="t-num"><%= money(spent, cur) %></div></div>
+  <div class="tile <%= account.owed > 0 ? 'tile-amber' : '' %> t1"><div class="t-label">They owe us</div><div class="t-num"><%= money(Math.max(0, account.owed), cur) %></div></div>
+</div>
+
+<nav class="tabs" aria-label="<%= u.name %>">
+  <% [['shipments', 'Shipments', ships.length], ['watches', 'Watches', watches.length], ['files', 'Files', files], ['money', 'Money', 0]].forEach(([key, name, n]) => { %>
+  <a class="<%= tab === key ? 'on' : '' %>" href="/admin/clients/<%= u.id %>?tab=<%= key %>"<%- tab === key ? ' aria-current="page"' : '' %>><%= name %><% if (n) { %><span class="n"><%= n %></span><% } %></a>
+  <% }) %>
+</nav>
+
+<% if (!ships.length && tab !== 'money') { %>
+<div class="tile empty-do"><span class="empty-ico"><%- icon('watch', 28, 1.8) %></span><h2>No watches for <%= u.name %> yet</h2><p>Make a shipment for them, or give them watches that are already on the board from the Costs page.</p><a class="btn btn-primary" href="/admin/shipments/new?client=<%= u.id %>"><%- icon('plus', 18, 2.4) %>New shipment</a></div>
+
+<% } else if (tab === 'shipments') { %>
+<div class="locbtns">
+  <% ships.forEach((s) => { %>
+  <a class="locbtn" href="<%= open(s.id) %>">
+    <span class="locbtn-top"><span class="locbtn-name"><%= s.shipment_no %></span><span class="<%= chipClass(s.status) %>"><%= say(s.status) %></span></span>
+    <span class="b"><%= s.part.mine.length %> <%= s.part.mine.length === 1 ? 'watch' : 'watches' %><%= s.part.whole ? '' : ', shared with other clients' %></span>
+    <span class="small muted"><%= s.part.mine.slice(0, 3).map((w) => [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' ')).join(', ') %><%= s.part.mine.length > 3 ? ' and ' + (s.part.mine.length - 3) + ' more' : '' %></span>
+    <span class="row between" style="margin-top:auto;align-items:flex-end"><span class="locbtn-sub"><%= route(s) === '—' ? fmtDate(s.collected_at) : route(s) %></span><span class="right-t"><span class="locbtn-total"><%= money(s.spent, cur) %></span><span class="small muted" style="display:block">their share of our costs</span></span></span>
+  </a>
+  <% }) %>
+</div>
+
+<% } else if (tab === 'watches') { %>
+<div class="wcards">
+  <% watches.forEach((w) => { const facts = [['Reference', w.reference], ['Serial', w.serial], ['Watch no.', w.watch_no], ['Value', w.admin_value ?? w.value ? money(w.admin_value ?? w.value, cur) : '']].filter((x) => x[1]); %>
+  <a class="tile wcard" href="<%= open(w.sid, w.id) %>">
+    <span class="wcard-pic"><% if (w.thumb) { %><img src="/files/photo/<%= w.thumb.id %>" alt="" loading="lazy"><% } else { %><span class="wcard-nopic"><%- icon('watch', 30, 1.5) %>No picture yet</span><% } %><span class="<%= chipClass(w.status) %> wcard-status"><%= say(w.status) %></span></span>
+    <span class="wcard-body"><span class="b" style="font-size:16px"><%= [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' ') %></span>
+      <dl class="wcard-facts"><% facts.forEach(([k, v]) => { %><div><dt><%= k %></dt><dd><%= v %></dd></div><% }) %></dl>
+      <span class="wcard-route" style="margin-top:auto"><span><%= w.shipment_no %></span><span class="wcard-arrow">&rarr;</span><span><%= w.dest || 'No destination' %></span></span></span>
+  </a>
+  <% }) %>
+</div>
+
+<% } else if (tab === 'files') { %>
+<form class="tile stack" method="post" action="/admin/clients/<%= u.id %>/files" enctype="multipart/form-data">
+  <div><h2>Add files</h2><p class="hint"><%= first %> sees them in their portal, unless you tick the box below.</p></div>
+  <label class="sr" for="cf-file">Files</label><input id="cf-file" class="in" type="file" name="doc" accept="application/pdf,image/jpeg,image/png,image/webp" multiple required>
+  <div class="grid2">
+    <div><label class="lb" for="cf-to">What is it for</label><select id="cf-to" name="to" class="in" required><option value="">Choose a shipment or a watch</option>
+      <% ships.forEach((s) => { %><optgroup label="<%= s.shipment_no %>"><% if (s.part.whole) { %><option value="shipment:<%= s.id %>"><%= s.shipment_no %>, the whole shipment</option><% } %><% s.part.mine.forEach((w) => { %><option value="watch:<%= w.id %>"><%= [w.watch_no, w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' ') %></option><% }) %></optgroup><% }) %></select></div>
+    <div><label class="lb" for="cf-type">Kind of paper</label><select id="cf-type" name="doc_type" class="in"><% DOC_TYPES.forEach((t) => { %><option <%= t === 'Other' ? 'selected' : '' %>><%= t %></option><% }) %></select></div>
+  </div>
+  <div class="row between"><label class="check"><input type="checkbox" name="internal" value="1">Only our team can see it</label><button class="btn btn-primary"><%- icon('upload', 18, 2) %>Add</button></div>
+</form>
+<section class="tile"><h2 style="margin-bottom:8px">Documents</h2>
+  <% if (!docs.length) { %><p class="muted">No documents yet.</p><% } %>
+  <% docs.forEach((d) => { %><%- include('../partials/filerow', { d, canEdit: true, back, showShip: true }) %><% }) %></section>
+<section class="tile stack"><h2>Pictures</h2>
+  <% if (!photos.length) { %><p class="muted">No pictures yet. Add them on a watch, from the Watches tab.</p><% } else { %>
+  <div class="photos"><% photos.forEach((p) => { %><%- include('../partials/photo', { p: { ...p, label: [p.watch_no, p.label === INSPECTION_TAG ? 'inspection' : p.label].filter(Boolean).join(', ') }, canEdit: false }) %><% }) %></div><% } %></section>
+
+<% } else { %>
+<div class="tiles">
+  <div class="tile t1"><div class="t-label">Charged</div><div class="t-num"><%= money(account.billed, cur) %></div></div>
+  <div class="tile t1"><div class="t-label">Paid</div><div class="t-num"><%= money(account.paid, cur) %></div></div>
+  <div class="tile t1"><div class="t-label">Wallet</div><div class="t-num"><%= money(wallet.balance, cur) %></div></div>
+</div>
+<form class="tile stack" method="post" action="/admin/clients/<%= u.id %>/payment">
+  <input type="hidden" name="back" value="/admin/clients/<%= u.id %>?tab=money">
+  <div><h2>Record a payment</h2><p class="hint">Money <%= u.name %> gave you for shipping.</p></div>
+  <div class="grid3">
+    <div><label class="lb" for="pay-a">Amount, <%= cur %></label><input id="pay-a" name="amount" class="in" type="number" step="0.01" required inputmode="decimal" placeholder="0.00"></div>
+    <div><label class="lb" for="pay-m">How</label><select id="pay-m" name="method" class="in"><% PAY_METHODS.forEach((m) => { %><option><%= m %></option><% }) %></select></div>
+    <div><label class="lb" for="pay-s">For, optional</label><select id="pay-s" name="shipment_id" class="in"><option value="">Their account</option><% ships.forEach((s) => { %><option value="<%= s.id %>"><%= s.shipment_no %></option><% }) %></select></div>
+  </div>
+  <div><button class="btn btn-primary">Save payment</button></div>
+</form>
+<section class="tile table-tile">
+  <% if (!ships.length) { %><div class="empty">Nothing charged yet.</div><% } else { %>
+  <div class="scroll"><table><thead><tr><th>Shipment</th><th>Their watches</th><th>They pay</th><th>It cost us</th><th>Left for us</th></tr></thead><tbody>
+    <% ships.forEach((s) => { %><tr><td class="b"><a href="<%= open(s.id) %>"><%= s.shipment_no %></a></td><td><%= s.part.mine.length %></td><td><%= s.part.cost === null ? 'No price yet' : money(s.part.cost, cur) %></td><td><%= money(s.spent, cur) %></td><td class="b"><%= s.part.cost === null ? '—' : money(s.part.cost - s.spent, cur) %></td></tr><% }) %>
+  </tbody></table></div><% } %>
+</section>
+<% } %>
+<%- include('../partials/mid') %>
+<div class="panel">
+  <h3>Contact</h3>
+  <div class="kv"><span class="muted">Email</span><b style="overflow-wrap:anywhere"><%= bare ? 'None yet' : u.email %></b></div>
+  <div class="kv"><span class="muted">Phone</span><b><%= u.phone || 'None yet' %></b></div>
+  <div><div class="muted">Delivery address</div><div class="b" style="white-space:pre-line"><%= u.address || 'None yet' %></div></div>
+  <a class="btn btn-wide" href="/admin/users/<%= u.id %>"><%= bare ? 'Add an email so they can sign in' : 'Edit details and sign-in' %></a>
+</div>
+<% if (shared) { %><p class="hint">Some of these shipments also carry watches of other clients. Only <%= u.name %>&rsquo;s own watches and share of the costs are shown here.</p><% } %>
+<%- include('../partials/bottom') %>

@@ -1,0 +1,12 @@
+<%# One document: what it is, who may see it, open, remove. Wants d, canEdit, back. %>
+<div class="file-row">
+  <span class="ico"><%- icon(d.mime === 'application/pdf' ? 'doc' : 'upload') %></span>
+  <div class="grow"><div class="b"><%= d.name %></div>
+    <div class="small muted"><%= [d.doc_type && d.doc_type !== 'Other' && d.doc_type !== d.name ? d.doc_type : '', d.mime === 'application/pdf' ? 'PDF' : 'Picture', fileSize(d.size), fmtDate(d.created_at)].filter(Boolean).join(', ') %></div></div>
+  <% if (d.shipment_no && locals.showShip) { %><span class="chip"><%= d.shipment_no %></span><% } %>
+  <% if (d.watch_no) { %><span class="chip"><%= d.watch_no %></span><% } %>
+  <% if (d.internal && user.role !== 'client') { %><span class="chip chip-amber" title="Clients never see this file">Only our team</span><% } %>
+  <a class="btn btn-sm" href="/files/doc/<%= d.id %>" data-view="<%= d.name %>" data-kind="<%= d.mime === 'application/pdf' ? 'pdf' : 'image' %>" target="_blank" rel="noopener">Open</a>
+  <a class="rb rb-sm" href="/files/doc/<%= d.id %>" download target="_blank" rel="noopener" aria-label="Download <%= d.name %>" title="Download"><%- icon('download', 17) %></a>
+  <% if (canEdit) { %><form method="post" action="/admin/docs/<%= d.id %>/delete" data-confirm="Remove <%= d.name %>? It cannot be brought back."><% if (locals.back) { %><input type="hidden" name="back" value="<%= back %>"><% } %><button class="rb rb-sm" aria-label="Remove <%= d.name %>" title="Remove"><%- icon('cross', 15, 2.4) %></button></form><% } %>
+</div>

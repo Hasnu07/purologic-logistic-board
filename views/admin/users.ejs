@@ -56,7 +56,7 @@
 </form>
 
 <%- include('../partials/mid') %>
-<div><h1 style="font-size:28px">Signed in now</h1><p class="sub" style="margin-top:2px">One account can be open on several devices. End any session from here.</p></div>
+<div><h2>Signed in now</h2><p class="sub" style="margin-top:2px">One account can be open on several devices. End any session from here.</p></div>
 <% sessions.forEach((x) => { %>
 <div class="note <%= Date.now() - new Date(x.last_seen) < 900000 ? '' : 'note-plain' %>">
   <span class="av av-teal" style="width:44px;height:44px"><%= initials(x.name) %></span>

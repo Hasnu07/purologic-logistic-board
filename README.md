@@ -29,13 +29,18 @@ Needs Node.js 22.13 or newer. No separate database to install.
   their page, which shows you a temporary password once. (Users → Add a user makes a client with a sign-in in one step.)
 - **Several clients on one shipment:** a watch can belong to another client than the shipment's. Each client sees only
   their own watches. On the Costs tab, open a shipment to see its stock by client and to move watches between clients.
-- **Costs tab:** what every shipment cost you, one button per shipment with its clients, searchable by client name or by
-  any number (shipment, stock, watch, serial, invoice). Each cost can carry its invoice. Admins only.
-- **New shipment:** issues a unique watch number (`WT-00001`) and shipment number (`SH-0001`). Numbers are never reused.
-- **Tracking:** each update posted in the Update portal is visible to the client immediately, with the time spent at every stage.
-- **Costs:** entered manually by an admin. Costs marked "Paid from: Wallet" are deducted from the client's wallet.
+- **One client at a time:** Clients → press a name. You see only that client's shipments, watches, files and money.
+- **Home:** starts with What to do now, a short list of what waits on you with one button each.
+- **Costs:** what every shipment cost you. Press a shipment to see each cost, attach its invoice, mark it as paid or add
+  another. Search by client name or by any number (shipment, stock, watch, serial, invoice). Admins only.
+- **Client payments:** what each client owes and has paid, and which shipments have no price yet.
+- **Files:** drop a PDF or picture on any attach box, or press it. A file can be marked for the team only.
+- **Help:** short how-to steps for the team, the courier and the clients, in the menu.
+- **New shipment:** three short steps; everything else is optional and folded away. It issues a unique watch number (`WT-00001`) and shipment number (`SH-0001`). Numbers are never reused.
+- **Tracking:** each update posted on a shipment or in Post an update is visible to the client immediately, with the time spent at every stage.
+- **What a client pays:** set by an admin on the shipment, under Price and costs. Prices marked "Paid from: Wallet" are deducted from the client's wallet.
 - **Collection requests:** a client can ask for a collection from My shipments; it appears on the admin overview, where you turn it into a shipment.
-- **Update portal:** a phone-sized page for couriers and staff to find a watch by number and post its next status.
+- **Post an update:** a phone-sized page for couriers and staff to find a watch by number and post its next status.
 - **Reports:** time at each stage, by courier, and shipments per day. The shipments list exports to CSV.
 - **Print:** one A4 page per shipment — address label on top, watch sheet below.
 - **Multi login:** an account can be signed in on several devices; admins can end any session in Users.
@@ -48,7 +53,7 @@ Everything lives in the `data` folder: `purologic.db` (the database) and `upload
 ## Live site
 
 Hosted on Fly.io as app `purologic-board` (Frankfurt): https://purologic-board.fly.dev
-The code lives in a private GitHub repository. Every change pushed to the `main` branch is published to the live site
+The code lives in a GitHub repository. Every change pushed to the `main` branch is published to the live site
 automatically (see `.github/workflows/deploy.yml`); data on the server is kept. To publish by hand: `fly deploy --ha=false`.
 Settings are in `fly.toml`. It must stay on a single machine, because the database is one file on the `data` volume.
 

@@ -17,16 +17,16 @@
   <div class="row" style="gap:8px">
     <span class="<%= chipClass(s.status) %>"><%= say(s.status) %></span>
     <% if (where && where !== '—') { %><span class="chip"><%= where %></span><% } %>
-    <% if (user.role !== 'courier') { %><span class="chip chip-coral-soft"><%= s.cost === null ? (staff ? 'No cost yet' : 'Cost to confirm') : money(s.cost, cur) %></span><% } %>
+    <% if (user.role !== 'courier') { %><span class="chip"><%= s.cost === null ? (staff ? 'No price yet' : 'Cost to confirm') : money(s.cost, cur) %></span><% } %>
   </div>
   <div class="row" style="flex-wrap:nowrap;gap:12px" title="<%= pct %>% of the way"><div class="bar on-light grow" style="margin:0"><i style="width:<%= pct %>%"></i></div><span class="small muted b" style="min-width:36px;text-align:right"><%= pct %>%</span></div>
   <div class="row between" style="flex-wrap:nowrap">
     <% if (staff) { %>
-    <span class="row" style="gap:0;min-width:0;flex-wrap:nowrap"><span class="av"><%= initials(s.client_name) %></span><% if (s.courier) { %><span class="av av-coral" title="<%= s.courier %>"><%= initials(s.courier) %></span><% } %><span class="small muted" style="margin-left:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><%= s.client_name %>, <%= s.client_no %></span></span>
+    <span class="row" style="gap:0;min-width:0;flex-wrap:nowrap"><span class="av"><%= initials(s.client_name) %></span><% if (s.courier) { %><span class="av av-coral" title="<%= s.courier %>"><%= initials(s.courier) %></span><% } %><span class="small muted" style="margin-left:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><%= s.names && s.names.length ? s.names.slice(0, 2).map((x) => x.name).join(', ') + (s.names.length > 2 ? ' +' + (s.names.length - 2) : '') : s.client_name + ', ' + s.client_no %></span></span>
     <% } else { %><span class="small muted"><%= s.eta_note || s.shipment_no %></span><% } %>
     <span class="row" style="flex-wrap:nowrap">
       <% if (nextUp) { %><form method="post" action="/admin/shipments/<%= s.id %>/<%= askNext ? 'ask' : 'events' %>" data-confirm="<%= s.shipment_no %>: <%= (nextWords[nextUp] || say(nextUp)).toLowerCase() %>? The client sees it right away." data-yes="Yes" style="margin:0"><input type="hidden" name="status" value="<%= nextUp %>"><input type="hidden" name="back" value="overview"><button class="btn btn-sm"><%= nextWords[nextUp] || say(nextUp) %></button></form><% } %>
-      <a class="btn btn-sm btn-primary" href="<%= base %>/shipments/<%= s.id %>">Open</a>
+      <a class="btn btn-sm" href="<%= base %>/shipments/<%= s.id %>">Open</a>
     </span>
   </div>
 </article>

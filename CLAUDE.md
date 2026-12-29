@@ -6,7 +6,7 @@ Watch shipment portal: admins run the board, clients follow their own watches. S
 
 - Node.js 22.13+ with Express 5, EJS templates, and the built-in `node:sqlite` database. No build step, no ORM.
 - `server.js` wires the app. `src/db.js` holds the schema and shared queries, `src/routes/` the pages, `src/format.js` the helpers every view can call.
-- `views/partials/top.ejs`, `mid.ejs`, `bottom.ejs` are the page frame: left content, then the right-hand aside.
+- `views/partials/top.ejs`, `mid.ejs`, `bottom.ejs` are the page frame: left content, then the right-hand aside. Shared pieces: `costs.ejs` (the cost list), `filerow.ejs`, `moneytabs.ejs`, `guide.ejs` (What to do now).
 - All styling is in `public/app.css` (design tokens at the top). Fonts are self-hosted in `public/fonts`.
 
 ## Run and check
@@ -20,6 +20,10 @@ Watch shipment portal: admins run the board, clients follow their own watches. S
 - A client must only ever see their own shipments, photos and documents. Every client route filters by `req.user.id`; `src/routes/files.js` checks ownership.
 - One shipment can carry watches of several clients: `watches.client_id` names another owner, empty means the shipment's own client. `D.clientSees()` in `src/db.js` is the one rule: a client sees a watch only if it is theirs, and anything that belongs to the whole shipment (its documents) only if every watch on it is theirs.
 - Everything a client is shown or billed comes from their part of a shipment: `D.clientShipments()` / `D.partOf()` in `src/db.js`. On a shipment shared by several clients each one is billed their own watches' prices, the line for the whole box goes to the client the shipment is opened for, the tracking shows steps and times only, and nobody approves in the portal: the admin records each client's answer.
+- What a shipment cost us is worked out in one place, `D.shipmentCosts(id)` in `src/db.js`. Every page and export uses it; never add costs up again in a view or route. Files on a cost live in `cost_files`, paid marks in `cost_marks`. One euro rate (`fx_eur_to_usd`) serves the whole board.
+- `/admin/clients/:id` shows one client only. Pages opened from it carry `?client=ID` and must keep showing only that client's part, also after a save.
+- A document marked internal (`docs.internal`) and everything in `cost_files` is for the team: clients never see or download it.
+- The people using this are not technical. Plain words, one clear next step per page, optional fields folded away, buttons that look like buttons. When a feature changes, change its steps in `views/help.ejs` too.
 - A start of the server must never change a price. Upgrades of old rows run once, keyed on `PRAGMA user_version` in `src/db.js`.
 - A client added by name only has status `nologin` and a made-up `@clients.invalid` email. They can never sign in, and that email is never shown.
 - Unique numbers (client, watch, shipment) come from `nextNumber()` in `src/db.js` and are never reused or edited.

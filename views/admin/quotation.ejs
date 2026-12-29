@@ -1,18 +1,19 @@
 <%- include('../partials/top') %>
 <div class="head">
-  <div><h1>Quotation</h1><p class="sub">What a client is quoted the moment they ask for a shipment, worked out from what they type. You set the rates; the client never sets them.</p></div>
+  <div><h1>Price list</h1><p class="sub">The estimate a client sees straight away when they ask for a shipment. The real price is always set on the shipment.</p></div>
   <span class="<%= on ? 'chip chip-teal' : 'chip chip-amber' %>"><%= on ? 'Clients see a quotation' : 'Switched off' %></span>
 </div>
+<%- include('../partials/moneytabs') %>
 
 <div class="tiles">
   <div class="tile t1"><div class="t-label">Base, every shipment</div><div class="t-num"><%= money(rates.base, cur) %></div><div class="t-note">charged once per shipment</div></div>
   <div class="tile t1"><div class="t-label">For each watch</div><div class="t-num"><%= money(rates.per, cur) %></div><div class="t-note">times the number of watches</div></div>
   <div class="tile t1"><div class="t-label">Of the declared value</div><div class="t-num"><%= rates.pct %>%</div><div class="t-note">on the total the client declares</div></div>
-  <div class="tile tile-amber t1"><div class="t-label">Never less than</div><div class="t-num"><%= money(rates.min, cur) %></div><div class="t-note">the floor under every quotation</div></div>
+  <div class="tile tile-amber t1"><div class="t-label">Never less than</div><div class="t-num"><%= money(rates.min, cur) %></div><div class="t-note">the smallest estimate</div></div>
 </div>
 
 <form class="panel" method="post" action="/admin/quotation">
-  <div><h2>The rates</h2><p class="hint">A quotation is the base, plus the fee for each watch, plus the slice of the declared value &mdash; and never below the minimum. Set everything to zero to stop showing clients a quotation at all.</p></div>
+  <div><h2>Your prices</h2><p class="hint">All three are added together. Set everything to 0 to show clients no estimate.</p></div>
   <div class="grid2">
     <div><label class="lb" for="q-base">Base for every shipment, <%= cur %></label>
       <input id="q-base" name="quote_base" class="in" type="number" min="0" step="0.01" value="<%= rates.base %>"></div>
@@ -33,7 +34,7 @@
 </form>
 
 <section class="tile stack" style="padding:28px 24px">
-  <div><h2>What that quotes</h2><p class="hint">The rates above, applied to a few shapes of shipment.</p></div>
+  <div><h2>Examples</h2><p class="hint">What a client would see with the prices above.</p></div>
   <div class="scroll"><table>
     <thead><tr><th>Watches</th><th>Declared value</th><th>Base</th><th>Watches</th><th>Of the value</th><th>Quoted</th></tr></thead>
     <tbody>

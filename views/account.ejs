@@ -11,7 +11,7 @@
   <p class="hint">Saving a new password signs out your other devices.</p>
 </form>
 <%- include('partials/mid') %>
-<div><h1 style="font-size:28px">Signed in on</h1><p class="sub" style="margin-top:2px">Your account can be open on several devices. End any you do not recognise.</p></div>
+<div><h2>Signed in on</h2><p class="sub" style="margin-top:2px">Your account can be open on several devices. End any you do not recognise.</p></div>
 <% sessions.forEach((x) => { %>
 <div class="note <%= x.id === currentSession ? '' : 'note-plain' %>">
   <div class="grow"><div class="b" style="color:var(--ink)"><%= x.device.replace(' · ', ' on ') %><%= x.id === currentSession ? ', this device' : '' %></div><div class="s">since <%= fmtDT(x.created_at) %>, last active <%= fmtDT(x.last_seen) %></div></div>

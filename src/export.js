@@ -349,6 +349,11 @@ async function streamZip(res, shipmentIds, zipFilename) {
       const fname = safeName(inv.invoice_no || `invoice_${inv.id}`) + ext;
       archive.file(fullPath, { name: `${base}/01_Invoices/${fname}` });
     }
+    // Everything else attached to a cost.
+    for (const f of D.db.prepare('SELECT * FROM cost_files WHERE shipment_id = ?').all(d.sh.id)) {
+      const fullPath = path.join(D.UPLOADS, f.filename);
+      if (fs.existsSync(fullPath)) archive.file(fullPath, { name: `${base}/01_Invoices/${f.id}_${safeName(path.parse(f.name).name)}${path.extname(f.filename)}` });
+    }
   }
 
   await archive.finalize();
