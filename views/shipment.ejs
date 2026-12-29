@@ -170,6 +170,87 @@
 </details>
 <% } %>
 
+<% if (staffView && legs && legs.length) { %>
+<details class="fold" id="fold-legs" open>
+  <summary>
+    <span class="fold-arrow"><%- icon('down', 20, 2.4) %></span>
+    <span class="grow">Legs & invoices</span>
+    <span class="small muted fold-peek"><%= legs.length %> leg<%= legs.length === 1 ? '' : 's' %></span>
+  </summary>
+  <div class="fold-body stack" style="gap:28px">
+    <% legs.forEach((leg, legIdx) => {
+      const legDocs = docs.filter((d) => d.leg_id === leg.id);
+      const legWatchCount = leg.watch_ids ? leg.watch_ids.length : 0;
+    %>
+    <div style="padding:20px;background:#f9f9f9;border:1px solid #e0e0e0;border-radius:4px">
+      <div class="row between" style="margin-bottom:16px">
+        <div>
+          <div class="b">Leg <%= leg.pos || legIdx + 1 %></div>
+          <div class="small muted"><%= leg.from_loc || '?' %> → <%= leg.to_loc || '?' %></div>
+          <% if (leg.mode) { %><div class="small"><b><%= leg.mode %></b><% if (leg.carrier_or_person) { %> · <%= leg.carrier_or_person %><% } %></div><% } %>
+        </div>
+        <div style="text-align:right">
+          <% if (leg.amount_orig) { %>
+            <div class="b"><%= money(leg.amount_orig * (leg.fx_rate || 1), cur) %></div>
+            <div class="small muted"><%= leg.currency || 'USD' %></div>
+          <% } else { %>
+            <div class="small muted">Cost not set</div>
+          <% } %>
+        </div>
+      </div>
+
+      <% if (legDocs.length) { %>
+      <div style="margin-bottom:16px">
+        <div class="small b" style="margin-bottom:8px">Invoices & documents</div>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <% legDocs.forEach((doc) => { %>
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:8px;background:white;border:1px solid #ddd;border-radius:3px">
+              <div>
+                <div class="small"><b><%= doc.doc_type || 'Document' %></b></div>
+                <div class="small muted"><%= doc.name %></div>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center">
+                <a href="/files/doc/<%= doc.id %>" class="small" target="_blank" rel="noopener">View</a>
+                <% if (canEdit) { %>
+                  <form method="post" action="/docs/<%= doc.id %>/delete" style="display:inline" onsubmit="return confirm('Delete this document?')">
+                    <button class="small" style="background:none;border:none;color:#d84f00;cursor:pointer;padding:0">Delete</button>
+                  </form>
+                <% } %>
+              </div>
+            </div>
+          <% }); %>
+        </div>
+      </div>
+      <% } %>
+
+      <% if (canEdit) { %>
+      <form method="post" action="/admin/shipments/<%= sh.id %>/docs" enctype="multipart/form-data" style="display:flex;flex-direction:column;gap:10px;padding-top:12px;border-top:1px solid #ddd">
+        <input type="hidden" name="leg_id" value="<%= leg.id %>">
+        <input type="hidden" name="all_watches" value="1">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <div>
+            <label class="sr" for="doc-type-<%= leg.id %>">Document type</label>
+            <select id="doc-type-<%= leg.id %>" name="doc_type" class="in" style="font-size:13px">
+              <option value="Real invoice">Real invoice</option>
+              <option value="Proforma invoice">Proforma invoice</option>
+              <option value="Transport document">Transport document</option>
+              <option value="Authority letter">Authority letter</option>
+              <option value="Other">Other document</option>
+            </select>
+          </div>
+          <div style="display:flex;gap:8px">
+            <input type="file" name="doc" accept=".pdf,image/jpeg,image/png,image/webp" required style="font-size:12px;flex:1">
+            <button class="rb" type="submit" aria-label="Upload document"><%- icon('plus', 16, 2.0) %></button>
+          </div>
+        </div>
+      </form>
+      <% } %>
+    </div>
+    <% }); %>
+  </div>
+</details>
+<% } %>
+
 <section class="tile stack" style="padding:30px;gap:22px">
   <h2>Shipment</h2>
   <dl class="facts">
