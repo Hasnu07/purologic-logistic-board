@@ -115,7 +115,7 @@ r.use((req, res, next) => {
   next();
 });
 
-r.get('/help', (req, res) => res.render('help', { title: 'Help', nav: 'help' }));
+r.get('/help', (req, res) => res.render('help', { title: 'How to use it', nav: 'help', site: siteOf(req) }));
 
 // ---------- where the watches are, for Home and the Watches page ----------
 // Where a watch stands, in the four places it can be while it is ours to look after, then the two after.
@@ -149,6 +149,41 @@ function watchPictures(watches) {
   }
   return thumbs;
 }
+
+// The pictures of the watches on each shipment, for the lists: shipment id -> pictures, each once.
+function shipPictures(watches = D.listWatches()) {
+  const pics = watchPictures(watches), by = new Map();
+  for (const w of watches) {
+    const p = pics.get(w.watch_row_id), on = by.get(w.id) || [];
+    if (p && !on.some((x) => x.id === p.id)) on.push(p);
+    by.set(w.id, on);
+  }
+  return by;
+}
+
+// ---------- a message to a client, ready to send ----------
+// Written from what that client may see themselves (D.clientShipments), so it can never carry another client's watch, a price or a cost.
+const watchName = (w) => [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' ');
+const canFollow = (u) => u.status === 'active' && !!u.last_login;
+function tellText(u, x, base) {
+  const one = x.part.mine.length === 1, on = F.isMoving(x.status) ? [x.courier, x.awb ? 'tracking number ' + x.awb : ''].filter(Boolean).join(', ') : '';
+  const out = [`Hello ${u.name},`, '', F.clientLine(x) + '.'];
+  if (on) out.push('Sent with ' + on + '.');
+  if (x.part.whole && x.status === F.AWAIT_CONF) out.push(canFollow(u) ? 'Please look at the pictures and tell us if everything is right.' : 'Is everything right for you? Then we pack ' + (one ? 'it.' : 'them.'));
+  if (x.part.mine.length) out.push('', ...x.part.mine.slice(0, 12).map((w) => '- ' + watchName(w)), ...(x.part.mine.length > 12 ? ['- and ' + (x.part.mine.length - 12) + ' more'] : []));
+  if (canFollow(u)) out.push('', 'See it here: ' + base + '/client/shipments/' + x.id);
+  return out.join('\n');
+}
+// All their open shipments in one message.
+function tellAll(u, ships, base) {
+  const open = ships.filter((x) => !F.isClosed(x.status));
+  if (!open.length) return '';
+  return [`Hello ${u.name},`, '', 'Here is where your watches are now:', '', ...open.map((x) => `${x.shipment_no}: ${F.clientLine(x)}.`), ...(canFollow(u) ? ['', 'See them here: ' + base + '/client'] : [])].join('\n');
+}
+// WhatsApp opens the right chat only for a number with its country code. Without one it asks who to send it to: better than a stranger.
+const waNumber = (phone) => { const t = s(phone).replace(/[\s().-]/g, ''), m = /^(?:\+|00)([1-9]\d{7,14})$/.exec(t); return m ? m[1] : ''; };
+const tell = (u, text) => ({ id: u.id, name: u.name, phone: waNumber(u.phone) ? u.phone : '', href: 'https://wa.me/' + waNumber(u.phone) + '?text=' + encodeURIComponent(text), text });
+const siteOf = (req) => req.protocol + '://' + req.get('host');
 
 // ---------- overview ----------
 // After this many days on the way we ask whether it arrived.
@@ -220,7 +255,10 @@ r.get('/', (req, res) => {
     .map((e) => { const d = daysSince(e.created_at); return { ...e, when: d === 0 ? 'today ' + F.fmtTime(e.created_at) : d === 1 ? 'yesterday' : F.fmtDay(e.created_at) }; });
   res.render('admin/dashboard', {
     title: 'Home', nav: 'overview', todo: req.user.role === 'courier' ? [] : todoList(open, all, requests, boss), rows: open.slice(0, 6), openCount: open.length, places, purse, latest,
-    care: { n: sum(care, (p) => p.n), worth: sum(care, (p) => p.worth) }, locations: deliveryPlaces(watches).filter((l) => l.toDeliver).slice(0, 6),
+    care: { n: sum(care, (p) => p.n), worth: sum(care, (p) => p.worth) }, locations: deliveryPlaces(watches).filter((l) => l.toDeliver).slice(0, 6).map((l) => {
+      const seen = new Set();
+      return { ...l, pics: watches.filter((w) => !F.isClosed(w.status) && placeKey(w) === l.key).map((w) => thumbs.get(w.watch_row_id)).filter((p) => p && !seen.has(p.id) && seen.add(p.id)) };
+    }),
     waitingClients: [...who.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)), month: monthName(), cal: B.calendar(all, requests, req.query.m), calOpen: !!req.query.m
   });
 });
@@ -262,6 +300,8 @@ r.get('/shipments', (req, res) => {
   const sort = Object.hasOwn(SORTS, s(req.query.sort)) ? s(req.query.sort) : 'newest';
   f.rows.sort(SORTS[sort]);
   withNames(f.rows);
+  const pics = shipPictures();
+  for (const x of f.rows) x.pics = pics.get(x.id) || [];
   const all = D.listShipments();
   const active = all.filter((x) => !F.isClosed(x.status));
   const filters = new URLSearchParams(Object.entries({ q: f.q, courier: f.courier, route: f.route, from: f.from, to: f.to }).filter(([, v]) => v)).toString();
@@ -466,7 +506,13 @@ r.get('/shipments/:id', (req, res, next) => {
     d.totalValue = part.mine.some((w) => w.value !== null) ? sum(part.mine, (w) => w.value || 0) : null;
     d.adminValue = part.mine.some((w) => w.admin_value !== null) ? sum(part.mine, (w) => w.admin_value || 0) : null;
   }
-  res.render('shipment', { title: d.sh.watch_label, nav: 'shipments', ...d, staffView: true, tally: deleteTally(d.sh.id), labels: costLabels() });
+  // One ready-written message for each client on it, except for our own stock.
+  const ours = Number(D.getSettings().own_client) || 0;
+  const tells = req.user.role === 'courier' ? [] : [...new Set(d.watches.length ? d.watches.map((w) => w.owner_id) : [d.sh.client_id])].filter((id) => id !== ours).map((id) => {
+    const u = D.getUser(id), x = u && D.clientShipments(u).map(D.asShown).find((y) => y.id === d.sh.id);
+    return x ? tell(u, tellText(u, x, siteOf(req))) : null;
+  }).filter(Boolean);
+  res.render('shipment', { title: d.sh.watch_label, nav: 'shipments', ...d, tells, staffView: true, tally: deleteTally(d.sh.id), labels: costLabels() });
 });
 
 r.get('/shipments/:id/edit', editor, (req, res, next) => {
@@ -1249,9 +1295,10 @@ r.get('/clients/:id', admin, (req, res, next) => {
     .map((x) => ({ ...x, shipment_no: byShip.get(x.shipment_id).shipment_no, watch_no: (watches.find((w) => w.id === x.watch_id) || { watch_no: '' }).watch_no }));
   const docs = onShips('docs'), photos = onShips('photos');
   for (const w of watches) { const own = photos.filter((p) => p.watch_id === w.id && !p.accessory); w.thumb = own.find((p) => p.label !== F.CATALOGUE_TAG) || own[0] || null; }
-  const account = D.accountFor(u.id, ships);
+  for (const x of ships) { const seen = new Set(); x.pics = watches.filter((w) => w.sid === x.id && w.thumb && !seen.has(w.thumb.id) && seen.add(w.thumb.id)).map((w) => w.thumb); }
+  const account = D.accountFor(u.id, ships), said = tellAll(u, ships, siteOf(req));
   const tab = ['shipments', 'watches', 'files', 'money'].includes(req.query.tab) ? req.query.tab : 'shipments';
-  res.render('admin/client', { title: u.name, nav: 'clients', u, tab, ships, watches, docs, photos, account, wallet: D.wallet(u.id),
+  res.render('admin/client', { title: u.name, nav: 'clients', u, tell: said ? tell(u, said) : null, tab, ships, watches, docs, photos, account, wallet: D.wallet(u.id),
     active: ships.filter((x) => !F.isClosed(x.status)).length, moving: watches.filter((w) => !F.isClosed(w.status)).length, spent: sum(ships, (x) => x.spent), shared: ships.some((x) => !x.part.whole) });
 });
 
@@ -1303,9 +1350,10 @@ r.get('/spend', admin, (req, res) => {
   const q = s(req.query.q).slice(0, 80);
   // The same place typed with other capitals is one place.
   const uniq = (list) => list.filter((x, i, a) => x && a.findIndex((y) => String(y).toLowerCase() === String(x).toLowerCase()) === i);
+  const every = D.listWatches(), thumbs = watchPictures(every), shipPics = shipPictures(every);
   const ships = D.listShipments().map((sh) => {
     const costs = D.shipmentCosts(sh.id);
-    const watches = D.watchesOf(sh.id).map((w) => ({ ...w, share: costs.byWatch.get(w.id) || 0 }));
+    const watches = D.watchesOf(sh.id).map((w) => ({ ...w, share: costs.byWatch.get(w.id) || 0, pic: thumbs.get(w.id) || null }));
     // A shipment can end in more than one place and belong to more than one client: both are read off its watches.
     const dests = uniq(watches.map((w) => w.dest)).length ? uniq(watches.map((w) => w.dest)) : uniq([(sh.destination || '').trim()]);
     const owners = [];
@@ -1320,7 +1368,7 @@ r.get('/spend', admin, (req, res) => {
     const find = [sh.shipment_no, sh.ext_ref, sh.origin, sh.via, sh.destination, ...dests, F.say(sh.status), ...owners.flatMap((o) => [o.name, o.no]),
       ...watches.flatMap((w) => [w.watch_no, w.stock_no, w.brand === 'Other' ? '' : w.brand, w.watch, w.reference, w.serial]),
       ...costs.items.flatMap((e) => [e.kind, e.title, e.sub])].map((x) => String(x || '').trim()).filter(Boolean).join(' ').toLowerCase();
-    return { ...sh, costs, watches, owners, dests, find, stops: uniq([...F.stops({ origin: sh.origin, via: sh.via, destination: '' }), dests.join(' / ')].filter(Boolean)) };
+    return { ...sh, costs, watches, owners, dests, find, pics: shipPics.get(sh.id) || [], stops: uniq([...F.stops({ origin: sh.origin, via: sh.via, destination: '' }), dests.join(' / ')].filter(Boolean)) };
   }).sort((a, b) => b.shipment_no.localeCompare(a.shipment_no, undefined, { numeric: true }));
   const places = [];
   for (const x of ships) for (const name of x.dests) {
@@ -1386,6 +1434,51 @@ r.post('/spend/client/:uid/:id', admin, (req, res, next) => {
   const c = D.shipmentCosts(sh.id).clients.find((x) => x.id === uid);
   res.flash(`Saved. ${mine[0].owner_name}\u2019s ${mine.length === 1 ? 'watch' : 'watches'} on ${sh.shipment_no} cost you ${F.money(c ? c.total : 0, res.locals.cur)}.`);
   res.redirect(`${back}#ship-${sh.id}`);
+});
+
+// ---------- add an invoice ----------
+// Two presses on a phone: which shipment, then the picture or the PDF. It goes onto a cost that still misses its paper, or becomes a new cost.
+// The files are sent to the same addresses the cost list uses.
+r.get('/snap', admin, (req, res) => {
+  const pics = shipPictures();
+  const ships = withNames(D.listShipments()).map((x) => ({ ...x, costs: D.shipmentCosts(x.id), pics: pics.get(x.id) || [] }))
+    .sort((a, b) => b.shipment_no.localeCompare(a.shipment_no, undefined, { numeric: true }));
+  const ship = ships.find((x) => x.id === Number(req.query.s)) || null;
+  res.render('admin/snap', { title: 'Add an invoice', nav: 'spend', ships, ship, labels: costLabels() });
+});
+
+// ---------- what we made: by month, by client, by route ----------
+r.get('/money', admin, (req, res) => {
+  const board = D.moneyBoard(), totals = D.clientTotals(), parts = D.partsByClient(), ours = Number(D.getSettings().own_client) || 0;
+  const monthOf = (x) => F.toLocalInput(x.collected_at).slice(0, 7), today = new Date(), months = [];
+  for (let i = 11; i >= 0; i--) {
+    const d = new Date(today.getFullYear(), today.getMonth() - i, 1), key = F.toLocalInput(d.toISOString()).slice(0, 7);
+    const on = board.filter((x) => monthOf(x) === key), priced = on.filter((x) => x.billable);
+    months.push({ key, name: d.toLocaleString('en-GB', { month: 'long', year: 'numeric' }), short: d.toLocaleString('en-GB', { month: 'short' }).slice(0, 3), ships: on.length, priced: priced.length,
+      charged: sum(priced, (x) => x.cost), spent: sum(on, (x) => x.spent), made: sum(priced, (x) => x.profit) });
+  }
+  // The chart starts at the first month with a shipment in it, and never shows fewer than six.
+  while (months.length > 6 && !months[0].ships) months.shift();
+  const over = (rows) => { const p = rows.filter((x) => x.billable); return { ships: rows.length, priced: p.length, made: sum(p, (x) => x.profit) }; };
+  const year = String(today.getFullYear()), quote = new Map(board.map((x) => [x.id, x]));
+  const clients = db.prepare("SELECT id, name, number FROM users WHERE role = 'client' ORDER BY name").all().filter((u) => parts.has(u.id)).map((u) => {
+    const mine = [...parts.get(u.id)], charged = totals.charged.get(u.id) || 0, spent = totals.spent.get(u.id) || 0;
+    return { ...u, own: u.id === ours, charged, spent, made: charged - spent, watches: sum(mine, ([, p]) => p.watches), ships: mine.length,
+      priced: mine.filter(([sid, p]) => F.isBillable({ ...quote.get(sid), cost: p.cost })).length };
+  }).sort((a, b) => !!b.charged - !!a.charged || (a.charged ? b.made - a.made : b.spent - a.spent));
+  // What a watch costs to move, by where it goes. Each watch carries its own share of its shipment.
+  const routes = new Map();
+  for (const x of board) {
+    const share = D.shipmentCosts(x.id).byWatch;
+    for (const w of D.watchesOf(x.id)) {
+      const from = s(x.origin) || 'No start yet', to = s(w.dest) || 'No place yet', k = (from + '>' + to).toLowerCase();
+      const o = routes.get(k) || { from, to, watches: 0, total: 0, worth: 0, on: new Set() };
+      o.watches++; o.total += share.get(w.id) || 0; o.worth += w.admin_value ?? w.value ?? 0; o.on.add(x.id); routes.set(k, o);
+    }
+  }
+  const ways = [...routes.values()].map((o) => ({ ...o, ships: o.on.size, each: o.total / o.watches, part: o.worth ? o.total / o.worth : null })).sort((a, b) => b.each - a.each);
+  res.render('admin/money', { title: 'What you made', nav: 'made', months, clients, ways, all: over(board), year: { name: year, ...over(board.filter((x) => monthOf(x).startsWith(year))) },
+    month: { name: monthName(), ...over(board.filter((x) => monthOf(x) === F.toLocalInput(today.toISOString()).slice(0, 7))) }, unpriced: board.filter((x) => x.cost === null).length });
 });
 
 // ---------- costs (admin) ----------

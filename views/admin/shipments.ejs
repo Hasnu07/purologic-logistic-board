@@ -32,12 +32,12 @@
 
 <div class="tile table-tile">
   <% if (!rows.length) { %><div class="empty"><%= filtered ? 'Nothing matches that. Clear the filter to see everything.' : tab === 'attention' ? 'Nothing needs attention. All good.' : 'No shipments here yet.' %></div><% } else { %>
-  <table class="two rows">
+  <table class="two rows pics">
     <thead><tr><th>Shipment</th><th>Clients</th><th>Route</th><th>Status</th><% if (showCost) { %><th>Client pays</th><% } %></tr></thead>
     <tbody>
     <% rows.forEach((r) => { %>
     <tr data-row>
-      <td><a class="l1 b" href="/admin/shipments/<%= r.id %>"><%= r.shipment_no %></a><span class="l2"><%= r.watch_count %> watch<%= r.watch_count === 1 ? '' : 'es' %>, <%= r.watch_label %></span></td>
+      <td><span class="withpic"><%- include('../partials/picrow', { pics: r.pics, max: 1 }) %><span class="grow"><a class="l1 b" href="/admin/shipments/<%= r.id %>"><%= r.shipment_no %></a><span class="l2"><%= r.watch_count %> watch<%= r.watch_count === 1 ? '' : 'es' %>, <%= r.watch_label %></span></span></span></td>
       <td><span class="l1"><%= r.names.slice(0, 2).map((x) => x.name).join(', ') %><%= r.names.length > 2 ? ' +' + (r.names.length - 2) : '' %></span><span class="l2"><%= isAwaiting(r.status) ? 'Not received yet' : 'Received ' + fmtDay(r.collected_at) %></span></td>
       <td><span class="l1"><%= r.way %></span><span class="l2"><%= r.courier || 'No courier yet' %></span></td>
       <td><span class="<%= chipClass(r.status) %>"><%= say(r.status) %></span></td>

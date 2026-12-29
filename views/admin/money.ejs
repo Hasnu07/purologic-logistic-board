@@ -1,0 +1,74 @@
+<%- include('../partials/top') %>
+<%
+  const many = (n, one, more) => n + ' ' + (n === 1 ? one : more || one + 's'), abs = (v) => money(Math.abs(Math.round(v)), cur);
+  const signed = (v) => (v < 0 ? '\u2212' : '') + abs(v);
+  // A round scale for the bars: from the biggest loss, or nothing, up to the biggest cost or gain.
+  const top = Math.max(1, ...months.map((m) => Math.max(m.spent, m.made))), low = Math.min(0, ...months.map((m) => m.made));
+  const raw = (top - low) / 4, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map((x) => x * mag).find((x) => x >= raw);
+  const hi = Math.ceil(top / step) * step, lo = Math.floor(low / step) * step, span = hi - lo, ticks = [];
+  for (let v = lo; v <= hi + step / 2; v += step) ticks.push(Math.round(v * 100) / 100);
+  const pct = (v) => (Math.abs(v) / span) * 100, base = pct(lo);
+  const shortMoney = (v) => new Intl.NumberFormat('en-US', { style: 'currency', currency: cur, notation: 'compact', maximumFractionDigits: 1 }).format(v);
+  const best = months.filter((m) => m.priced).sort((a, b) => b.made - a.made)[0] || null;
+  const paying = clients.filter((c) => c.charged && !c.own), waiting = clients.filter((c) => !c.charged && !c.own), topMade = Math.max(1, ...paying.map((c) => Math.abs(c.made)));
+  const routes = ways.filter((w) => w.each > 0), topWay = Math.max(1, ...routes.map((w) => w.each));
+  const word = (x) => (x.priced && x.made < 0 ? 'You lost' : 'You made');
+%>
+<div class="ttl"><%- areaBadge('made') %><h1>What you made</h1><p class="sub">What clients pay you, less what their shipments cost you. Only admins see this page.</p></div>
+<%- include('../partials/moneytabs') %>
+
+<% if (!all.priced) { %>
+<section class="guide c-green">
+  <span class="guide-k">One thing is missing</span>
+  <h2>Type what clients pay you</h2>
+  <p>Your costs are here already. As soon as a shipment has a price for the client, this page shows what you made on it, by month and by client.</p>
+  <a class="btn btn-primary btn-big" href="<%= unpriced ? '/admin/costs' : '/admin/shipments/new' %>"><%= unpriced ? 'Type the prices' : 'New shipment' %><%- icon('right', 18, 2.2) %></a>
+</section>
+<% } else { %>
+<div class="tiles">
+  <% [[month, 'in ' + month.name], [year, 'in ' + year.name], [all, 'in total']].forEach(([x, when]) => { %>
+  <div class="tile <%= !x.priced ? '' : x.made < 0 ? 'tile-coral' : 'tile-green' %> t1"><div class="t-label"><%= word(x) %> <%= when %></div><div class="t-num"><%= x.priced ? abs(x.made) : 'Nothing yet' %></div><div class="t-note"><%= x.ships ? (x.priced === x.ships ? 'on ' + many(x.ships, 'shipment') : 'on ' + x.priced + ' of ' + many(x.ships, 'shipment')) : 'no shipments' %></div></div>
+  <% }) %>
+</div>
+<% if (unpriced) { %><a class="note note-amber" href="/admin/costs"><span class="grow"><span class="t" style="display:block"><%= many(unpriced, 'shipment has', 'shipments have') %> no price yet</span><span class="s" style="display:block">What you made on <%= unpriced === 1 ? 'it' : 'them' %> is not counted here until you type what the client pays.</span></span><span class="btn btn-sm">Type the prices</span></a><% } %>
+<% } %>
+
+<section class="tile stack" id="months">
+  <div class="row between" style="align-items:flex-start"><div><h2>Month by month</h2><p class="hint" style="margin-top:4px"><%= best && best.made > 0 ? 'Your best month was ' + best.name + ', with ' + abs(best.made) + '.' : 'By the day we received the watches.' %></p></div>
+    <% if (all.priced) { %><div class="legend"><span><i style="background:var(--ch-cost)"></i>It cost you</span><span><i style="background:var(--ch-made)"></i>You made</span></div><% } %></div>
+  <% if (!all.ships) { %><p class="muted">No shipments yet.</p><% } else { %>
+  <div class="mchart" style="--base:<%= base %>%">
+    <div class="mchart-grid" aria-hidden="true"><% ticks.forEach((v) => { %><span class="<%= v === 0 ? 'zero' : '' %>" style="bottom:<%= pct(v - lo) %>%"><i><%= shortMoney(v) %></i></span><% }) %></div>
+    <div class="mchart-cols">
+      <% months.forEach((m, i) => { %>
+      <div class="mcol <%= i > months.length - 3 ? 'mcol-end' : '' %>" tabindex="0" role="img" aria-label="<%= m.name %>: <%= m.ships ? many(m.ships, 'shipment') + ', cost you ' + abs(m.spent) + (m.priced ? ', ' + word(m).toLowerCase() + ' ' + abs(m.made) : ', no price yet') : 'no shipments' %>">
+        <span class="mbar mbar-cost" style="height:<%= pct(m.spent) %>%"></span><% if (all.priced) { %><span class="mbar mbar-made <%= m.made < 0 ? 'neg' : '' %>" style="height:<%= pct(m.made) %>%"></span><% } %>
+        <span class="mname"><%= m.short %></span>
+        <span class="mtip" aria-hidden="true"><b><%= m.name %></b><% if (!m.ships) { %><span>No shipments</span><% } else { %><span><%= many(m.ships, 'shipment') %></span><span><i style="background:var(--ch-cost)"></i>It cost you<b><%= abs(m.spent) %></b></span><% if (m.priced) { %><span><i style="background:var(--ch-made)"></i><%= word(m) %><b><%= abs(m.made) %></b></span><% if (m.priced < m.ships) { %><span><%= m.ships - m.priced %> without a price</span><% } %><% } else { %><span>No client price yet</span><% } %><% } %></span>
+      </div>
+      <% }) %>
+    </div>
+  </div>
+  <details class="movewho"><summary><span class="fold-arrow"><%- icon('down', 16, 2.4) %></span>See it as a list</summary>
+    <table class="lines mlist"><thead><tr><th>Month</th><th>Cost you</th><th>Clients pay</th><th>You made</th></tr></thead><tbody><% months.slice().reverse().forEach((m) => { %><tr><td><%= m.name %></td><td><%= m.ships ? abs(m.spent) : '—' %></td><td><%= m.priced ? abs(m.charged) : '—' %></td><td class="b"><%= m.priced ? signed(m.made) : '—' %></td></tr><% }) %></tbody></table></details>
+  <% } %>
+</section>
+
+<section class="tile stack" id="best">
+  <div><h2>Your best clients</h2><p class="hint" style="margin-top:4px">By what you made on their watches. Press a name to see their shipments.</p></div>
+  <% if (!paying.length) { %><p class="muted">Nobody has a price yet. The list fills itself when you type what clients pay.</p><% } else { %>
+  <ol class="rank"><% paying.slice(0, 8).forEach((c, i) => { %>
+    <li><a href="/admin/spend?client=<%= c.id %>"><span class="rank-n"><%= i + 1 %></span><span class="rank-b"><span class="row between" style="flex-wrap:nowrap"><b><%= c.name %></b><b class="nowrap <%= c.made < 0 ? 'made-lost' : '' %>"><%= signed(c.made) %></b></span><span class="bar <%= c.made < 0 ? 'c-coral' : 'c-green' %>"><i style="width:<%= Math.max(2, (Math.abs(c.made) / topMade) * 100) %>%"></i></span><span class="small muted"><%= many(c.watches, 'watch', 'watches') %>, they pay <%= abs(c.charged) %><%= c.priced < c.ships ? '. ' + (c.ships - c.priced) + ' of ' + many(c.ships, 'shipment') + ' without a price' : '' %></span></span></a></li><% }) %></ol>
+  <% } %>
+  <% if (waiting.length) { %><details class="movewho"><summary><span class="fold-arrow"><%- icon('down', 16, 2.4) %></span><%= many(waiting.length, 'client') %> without a price yet</summary><div><% waiting.forEach((c) => { %><div class="costline"><a class="b grow" href="/admin/spend?client=<%= c.id %>"><%= c.name %></a><span class="muted nowrap">cost you <%= abs(c.spent) %></span></div><% }) %></div></details><% } %>
+</section>
+
+<section class="tile stack" id="routes">
+  <div><h2>What each route costs</h2><p class="hint" style="margin-top:4px">For one watch, all costs together, most expensive first.</p></div>
+  <% if (!routes.length) { %><p class="muted">No costs on a shipment yet.</p><% } else { %>
+  <ol class="rank"><% routes.slice(0, 8).forEach((w, i) => { %>
+    <li><div><span class="rank-n"><%= i + 1 %></span><span class="rank-b"><span class="row between" style="flex-wrap:nowrap"><b><%= w.from %> <span class="wcard-arrow" aria-label="to">&rarr;</span> <%= w.to %></b><b class="nowrap"><%= abs(w.each) %></b></span><span class="bar c-amber"><i style="width:<%= Math.max(2, (w.each / topWay) * 100) %>%"></i></span><span class="small muted"><%= many(w.watches, 'watch', 'watches') %> on <%= many(w.ships, 'shipment') %><%= w.part ? ', ' + (w.part * 100).toFixed(1) + '% of what they are worth' : '' %></span></span></div></li><% }) %></ol>
+  <% } %>
+</section>
+<%- include('../partials/mid') %>
+<%- include('../partials/bottom') %>

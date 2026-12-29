@@ -1,0 +1,45 @@
+<%
+  // How to use the board, step by step, with a small example beside each step (wants who: 'client', 'team', 'boss' or 'courier'; pub when nobody has to be signed in).
+  // The examples are made of the board's own pieces, so they always look like the real thing. They are for looking at only.
+  const go = (href) => (pub && href !== '/app' ? '/login' : href);
+  const fakeBtn = (label, cls, ico) => `<span class="btn ${cls || ''}">${ico ? icon(ico, 16, 2.2) : ''}${label}</span>`;
+  const field = (label, value) => `<span class="how-field"><small>${label}</small><span>${value}</span></span>`;
+  const box = (k, title, inner, tone) => `<span class="how-box ${tone}"><small>${k}</small><b>${title}</b><span class="row" style="gap:8px">${inner}</span></span>`;
+  const watches = (n) => `<span class="how-pics">${Array.from({ length: n }, () => `<span>${icon('watch', 30, 1.5)}</span>`).join('')}</span>`;
+  const steps = who === 'client' ? [
+    { tone: 'c-brand', t: 'Sign in', s: ['Type the email and the password we sent you.', 'The first time, you choose your own password.'], pic: field('Email', 'you@company.com') + field('Password', '••••••••') + fakeBtn('Sign in', 'btn-primary btn-wide', 'arrow'), href: '/login', go: 'Sign in', out: true },
+    { tone: 'c-violet', t: 'Send us your watches', s: ['Press New shipment.', 'Say if we collect them or you send them.', 'Type the watches and press Send the request.'], pic: fakeBtn('New shipment', 'btn-primary', 'plus') + field('Watch', 'Rolex Daytona') + field('Collect from', 'Your address'), href: '/client/shipments/new', go: 'New shipment' },
+    { tone: 'c-pink', t: 'Look at the pictures and say yes', s: ['We check every watch and take pictures.', 'Open the shipment. It says Your turn at the top.', 'All good? Press Approve. If not, tell us what is wrong.'], pic: watches(3) + `<span class="row" style="gap:8px">${fakeBtn('Approve', 'btn-primary', 'tick')}${fakeBtn('Something is wrong')}</span>`, href: '/client/shipments', go: 'My shipments' },
+    { tone: 'c-blue', t: 'See where they are', s: ['Your Home shows it in one sentence and a line.', 'The truck shows which part of the way they are on.'], pic: '<b class="how-say">Your 3 watches are on the way to Rome</b>', trip: true, href: '/client', go: 'Home' },
+    { tone: 'c-amber', t: 'See what you owe', s: ['Press Costs. Every shipment has its price.', 'You also see what you paid and what is left.'], pic: `<span class="how-row"><span><b>SHP-012</b><small>3 watches</small></span><b>${money(900, 'USD')}</b></span><span class="how-row"><span>You paid</span><b>${money(400, 'USD')}</b></span><span class="how-row"><b>Still to pay</b><b class="how-due">${money(500, 'USD')}</b></span>`, href: '/client/account', go: 'Costs' },
+    { tone: 'c-green', t: 'Put it on your phone', s: ['iPhone: open this site in Safari, press Share, then Add to Home Screen.', 'Android: open it in Chrome, press the three dots, then Add to home screen.'], phone: true, href: '/app', go: 'Show me' }
+  ] : who === 'courier' ? [
+    { tone: 'c-blue', t: 'Find the number', s: ['It is printed on the sheet that travels with the watches.', 'You can type a watch number or a shipment number.'], pic: `<span class="how-row"><span><small>Shipment</small><b>SHP-012</b></span><span><small>Watch</small><b>WT-00031</b></span></span>`, href: '/admin/shipments', go: 'Shipments' },
+    { tone: 'c-amber', t: 'Post an update', s: ['Press Post an update and type the number.', 'Pick what happened and say where you are.', 'Press Post update.'], pic: field('Number', 'SHP-012') + field('What happened', 'Out for delivery') + fakeBtn('Post update', 'btn-primary btn-wide', 'pin'), href: '/admin/update', go: 'Post an update' },
+    { tone: 'c-green', t: 'Hand it over', s: ['When it is delivered, post Delivered.', 'Type the name of the person who signed.'], pic: field('Who signed for it', 'Name of the person') + `<span class="chip c-green">Delivered</span>`, href: '/admin/update', go: 'Post an update' }
+  ] : [
+    { tone: 'c-violet', t: 'Make a shipment', s: ['Press the big red New shipment button.', 'Choose the client, type the watches and where they go.', 'Press Create. Everything else can wait.'], pic: fakeBtn('New shipment', 'btn-primary btn-wide', 'plus') + field('Client', 'Anna') + field('Watch', 'Rolex Daytona'), href: '/admin/shipments/new', go: 'New shipment' },
+    { tone: 'c-amber', t: 'Watches arrive: check them', s: ['Open the shipment and press The watches are here.', 'Press Watches and add pictures of each one.'], pic: box('What to do now', 'Have the watches arrived?', fakeBtn('The watches are here', 'btn-primary', 'tick'), 'c-amber') + watches(3), href: '/admin/shipments', go: 'Shipments' },
+    { tone: 'c-pink', t: 'Ask the client', s: ['Press Ask the client to approve.', 'They look at the pictures and say yes in their own page.', 'Did they say yes on the phone? Press They approved by phone.'], pic: box('What to do now', 'The client looks at the pictures', fakeBtn('Ask the client to approve', 'btn-primary'), 'c-pink'), href: '/admin/shipments', go: 'Shipments' },
+    { tone: 'c-cyan', t: 'Pack and send', s: ['Press Start packing and print the label.', 'When the courier takes the box, press It has left.', 'Type the courier and the tracking number.'], pic: `<span class="row" style="gap:8px">${fakeBtn('Print the label', '', 'print')}${fakeBtn('It has left', 'btn-primary', 'truck')}</span>`, trip: true, href: '/admin/shipments', go: 'Shipments' },
+    { tone: 'c-blue', t: 'Tell the client', s: ['On the shipment, press Tell them on WhatsApp.', 'The message is written for you. Press Open in WhatsApp, then send.'], pic: '<span class="how-msg">Hello Anna,<br><br>Your 3 watches are on the way to Rome.</span>' + fakeBtn('Open in WhatsApp', 'btn-wa', 'chat'), href: '/admin/shipments', go: 'Shipments' },
+    { tone: 'c-green', t: 'It arrived', s: ['Type who signed for it and press Delivered.', 'That is it. The client sees it right away.'], pic: field('Who signed for it', 'Name of the person') + fakeBtn('Delivered', 'btn-primary btn-wide', 'tick'), href: '/admin/shipments', go: 'Shipments' },
+    ...(who === 'boss' ? [
+      { head: 'Money, for admins', tone: 'c-amber', t: 'Add your costs and invoices', s: ['Press Add an invoice on Home and pick the shipment.', 'Choose the PDF, or take a picture of the paper.', 'Press Mark as paid when you have paid it.'], pic: `<span class="how-row"><span><b>Courier invoice</b><small>${money(450, 'USD')}</small></span>${fakeBtn('Choose PDF or picture', 'btn-sm', 'doc')}</span>`, href: '/admin/snap', go: 'Add an invoice' },
+      { tone: 'c-green', t: 'Type what the client pays, see what you made', s: ['Open Costs and press the shipment.', 'Under You made on this shipment, type the price for each watch.', 'What you made then shows every month and your best clients.'], pic: `<span class="how-row"><span>Client pays</span><b>${money(900, 'USD')}</b></span><span class="how-row"><span>It cost you</span><b>${money(450, 'USD')}</b></span><span class="how-row"><b>You made</b><b class="made-won">${money(450, 'USD')}</b></span>`, href: '/admin/money', go: 'What you made' },
+      { tone: 'c-pink', t: 'Let a client sign in', s: ['Open Clients, press the client, then Edit.', 'Type their email and save. You get a password to pass on.', 'Send them the client guide with it.'], pic: field('Email', 'anna@company.com') + fakeBtn('Save', 'btn-dark'), href: '/admin/clients', go: 'Clients' }
+    ] : [])
+  ];
+  let no = 0;
+%>
+<ol class="how">
+  <% steps.forEach((x) => { no++; %>
+  <% if (x.head) { %><li class="how-head"><h2 class="big"><%= x.head %></h2></li><% } %>
+  <li class="tile how-i <%= x.tone %>">
+    <div class="how-t"><span class="how-n" aria-hidden="true"><%= no %></span><h3><%= x.t %></h3>
+      <ul><% x.s.forEach((l) => { %><li><%= l %></li><% }) %></ul>
+      <% if (!pub || x.out || x.href === '/app') { %><div><a class="btn btn-sm" href="<%= x.out && !pub ? '/account' : go(x.href) %>"><%= x.out && !pub ? 'My account' : x.go %><%- icon('right', 15, 2.4) %></a></div><% } %></div>
+    <div class="how-pic" aria-hidden="true" inert><%- x.pic || '' %><% if (x.trip) { %><%- include('trip', { s: { origin: 'Dubai', via: 'Belgium', destination: 'Rome', status: IN_ROUTE, last_location: 'Belgium' } }) %><% } %><% if (x.phone) { %><span class="how-phone"><i></i><i></i><i></i><i></i><span><img src="/static/icons/icon-192.png" alt="" width="56" height="56"><small><%= APP_NAME %></small></span><i></i></span><% } %></div>
+  </li>
+  <% }) %>
+</ol>

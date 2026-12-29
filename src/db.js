@@ -863,7 +863,9 @@ function partRow(sh, part, user) {
     id: sh.id, shipment_no: sh.shipment_no, created_at: sh.created_at, collected_at: sh.collected_at, delivered_at: sh.delivered_at,
     // Another client saying no is not this client's news: to them the shipment is still being confirmed.
     status: sh.status === F.DECLINED ? F.AWAIT_CONF : sh.status,
-    origin: sh.origin, via: sh.via, destination: first.dest, courier: sh.courier, awb: sh.awb, last_location: '',
+    origin: sh.origin, via: sh.via, destination: first.dest, goes: [...new Set(mine.map((w) => (w.dest || '').trim()).filter(Boolean))].join(', '), courier: sh.courier, awb: sh.awb,
+    // The place on the newest update is told only when it is a stop on this client's own way; any other place could be someone else's address.
+    last_location: [sh.origin, sh.via, first.dest].find((x) => x && x.trim() && x.trim().toLowerCase() === (sh.last_location || '').trim().toLowerCase()) || '',
     client_id: user.id, client_name: user.name, client_no: user.number, client_city: user.city || '',
     watch_no: first.watch_no, watch: first.watch, reference: first.reference, serial: first.serial, watch_date: first.watch_date,
     insurance: first.insurance, accessories: JSON.stringify(first.accessories),
@@ -892,6 +894,19 @@ function clientShipments(user, { q = '' } = {}) {
     if (part) out.push(part.whole ? { ...asOwn(row, user), part } : partRow(row, part, user));
   }
   return out;
+}
+// The picture of each of a client's own watches, for their lists (wants rows of clientShipments): the first photo of the watch itself, or
+// else the product picture. A picture of the whole box stands in only where every watch in it is theirs. As on the shipment page,
+// nothing is shown before the check is done. Adds `pic` to each watch and `pics` to each row.
+function withClientPictures(ships) {
+  const ids = ships.filter((x) => F.seesInspection(x.status)).map((x) => x.id);
+  const all = ids.length ? db.prepare(`SELECT id, shipment_id, watch_id, label = ? AS catalogue FROM photos WHERE accessory = '' AND shipment_id IN (${ids.map(() => '?').join(',')}) ORDER BY label = ?, id`).all(F.CATALOGUE_TAG, ...ids, F.CATALOGUE_TAG) : [];
+  return ships.map((x) => {
+    const box = x.part.whole ? all.find((p) => p.shipment_id === x.id && !p.watch_id) || null : null;
+    const mine = x.part.mine.map((w) => ({ ...w, pic: all.find((p) => p.watch_id === w.id) || box }));
+    const seen = new Set();
+    return { ...x, part: { ...x.part, mine }, pics: mine.map((w) => w.pic).filter((p) => p && !seen.has(p.id) && seen.add(p.id)) };
+  });
 }
 // What a client may open: a watch that is theirs, and anything of the shipment as a whole only when every watch in it is theirs.
 function clientSees(userId, shipmentId, watchId = null) {
@@ -1315,7 +1330,7 @@ function wallet(clientId, everyPart = null) {
 module.exports = {
   db, tx, now, DATA_DIR, UPLOADS,
   getSettings, setSetting, DEFAULTS, nextNumber, numbering,
-  createUser, getUser, userCount, addClientByName, clientsNamed, ownClient, settleOwners, giveWatches, partsByClient, shares, partOf, partRow, asShown, clientShipments, asOwn,
+  createUser, getUser, userCount, addClientByName, clientsNamed, ownClient, settleOwners, giveWatches, partsByClient, shares, partOf, partRow, asShown, clientShipments, withClientPictures, asOwn,
   createShipment, addEvent, undoLastEvent, listShipments, listWatches, openRequests, requestsFor, getRequest, shipmentDetail, wallet,
   saveShipmentWatches, syncShipmentWatches, watchesOf, parseAcc, label, EMPTY_WATCH,
   clientSees, chargesOf, expensesOf, legsOf, saveLeg, deleteLeg, invoicesOf, saveInvoice, deleteInvoice, shipmentCalc, shipmentCosts, syncShipmentCost, shipmentMoney, accountFor, breakdownFor, clientTotals, moneyBoard, paidByMonth, paidIn

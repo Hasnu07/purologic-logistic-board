@@ -47,10 +47,36 @@ const STEP_TONES = ['c-violet', 'c-amber', 'c-pink', 'c-cyan', 'c-blue', 'c-gree
 const PLACE = { incoming: ['c-violet', 'inbox'], received: ['c-amber', 'inspect'], stock: ['c-pink', 'ask'], ready: ['c-cyan', 'briefcase'], moving: ['c-blue', 'truck'], delivered: ['c-green', 'checked'] };
 const placeTone = (key) => (PLACE[key] || [''])[0];
 const placeIcon = (key) => (PLACE[key] || ['', 'watch'])[1];
+// A shipment's way as a line of stops: the places, the last one reached (-1 before the watches are with us), and whether it is moving
+// on from there. Where it stands comes from the step; the place typed on the newest update only counts when it is one of the stops.
+function journey(s) {
+  const low = (x) => x.toLowerCase();
+  const stops = [s.origin, s.via, s.goes || s.destination].map((x) => String(x || '').trim()).filter((x, i, a) => x && a.findIndex((y) => low(y) === low(x)) === i);
+  const last = stops.length - 1, here = stops.findIndex((x) => low(x) === low(String(s.last_location || '').trim()));
+  if (s.status === DELIVERED) return { stops, at: last, moving: false, done: true };
+  if (isAwaiting(s.status)) return { stops, at: -1, moving: false, done: false };
+  const at = isMoving(s.status) ? Math.max(0, here) : 0;
+  return { stops, at, moving: isMoving(s.status) && s.status !== 'Customs hold' && at < last, done: false };
+}
+// Where a client's watches are, in one plain sentence said to that client (wants a row of D.clientShipments).
+function clientLine(s) {
+  const n = s.part && s.part.mine.length ? s.part.mine.length : s.watch_count || 1, one = n === 1, whole = !s.part || s.part.whole;
+  const w = one ? 'Your watch' : 'Your ' + n + ' watches', are = one ? 'is' : 'are', w2 = w.replace('Your', 'your'), to = s.goes || s.destination;
+  if (s.status === DELIVERED) return w + (one ? ' has' : ' have') + ' arrived';
+  if (s.status === 'Returned to sender') return w + (one ? ' was' : ' were') + ' sent back';
+  if (s.status === 'Customs hold') return w + ' ' + are + ' held at customs';
+  if (isMoving(s.status)) return w + ' ' + are + ' on the way' + (to ? ' to ' + to : '');
+  if (isAwaiting(s.status)) return 'We are waiting for ' + w2 + ' to reach us';
+  if (s.status === AWAIT_CONF) return whole ? 'We have checked ' + w2 : w + ' ' + are + ' being confirmed';
+  if (s.status === DECLINED) return whole ? 'We are looking into what you told us' : w + ' ' + are + ' being confirmed';
+  if (s.status === CONFIRMED) return 'We are getting ' + w2 + ' ready to pack';
+  if (stepIndex(s.status) === 3) return 'We are packing ' + w2;
+  return 'We are checking ' + w2;
+}
 // Every page of the menu has its own icon and colour. Money going out is amber, money coming in is green.
 const AREA = {
   overview: ['home', 'c-brand'], requests: ['inbox', 'c-violet'], shipments: ['truck', 'c-blue'], watches: ['watch', 'c-cyan'], clients: ['users', 'c-pink'],
-  spend: ['wallet', 'c-amber'], costs: ['coins', 'c-green'], quotation: ['tag', 'c-green'], account: ['receipt', 'c-amber'], wallet: ['wallet', 'c-green'], docs: ['doc', 'c-violet'],
+  made: ['trend', 'c-green'], spend: ['wallet', 'c-amber'], costs: ['coins', 'c-green'], quotation: ['tag', 'c-green'], account: ['receipt', 'c-amber'], wallet: ['wallet', 'c-green'], docs: ['doc', 'c-violet'],
   reports: ['chart', ''], update: ['pin', ''], users: ['gear', ''], help: ['help', ''], me: ['user', '']
 };
 const areaTone = (key) => (AREA[key] || ['', ''])[1];
@@ -212,6 +238,10 @@ const fmtDay = (iso) => { const d = new Date(iso); return `${d.getDate()} ${MONT
 
 // Line icons from Lucide (lucide.dev, ISC licence, see THIRD-PARTY.md).
 const ICONS = {
+  camera: '<path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"/><circle cx="12" cy="13" r="3"/>',
+  chat: '<path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719"/>',
+  trend: '<path d="M16 7h6v6"/><path d="m22 7-8.5 8.5-5-5L2 17"/>',
+  phone: '<rect x="6" y="2" width="12" height="20" rx="2" ry="2"/><path d="M12 18h.01"/>',
   help: '<circle cx="12" cy="12" r="10"/><path d="M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5"/><path d="M12 17h.01"/>',
   grid: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
   truck: '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
@@ -318,7 +348,7 @@ const ASSET_V = (() => {
 module.exports = {
   ASSET_V,
   CATALOGUE_TAG, APP_NAME, pct, hello,
-  STATUSES, ALL_STATUSES, LEGACY_STATUSES, CLOSED, isClosed, chipClass, toneClass, stageTone, STEP_TONES, placeTone, placeIcon, areaTone, areaIcon, areaBadge, kindTone, kindIcon, isMoving, needsAttention, avClass, fmtDay, stepOf, NEXT_STATUS,
+  STATUSES, ALL_STATUSES, LEGACY_STATUSES, CLOSED, isClosed, chipClass, toneClass, stageTone, STEP_TONES, placeTone, placeIcon, areaTone, areaIcon, areaBadge, journey, clientLine, kindTone, kindIcon, isMoving, needsAttention, avClass, fmtDay, stepOf, NEXT_STATUS,
   ACCEPTED, RECEIVED, INSPECTING, PACKING, IN_ROUTE, DELIVERED, seesInspection, isAwaiting, fmtReceived, OLD_RECEIVED, INSPECTION_TAG, say, STEPS, stepIndex, AWAIT_CONF, CONFIRMED, DECLINED, accState,
   STEP, needsApproval, QUOTE_NONE, QUOTE_SENT, QUOTE_OK, QUOTE_NO, QUOTE_LABEL, quoteLabel, quoteChip, isBillable, priceHeld, courierNote, clientNote, sayYou, sayShared, EXPENSE_KINDS, EXPENSE_KINDS_ALL, DOC_TYPES, stops, PAY_METHODS,
   BROKER_LINE, brokerText, brokerWaiting, quoteRates, quoteFor, quotesOn,

@@ -19,6 +19,7 @@
     "express": "^5.1.0",
     "multer": "^2.0.2",
     "pdf-lib": "^1.17.1",
+    "qrcode-generator": "^2.0.4",
     "sharp": "^0.35.6"
   },
   "devDependencies": {

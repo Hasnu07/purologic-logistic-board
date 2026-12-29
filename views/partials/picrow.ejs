@@ -1,0 +1,1 @@
+<% const max = locals.max || 5; %><% if (pics && pics.length) { %><span class="picrow" aria-hidden="true"><% pics.slice(0, max).forEach((p) => { %><img src="/files/photo/<%= p.id %>?w=200" alt="" loading="lazy"><% }) %><% if (pics.length > max) { %><span>+<%= pics.length - max %></span><% } %></span><% } %>

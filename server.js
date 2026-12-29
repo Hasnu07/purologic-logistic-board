@@ -3,13 +3,14 @@ const path = require('path');
 const D = require('./src/db');
 const A = require('./src/auth');
 const F = require('./src/format');
+const qr = require('./src/qr');
 
 const app = express();
 if (process.env.TRUST_PROXY) app.set('trust proxy', 1); // set when running behind an HTTPS reverse proxy
 app.disable('x-powered-by');
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
-Object.assign(app.locals, F);
+Object.assign(app.locals, F, { qr });
 
 app.use((req, res, next) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'same-origin' });
@@ -50,6 +51,7 @@ app.use((req, res, next) => {
   res.locals.settings = D.getSettings();
   res.locals.cur = res.locals.settings.currency;
   res.locals.nav = '';
+  res.locals.site = req.protocol + '://' + req.get('host');
   next();
 });
 

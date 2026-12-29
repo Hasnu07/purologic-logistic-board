@@ -37,6 +37,7 @@
     <div class="side-role">Money</div>
     <%- link('spend', '/admin/spend', 'wallet', 'Costs') %>
     <%- link('costs', '/admin/costs', 'coins', 'Client payments') %>
+    <%- link('made', '/admin/money', 'trend', 'What you made') %>
     <%- link('quotation', '/admin/quotation', 'tag', 'Price list') %><% } %>
     <% if (!isCourier) { %><div class="side-role">Office</div>
     <%- link('reports', '/admin/reports', 'chart', 'Reports') %><% } %>
@@ -44,7 +45,8 @@
     <% if (isBoss) { %><%- link('users', '/admin/users', 'gear', 'Team and settings') %><% } %>
   <% } %>
   <div class="side-foot">
-    <% if (!user.must_change) { %><%- link('help', isClient ? '/client/help' : '/admin/help', 'help', 'Help') %><% } %>
+    <% if (!user.must_change) { %><a class="getapp-link c-green" href="/app" data-getapp><%- icon('phone', 19, 2) %><span>Get the phone app</span></a>
+    <%- link('help', isClient ? '/client/help' : '/admin/help', 'help', 'How to use it') %><% } %>
     <% if (!user.must_change) { %><%- link('me', '/account', 'user', 'My account') %><% } %>
     <form method="post" action="/logout"><button class="side-out"><%- icon('logout', 19, 2) %><span>Sign out</span></button></form>
   </div>
@@ -63,7 +65,7 @@
   <% } %>
   <div class="topbar-end">
     <% if (!user.must_change && !isClient && !isCourier) { const n = locals.alerts || 0; %>
-    <a class="bell" href="/admin/shipments?tab=attention" aria-label="<%= n ? n + ' shipments need attention' : 'Nothing needs attention' %>" title="<%= n ? n + ' need attention' : 'Nothing needs attention' %>"><%- icon('bell', 19, 2) %><% if (n) { %><i></i><% } %></a>
+    <a class="bell" href="/admin/shipments?tab=attention" aria-label="<%= n ? n + (n === 1 ? ' shipment needs attention' : ' shipments need attention') : 'Nothing needs attention' %>" title="<%= n ? n + ' need attention' : 'Nothing needs attention' %>"><%- icon('bell', 19, 2) %><% if (n) { %><i></i><% } %></a>
     <% } %>
     <button type="button" class="bell theme-toggle" data-theme-toggle aria-label="Switch between light and dark" title="Light or dark">
       <svg class="i-moon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>

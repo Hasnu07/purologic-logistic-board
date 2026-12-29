@@ -32,7 +32,7 @@
     <div class="fold-body stack">
       <% if (c) { %><dl class="facts"><% [['First trip', c.leg1], ['Import', c.import], ['Export', c.export], ['Other costs', c.other], ['Broker commission', c.commission]].filter((x) => x[1]).forEach(([k, v]) => { %><div><dt><%= k %></dt><dd><%= money(v, cur) %></dd></div><% }) %></dl><% } %>
       <div><% o.watches.forEach((w) => { %>
-        <div class="costline">
+        <div class="costline"><% if (w.pic) { %><img class="mini" src="/files/photo/<%= w.pic.id %>?w=200" alt="" loading="lazy"><% } %>
           <span class="grow" style="flex:1 1 200px"><span class="b"><%= [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' ') %></span><span class="small muted" style="display:block"><%= [w.stock_no ? 'Stock ' + w.stock_no : w.watch_no, w.reference, w.serial ? 'serial ' + w.serial : '', 'worth ' + money(w.admin_value ?? w.value, cur)].filter(Boolean).join(', ') %></span></span>
           <span class="b nowrap"><%= money(w.share, cur) %></span>
           <% if (others.length) { %><details class="movewho moveone"><summary title="Give this watch to another client">Move</summary>
@@ -55,6 +55,7 @@
 
 <% } else { %>
 <div class="ttl"><%- areaBadge('spend') %><h1>Costs</h1><p class="sub"><%= byClient ? 'What each client\u2019s watches cost you. Press a client to see it shipment by shipment.' : 'What every shipment cost you. Press a shipment to add a cost, attach its invoice or mark it paid.' %></p></div>
+<a class="btn snap-go" href="/admin/snap"><%- icon('receipt', 18, 2) %>Add an invoice</a>
 <%- include('../partials/moneytabs') %>
 <% if (totals.ships) { %><nav class="switch" aria-label="Show the costs by"><a href="/admin/spend" class="<%= byClient ? '' : 'on' %>"<%- byClient ? '' : ' aria-current="page"' %>><%- icon('truck', 18, 2) %>Shipments <span class="n"><%= totals.ships %></span></a><a href="/admin/spend?by=client" class="<%= byClient ? 'on' : '' %>"<%- byClient ? ' aria-current="page"' : '' %>><%- icon('users', 18, 2) %>Clients <span class="n"><%= peopleCount %></span></a></nav><% } %>
 <div class="tiles">
@@ -78,6 +79,7 @@
   <% people.forEach((p) => { %>
   <a class="locbtn" data-find-text="<%= p.find %>" <%= p.hit ? '' : 'hidden' %> href="/admin/spend?client=<%= p.id %>">
     <span class="locbtn-top"><span class="locbtn-name locbtn-long"><%= p.name %></span><span class="locbtn-loc"><%= p.no %></span></span>
+    <%- include('../partials/picrow', { pics: p.ships.flatMap((x) => x.watches.map((w) => w.pic)).filter(Boolean) }) %>
     <span class="whos"><% p.ships.slice(0, 4).forEach((x) => { %><span class="who"><span><%= x.ship.shipment_no %></span><b><%= x.watches.length %></b></span><% }) %><% if (p.ships.length > 4) { %><span class="who">+<%= p.ships.length - 4 %> more</span><% } %></span>
     <span class="row between" style="margin-top:auto;flex-wrap:nowrap"><span class="locbtn-total"><%= money(p.spent, cur) %></span><span class="small muted"><%= n(p.count, 'watch', 'watches') %></span></span>
     <span class="locbtn-made"><%= !p.charged ? 'No client price yet' : p.profit < 0 ? 'You lost' : 'You made' %><% if (p.charged) { %><b class="<%= p.profit < 0 ? 'made-lost' : 'made-won' %>"><%= money(Math.abs(p.profit), cur) %></b><% } %></span>
@@ -103,6 +105,7 @@
   <% rows.forEach((s) => { %>
   <a class="locbtn" data-find-text="<%= s.find %>" <%= s.hit ? '' : 'hidden' %> href="/admin/spend?open=<%= s.id %>">
     <span class="locbtn-top"><span class="locbtn-name"><%= s.shipment_no %></span><span class="locbtn-loc"><%- icon('pin', 14, 2.2) %><span><%= s.dests.join(', ') || 'No destination' %></span></span></span>
+    <%- include('../partials/picrow', { pics: s.pics }) %>
     <span class="rt small"><%- arrows(s.stops.length ? s.stops : ['No route set']) %></span>
     <span class="whos"><% s.owners.slice(0, 4).forEach((o) => { %><span class="who"><span><%= o.name || 'No client' %></span><b><%= o.watches.length %></b></span><% }) %><% if (s.owners.length > 4) { %><span class="who">+<%= s.owners.length - 4 %> more</span><% } %></span>
     <span class="row between" style="margin-top:auto;flex-wrap:nowrap"><span class="locbtn-total"><%= money(s.costs.total, cur) %></span><span class="chip <%= !s.costs.items.length ? '' : s.costs.unpaid ? 'chip-amber' : 'chip-teal' %>"><%= left(s) %></span></span>

@@ -1,0 +1,15 @@
+<%
+  // The way of a shipment as a line of places, with what is behind it filled in (wants s, a shipment row). Nothing to draw with fewer than two places.
+  const j = journey(s);
+%>
+<% if (j.stops.length > 1) { %>
+<ol class="trip <%= stageTone(s.status) %>" aria-label="Route">
+  <% j.stops.forEach((name, i) => { const on = j.moving && i === j.at; %>
+  <li class="<%= i <= j.at ? 'past' : '' %> <%= i === j.at && !j.moving ? 'here' : '' %> <%= on ? 'leaving' : '' %>"<%- i === j.at && !j.moving ? ' aria-current="step"' : '' %>>
+    <span class="trip-dot"><% if (i <= j.at && (i < j.at || j.done || j.moving)) { %><%- icon('tick', 11, 3.4) %><% } %></span>
+    <span class="trip-name"><%= name %></span>
+    <% if (on) { %><span class="trip-go"><%- icon('truck', 16, 2) %><span class="sr">On the way to the next place</span></span><% } %>
+  </li>
+  <% }) %>
+</ol>
+<% } %>

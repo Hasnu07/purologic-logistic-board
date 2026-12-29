@@ -1,0 +1,13 @@
+<%- include('partials/head') %>
+<body>
+<div class="pub">
+  <%- include('partials/pubtop') %>
+  <main class="stack" style="gap:28px">
+    <div class="pub-h"><h1>How to follow your watches</h1><p>Six short steps, from sending us a watch to seeing it arrive.</p></div>
+    <%- include('partials/howto', { who: 'client', pub: true }) %>
+    <div class="tile empty-do"><h2>That is all</h2><p>No account yet, or lost your password? Write to us and we send you one.</p><a class="btn btn-primary btn-big" href="<%= locals.user ? '/' : '/login' %>"><%= locals.user ? 'Back to the board' : 'Sign in' %></a></div>
+  </main>
+</div>
+<script src="/static/ui.js?v=<%= ASSET_V %>" defer></script>
+</body>
+</html>

@@ -49,6 +49,7 @@
 
 <%- include('partials/steps', { status: sh.status }) %>
 <% if (!focus) { %><%- include('partials/guide', { sh, watches, events, staffView, canEdit }) %><% } %>
+<% if (canEdit && locals.tells && tells.length) { %><%- include('partials/tell', { tells: focus ? tells.filter((t) => t.id === focus.id) : tells }) %><% } %>
 
 <nav class="tabs sectabs" data-tabs aria-label="Parts of this shipment">
   <% tabs.forEach(([key, name, n]) => { %><a href="#tab-<%= key %>" data-show="<%= key %>" class="<%= key === first ? 'on' : '' %>"><%= name %><% if (n) { %><span class="n"><%= n %></span><% } %></a><% }) %>
@@ -91,7 +92,7 @@
 <% } %>
 </div>
 
-<div <%- pane('watches') %> id="tab-watches">
+<div <%- pane('watches') %> id="tab-watches"<%- staffView ? '' : ' data-big' %>>
 <% watches.forEach((w, i) => {
   const mine = photos.filter((p) => p.watch_id === w.id && !p.accessory);
   const thumb = showInspection && mine.length ? mine[0] : null;

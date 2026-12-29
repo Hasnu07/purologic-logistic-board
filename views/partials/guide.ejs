@@ -139,5 +139,6 @@
   <% } else { %>
     <h2>Your shipment is on the way</h2><p><%= [sh.courier, sh.awb ? 'tracking number ' + sh.awb : ''].filter(Boolean).join(', ') || 'We will post each update here.' %></p>
   <% } %>
+  <%- include('trip', { s: sh }) %>
 </section>
 <% } %>

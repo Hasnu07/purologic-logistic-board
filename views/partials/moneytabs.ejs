@@ -1,5 +1,5 @@
 <nav class="tabs" aria-label="Money">
-  <% [['spend', '/admin/spend', 'Costs', ', what we pay'], ['costs', '/admin/costs', 'Client payments', ', what they pay'], ['quotation', '/admin/quotation', 'Price list']].forEach(([key, href, name, tail]) => { %>
+  <% [['spend', '/admin/spend', 'Costs', ', what we pay'], ['costs', '/admin/costs', 'Client payments', ', what they pay'], ['made', '/admin/money', 'What you made'], ['quotation', '/admin/quotation', 'Price list']].forEach(([key, href, name, tail]) => { %>
   <a class="<%= nav === key ? 'on' : '' %>" href="<%= href %>"<%- nav === key ? ' aria-current="page"' : '' %>><%= name %><% if (tail) { %><span class="tail" style="margin-left:-8px"><%= tail %></span><% } %></a>
   <% }) %>
 </nav>

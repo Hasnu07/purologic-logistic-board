@@ -46,6 +46,12 @@ r.post('/setup', (req, res) => {
   res.redirect('/admin');
 });
 
+// How a client uses the board. Open to anyone with the link, so it holds nothing but the steps.
+r.get('/guide', (req, res) => res.render('guide', { title: 'How to follow your watches' }));
+
+// Where the code on the computer leads a phone: how to put the app on it. Open to anyone, like the guide.
+r.get('/app', (req, res) => res.render('getapp', { title: 'Get the phone app' }));
+
 r.get('/login', (req, res) => {
   if (!D.userCount()) return res.redirect('/setup');
   if (req.user) return res.redirect(A.homeFor(req.user));

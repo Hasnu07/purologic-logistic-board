@@ -1,0 +1,45 @@
+<%- include('../partials/top') %>
+<% if (!ship) { %>
+<div class="ttl"><span class="area c-amber" aria-hidden="true"><%- icon('receipt', 24, 2) %></span><h1>Add an invoice</h1><p class="sub">A PDF or a picture of the paper. Which shipment is it for?</p></div>
+<% if (!ships.length) { %><div class="tile empty">No shipments yet. <a class="b" href="/admin/shipments/new">Create a shipment</a></div><% } else { %>
+<div class="snaps">
+  <% ships.forEach((x) => { const miss = x.costs.noFile; %>
+  <a class="tile snap" href="/admin/snap?s=<%= x.id %>">
+    <span class="grow"><span class="snap-no"><%= x.shipment_no %></span><span class="small muted" style="display:block"><%= x.names.slice(0, 3).map((o) => o.name).join(', ') %><%= x.names.length > 3 ? ' +' + (x.names.length - 3) : '' %></span>
+      <span class="small <%= miss ? 'snap-miss' : 'muted' %>" style="display:block"><%= miss ? miss + (miss === 1 ? ' invoice' : ' invoices') + ' missing' : x.costs.items.length ? 'Every cost has its paper' : 'No costs yet' %></span></span>
+    <%- include('../partials/picrow', { pics: x.pics, max: 2 }) %><%- icon('right', 20, 2.2) %>
+  </a>
+  <% }) %>
+</div>
+<% } %>
+<% } else { const act = '/admin/shipments/' + ship.id, miss = ship.costs.items.filter((x) => !x.files.length && x.item !== 'commission'); %>
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/admin/snap">Another shipment</a><%- icon('right', 16, 2.2) %><span><%= ship.shipment_no %></span></nav>
+<div class="ttl"><span class="area c-amber" aria-hidden="true"><%- icon('receipt', 24, 2) %></span><h1>Invoice for <%= ship.shipment_no %></h1><p class="sub"><%= miss.length ? 'Is it for one of these costs? Add the PDF or a picture next to it. It is saved straight away.' : 'Add the PDF or a picture, type the amount, and it is saved as a cost.' %></p></div>
+<% if (miss.length) { %>
+<section class="tile stack" style="gap:0">
+  <h2 style="margin-bottom:8px">Costs without an invoice</h2>
+  <% miss.forEach((x) => { %>
+  <div class="costline"><span class="ico <%= kindTone(x.kind) %>"><%- icon(kindIcon(x.kind), 20, 2) %></span><span class="grow" style="flex:1 1 170px"><span class="b" style="display:block"><%= x.title %></span><span class="small muted"><%= money(x.amount, cur) %></span></span>
+    <form class="snap-do" method="post" action="<%= act %>/cost-files" enctype="multipart/form-data"><input type="hidden" name="back" value="costs"><input type="hidden" name="item" value="<%= x.item %>">
+      <label class="btn btn-dark snap-btn snap-cam"><%- icon('camera', 18, 2) %><span>Take a picture</span><input type="file" name="files" accept="image/jpeg,image/png,image/webp" capture="environment" data-autosubmit aria-label="Take a picture of the invoice for <%= x.title %>"></label>
+      <label class="btn snap-btn"><%- icon('doc', 18, 2) %><span>Choose PDF or picture</span><input type="file" name="files" accept="application/pdf,image/jpeg,image/png,image/webp" multiple data-autosubmit aria-label="Choose a PDF or a picture for <%= x.title %>"></label><noscript><button class="btn btn-sm">Save</button></noscript></form></div>
+  <% }) %>
+</section>
+<% } %>
+<details class="fold" <%= miss.length ? '' : 'open' %>>
+  <summary><span class="fold-arrow"><%- icon('down', 18, 2.4) %></span><span class="grow"><%= miss.length ? 'No, it is a new cost' : 'New cost' %></span></summary>
+  <form class="fold-body stack" method="post" action="<%= act %>/expenses" enctype="multipart/form-data"><input type="hidden" name="back" value="costs">
+    <div><label class="lb" for="sn-f">The invoice, a PDF or a picture</label><input id="sn-f" name="invoice" class="in" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple required></div>
+    <div class="grid2">
+      <div><label class="lb" for="sn-a">How much</label><div class="row" style="flex-wrap:nowrap;gap:8px"><input id="sn-a" name="amount" class="in" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" required>
+        <label class="sr" for="sn-c">Currency</label><select id="sn-c" name="currency" class="in" style="width:100px;flex:none"><% CURRENCIES.forEach((c) => { %><option <%= c === cur ? 'selected' : '' %>><%= c %></option><% }) %></select></div></div>
+      <div><label class="lb" for="sn-l">What for</label><input id="sn-l" name="label" class="in" list="cost-names" maxlength="140" required autocomplete="off" placeholder="Courier, Dubai to Belgium"></div>
+    </div>
+    <label class="check"><input type="checkbox" name="paid" value="1">Already paid</label>
+    <div><button class="btn btn-primary btn-big">Save this cost</button></div>
+    <datalist id="cost-names"><% labels.forEach((l) => { %><option value="<%= l %>"><% }) %></datalist>
+  </form>
+</details>
+<% } %>
+<%- include('../partials/mid') %>
+<%- include('../partials/bottom') %>

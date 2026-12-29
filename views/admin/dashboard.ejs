@@ -14,6 +14,7 @@
 <nav class="qbtns" aria-label="Quick buttons">
   <a class="btn" href="/admin/update"><%- icon('pin', 18, 2) %>Post an update</a>
   <% if (boss) { %><a class="btn" href="/admin/spend"><%- icon('wallet', 18, 2) %>Add a cost</a>
+  <a class="btn" href="/admin/snap"><%- icon('receipt', 18, 2) %>Add an invoice</a>
   <a class="btn" href="/admin/costs#pay"><%- icon('cost', 18, 2) %>A client paid</a><% } %>
 </nav>
 
@@ -57,7 +58,7 @@
     <div class="t-num"><%= purse.priced ? money(purse.owed, cur) : 'No prices yet' %></div>
     <div class="t-note"><%= purse.priced ? (purse.owing ? 'from ' + many(purse.owing, 'client') : 'everyone has paid') : 'type what clients pay to see it' %><%= purse.paidMonth ? '. You received ' + money(purse.paidMonth, cur) + ' in ' + month : '' %></div>
   </a>
-  <a class="tile <%= purse.priced && purse.profit >= 0 ? 'tile-green' : purse.priced ? 'tile-coral' : '' %> t1 stack" href="/admin/costs">
+  <a class="tile <%= purse.priced && purse.profit >= 0 ? 'tile-green' : purse.priced ? 'tile-coral' : '' %> t1 stack" href="/admin/money">
     <div class="t-label">You <%= purse.priced && purse.profit < 0 ? 'lost' : 'made' %></div>
     <div class="t-num"><%= purse.priced ? money(Math.abs(purse.profit), cur) : 'No prices yet' %></div>
     <div class="t-note"><%= purse.priced ? 'on ' + (purse.priced === purse.ships ? many(purse.ships, 'shipment') : purse.priced + ' of ' + purse.ships + ' shipments, the ones with a price') : 'type what clients pay to see it' %></div>
@@ -71,14 +72,16 @@
 <% if (!rows.length) { %>
 <div class="tile empty">No shipments are open right now.<% if (canEdit) { %> <a class="b" href="/admin/shipments/new">Create a shipment</a><% } %></div>
 <% } else { %>
-<div class="tile hrows"><% rows.forEach((s) => { %><%- include('../partials/homerow', { s, canEdit }) %><% }) %></div>
+<div class="hrows"><% rows.forEach((s) => { %><%- include('../partials/homerow', { s, canEdit }) %><% }) %></div>
 <% } %>
 </section>
 
 <%- include('../partials/mid') %>
 <% if (locations.length) { %>
 <section class="tile stack aside-list"><div><h2>Where they are going</h2><p class="hint">Watches still to deliver, by place.</p></div>
-  <% locations.forEach((l) => { %><a href="/admin/watches?dest=<%= encodeURIComponent(l.key) %>"><span class="row between" style="flex-wrap:nowrap"><b><%= l.name %></b><b><%= l.toDeliver %></b></span><span class="bar c-blue"><i style="width:<%= Math.max(4, Math.round((l.toDeliver / locations[0].toDeliver) * 100)) %>%"></i></span></a><% }) %>
+  <div class="goings"><% locations.forEach((l) => { %><a class="going" href="/admin/watches?dest=<%= encodeURIComponent(l.key) %>">
+    <span class="going-t"><span class="ico c-blue"><%- icon('pin', 18, 2) %></span><span class="grow"><b><%= l.name %></b><span class="small muted"><%= many(l.toDeliver, 'watch', 'watches') %><%= canEdit && l.value ? ', ' + money(l.value, cur) : '' %></span></span><%- icon('right', 18, 2.2) %></span>
+    <%- include('../partials/picrow', { pics: l.pics, max: 5 }) %></a><% }) %></div>
 </section>
 <% } %>
 <% if (waitingClients.length) { %>

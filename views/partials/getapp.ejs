@@ -1,0 +1,11 @@
+<%
+  // Putting the app on a phone: the code to scan (for a computer), the install button where the browser has one, and the steps.
+  // The scripts mark the page with the kind of phone, so a phone shows only its own steps.
+%>
+<section class="getapp stack" data-getapp-body>
+  <div class="getapp-h"><img src="/static/icons/icon-192.png" alt="" width="60" height="60"><div><h2><%= APP_NAME %> on your phone</h2><p class="hint">Its own icon, opens like an app. Free, no store needed.</p></div></div>
+  <div class="getapp-qr"><%- qr(site + '/app') %><p><b>Scan this with your phone</b><span class="hint">Open the camera, point it here and press the link.</span></p></div>
+  <button type="button" class="btn btn-primary btn-big btn-wide" data-install hidden><%- icon('phone', 20, 2) %>Add it to this device</button>
+  <div class="getapp-ios"><h3>iPhone, in Safari</h3><ol class="helpsteps"><li>Press the Share button.</li><li>Press Add to Home Screen.</li><li>Press Add.</li></ol></div>
+  <div class="getapp-android"><h3>Android, in Chrome</h3><ol class="helpsteps"><li>Press the three dots at the top.</li><li>Press Add to home screen, or Install app.</li><li>Press Install.</li></ol></div>
+</section>

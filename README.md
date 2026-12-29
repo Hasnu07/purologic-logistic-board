@@ -31,11 +31,16 @@ Needs Node.js 22.13 or newer. No separate database to install.
   their own watches. On the Costs tab, open a shipment to see its stock by client and to move watches between clients.
 - **One client at a time:** Clients → press a name. You see only that client's shipments, watches, files and money.
 - **Home:** What to do now (most urgent first, one button each), where the watches are and what they are worth, the money, the open shipments, and who is waiting.
+- **Client Home:** large pictures of their watches, one sentence that says where they are, and the route as a line.
+- **Tell a client on WhatsApp:** on a shipment or a client's page. The message is written for you; WhatsApp opens and you press send. Type their number with the country code on their page and it opens their chat.
+- **Add an invoice:** a button on Home and on Costs. Press the shipment, then take a picture of the paper or choose the PDF.
+- **What you made:** each month, your best clients, and what each route costs for one watch. Admins only.
+- **On a phone:** My account shows how to put the board on the home screen, where it opens like an app.
 - **Costs:** what every shipment cost you. Press a shipment to see each cost, attach its invoice, mark it as paid or add
   another. Search by client name or by any number (shipment, stock, watch, serial, invoice). Admins only.
 - **Client payments:** what each client owes and has paid, and which shipments have no price yet.
 - **Files:** drop a PDF or picture on any attach box, or press it. A file can be marked for the team only.
-- **Help:** short how-to steps for the team, the courier and the clients, in the menu.
+- **How to use it:** numbered steps with small examples for each role, then short answers, in the menu. `/app` puts the board on a phone: a code to scan and the steps, also from **Get the phone app** in the menu. `/guide` is the client version: anyone with the link can read it, so keep it free of anything private.
 - **New shipment:** three short steps; everything else is optional and folded away. It issues a unique watch number (`WT-00001`) and shipment number (`SH-0001`). Numbers are never reused.
 - **Tracking:** each update posted on a shipment or in Post an update is visible to the client immediately, with the time spent at every stage.
 - **What a client pays:** set by an admin on the shipment, under Price and costs. Prices marked "Paid from: Wallet" are deducted from the client's wallet.

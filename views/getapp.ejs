@@ -1,0 +1,13 @@
+<%- include('partials/head') %>
+<body>
+<div class="pub pub-small">
+  <%- include('partials/pubtop') %>
+  <main class="stack" style="gap:20px">
+    <h1 class="sr">Get the phone app</h1>
+    <div class="tile" style="padding:28px"><%- include('partials/getapp') %></div>
+    <p class="hint" style="text-align:center">Then open it from your home screen and sign in once. <a href="/guide">See how it works</a></p>
+  </main>
+</div>
+<script src="/static/ui.js?v=<%= ASSET_V %>" defer></script>
+</body>
+</html>

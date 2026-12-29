@@ -9,6 +9,7 @@
     root.classList.add('theming');
     setTimeout(function () { root.classList.remove('theming'); }, 450);
     root.classList.toggle('light', light);
+    var tint = document.querySelector('meta[name=theme-color]'); if (tint) tint.content = light ? '#F6F5F8' : '#0E0D10';
     try { localStorage.setItem('theme', light ? 'light' : 'dark'); } catch (e) {}
     $$('[data-theme-toggle]').forEach(function (b) { b.setAttribute('aria-pressed', light ? 'true' : 'false'); });
   }
@@ -247,6 +248,38 @@
     });
   });
 
+  // ---- a WhatsApp message: what is typed goes into the link ----
+  $$('[data-tell]').forEach(function (t) {
+    var a = t.parentNode.querySelector('.btn-wa');
+    t.addEventListener('input', function () { a.href = a.href.split('?')[0] + '?text=' + encodeURIComponent(t.value); });
+  });
+
+  // ---- put the app on this device, where the browser offers it ----
+  // A phone sees only its own steps, a computer sees the code to scan. Once it runs as an app there is nothing left to get.
+  var ua = navigator.userAgent, root = document.documentElement, offer = null;
+  if (/iPhone|iPod|iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) root.classList.add('is-ios');
+  else if (/Android/.test(ua)) root.classList.add('is-android');
+  if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) root.classList.add('is-app');
+  var offerOn = function () { $$('[data-install]').forEach(function (b) { b.hidden = !offer; }); };
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); offer = e; offerOn(); });
+  window.addEventListener('appinstalled', function () { offer = null; offerOn(); });
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('[data-install]') && offer) { offer.prompt(); offer = null; offerOn(); return; }
+    // The menu opens it as a panel at the side; without scripts, or in a new tab, it is a page of its own.
+    var a = e.target.closest('[data-getapp]');
+    if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    fetch(a.href).then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (t) {
+      var body = new DOMParser().parseFromString(t, 'text/html').querySelector('[data-getapp-body]'); if (!body) throw 0;
+      root.classList.remove('menu');
+      var d = document.createElement('dialog'); d.className = 'drawer'; d.setAttribute('aria-label', 'Get the phone app');
+      var x = document.createElement('button'); x.type = 'button'; x.className = 'drawer-x'; x.setAttribute('aria-label', 'Close'); x.textContent = '×';
+      d.append(x, body); document.body.appendChild(d); offerOn(); d.showModal();
+      d.addEventListener('click', function (ev) { if (ev.target === d || ev.target === x) d.close(); });
+      d.addEventListener('close', function () { d.remove(); a.focus(); });
+    }).catch(function () { location.href = a.href; });
+  });
+
   // ---- a slider says its number while it moves ----
   document.addEventListener('input', function (e) {
     if (e.target.type === 'range' && e.target.parentNode.className === 'slide') e.target.parentNode.querySelector('output').textContent = Number(e.target.value) + '%';
@@ -372,7 +405,7 @@
     var box = document.createElement('div'); box.className = 'drop';
     var pdf = (input.accept || '').indexOf('pdf') !== -1;
     box.innerHTML = '<span class="drop-ico">' + CLIP + '</span><span><span class="drop-t"></span><span class="drop-s"></span></span>';
-    box.querySelector('.drop-t').textContent = matchMedia('(pointer: coarse)').matches ? (pdf ? 'Take a picture or choose a file' : 'Take or choose pictures') : (pdf ? 'Drop files here, or press to choose' : 'Drop pictures here, or press to choose');
+    box.querySelector('.drop-t').textContent = matchMedia('(pointer: coarse)').matches ? input.hasAttribute('capture') ? 'Take the picture' : (pdf ? 'Take a picture or choose a file' : 'Take or choose pictures') : (pdf ? 'Drop files here, or press to choose' : 'Drop pictures here, or press to choose');
     box.querySelector('.drop-s').textContent = (pdf ? 'PDF or picture' : 'JPG, PNG or WebP') + (input.multiple ? ', several at once' : '') + ', up to 15 MB each';
     input.classList.remove('in');
     input.parentNode.insertBefore(box, input); box.appendChild(input);

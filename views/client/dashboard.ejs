@@ -1,64 +1,88 @@
 <%- include('../partials/top') %>
-<% const moving = active.reduce((n, s) => n + (s.watch_count || 1), 0), arrived = delivered.reduce((n, s) => n + (s.watch_count || 1), 0); %>
+<%
+  const count = (x) => x.part.mine.length || 1;
+  const moving = active.reduce((n, s) => n + count(s), 0), arrived = delivered.reduce((n, s) => n + count(s), 0);
+  // The one shipment that matters most right now: the one waiting for their answer, else the one closest to arriving, else the last one delivered.
+  const lead = toConfirm[0] || toApprove[0] || nearest || delivered.slice().sort((a, b) => String(b.delivered_at).localeCompare(String(a.delivered_at)))[0] || null;
+  const asks = [...toConfirm.map((s) => ({ s, check: true })), ...toApprove.filter((s) => !toConfirm.includes(s)).map((s) => ({ s, check: false }))];
+  const ask = lead && asks.find((x) => x.s === lead), others = asks.filter((x) => x.s !== lead);
+  const rest = active.filter((s) => s !== lead);
+  const mine = [...active, ...delivered].flatMap((s) => s.part.mine.map((w) => ({ ...w, sid: s.id, status: s.status })));
+  const wname = (w) => [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' ');
+  const goLead = lead ? '/client/shipments/' + lead.id + (ask ? (ask.check ? '#confirm' : '#money') : '') : '';
+%>
 <div class="head">
-  <div class="ttl"><%- areaBadge('overview') %><h1>Hello, <%= hello(user.name) %> <span class="live" data-live="60"><i></i>Live<span class="live-at"></span></span></h1><p class="sub">Client <%= user.number %><%= user.city ? ', ' + user.city : '' %>. <%= moving ? (moving === 1 ? 'One watch is' : moving + ' watches are') + ' with us or on the way.' : 'No watches are on the way right now.' %></p></div>
+  <div class="ttl"><%- areaBadge('overview') %><h1>Hello, <%= hello(user.name) %> <span class="live" data-live="60"><i></i>Live<span class="live-at"></span></span></h1><p class="sub">Client <%= user.number %><%= user.city ? ', ' + user.city : '' %></p></div>
 </div>
 
-<div class="hero-cta">
-  <a class="btn btn-primary btn-hero" href="/client/shipments/new"><%- icon('plus', 22, 2.4) %>Request a new shipment</a>
-  <p class="small muted">Tell us where to collect the watches, or send them in, and what is going in the box.</p>
-</div>
+<% if (lead) { const pics = lead.pics.slice(0, 3); %>
+<section class="news <%= stageTone(lead.status) %>" aria-label="Your newest news">
+  <% if (pics.length) { %><a class="lead-pics lead-pics-<%= pics.length %>" href="<%= goLead %>" tabindex="-1" aria-hidden="true"><% pics.forEach((p) => { %><span><img src="/files/photo/<%= p.id %>?w=640" alt=""></span><% }) %><% if (pics.some((p) => p.catalogue)) { %><small class="wcard-cat">Catalogue picture<%= pics.length > 1 ? 's' : '' %></small><% } %></a><% } %>
+  <div class="lead-body">
+    <div class="row" style="gap:10px"><span class="<%= chipClass(lead.status) %>"><%= say(lead.status) %></span><span class="small muted b"><%= lead.shipment_no %></span></div>
+    <h2 class="lead-t"><%= clientLine(lead) %></h2>
+    <% if (ask) { %><p class="lead-s"><%= ask.check ? 'Look at the pictures, then accept or tell us what is wrong.' : 'Please approve ' + money(lead.cost, cur) + ', then we pack it and send it on.' %></p>
+    <% } else { const more = [isMoving(lead.status) && lead.courier ? 'With ' + lead.courier + (lead.awb ? ', tracking number ' + lead.awb : '') + '.' : '', lead.eta_note ? lead.eta_note.replace(/\.?$/, '.') : '', lead.status === DELIVERED && lead.delivered_at ? fmtDate(lead.delivered_at) + '.' : ''].filter(Boolean).join(' '); if (more) { %><p class="lead-s"><%= more %></p><% } } %>
+    <%- include('../partials/trip', { s: lead }) %>
+    <div><a class="btn <%= ask ? 'btn-primary' : 'btn-dark' %> btn-big" href="<%= goLead %>"><%= ask ? (ask.check ? 'Check and approve' : 'See the price') : isClosed(lead.status) ? 'See this shipment' : 'Follow it' %><%- icon('right', 18, 2.2) %></a></div>
+  </div>
+</section>
+<% } %>
+<% others.forEach(({ s, check }) => { %>
+<a class="note note-amber" href="/client/shipments/<%= s.id %>#<%= check ? 'confirm' : 'money' %>">
+  <span class="grow"><span class="t" style="display:block"><%= s.shipment_no %><%= check ? ' is waiting for your confirmation' : ': please approve ' + money(s.cost, cur) %></span><span class="s" style="display:block"><%= check ? 'We have checked ' + s.watch_label + '. See what we received and accept or decline.' : 'We hold ' + s.watch_label + ' until you have approved what the shipment costs.' %></span></span>
+  <span class="btn btn-sm"><%= check ? 'Review' : 'See the costs' %></span>
+</a>
+<% }) %>
 
-<% toConfirm.forEach((s) => { %>
-<a class="note note-amber" href="/client/shipments/<%= s.id %>#confirm">
-  <span class="grow"><span class="t" style="display:block"><%= s.shipment_no %> is waiting for your confirmation</span><span class="s" style="display:block">We have checked <%= s.watch_label %>. See what we received and accept or decline.</span></span>
-  <span class="btn btn-sm">Review</span>
-</a>
-<% }) %>
-<% toApprove.forEach((x) => { %>
-<a class="note note-amber" href="/client/shipments/<%= x.id %>#money">
-  <span class="grow"><span class="t" style="display:block"><%= x.shipment_no %>: please approve <%= money(x.cost, cur) %></span><span class="s" style="display:block">We hold <%= x.watch_label %> at the inspection until you have approved what the shipment costs.</span></span>
-  <span class="btn btn-sm">See the costs</span>
-</a>
-<% }) %>
+<% if (!lead) { %>
+<div class="tile empty-do"><span class="empty-ico c-cyan"><%- icon('watch', 30, 1.8) %></span><h2>Send us your first watches</h2><p>Tell us where to collect them, or send them in. You will see every step here, with pictures. <a href="/client/help">See how it works</a></p><a class="btn btn-primary btn-hero" href="/client/shipments/new"><%- icon('plus', 22, 2.4) %>Request a new shipment</a></div>
+<% } else { %>
+<a class="tile row ask-new" href="/client/shipments/new"><span class="ico c-brand"><%- icon('plus', 22, 2.4) %></span><span class="grow"><span class="b" style="display:block;font-size:16.5px">Request a new shipment</span><span class="small muted">Tell us where to collect the watches, or send them in.</span></span><%- icon('right', 20, 2.2) %></a>
+<% } %>
+
 <div class="tiles">
   <a class="tile t1" href="/client/shipments"><div class="t-label">With us or on the way</div><div class="t-num"><%= moving %></div><div class="t-note">watch<%= moving === 1 ? '' : 'es' %></div></a>
   <a class="tile t1" href="/client/shipments?tab=delivered"><div class="t-label">Delivered</div><div class="t-num"><%= arrived %></div><div class="t-note">watch<%= arrived === 1 ? '' : 'es' %></div></a>
   <a class="tile <%= owed > 0 ? 'tile-amber' : '' %> t1" href="/client/account"><div class="t-label"><%= owed > 0 ? 'You owe us' : 'Your wallet' %></div><div class="t-num"><%= money(owed > 0 ? owed : wallet.balance, cur) %></div><div class="t-note"><%= owed > 0 ? 'see your costs' : wallet.pending ? money(wallet.pending, cur) + ' still to be charged' : 'nothing to pay' %></div></a>
 </div>
-<% if (nearest) { %>
-<a class="tile row" href="/client/shipments/<%= nearest.id %>">
-  <span class="ico <%= stageTone(nearest.status) %>"><%- icon('truck', 22, 2) %></span>
-  <span class="grow" style="flex:1 1 200px"><span class="b" style="display:block;font-size:18px"><%= isMoving(nearest.status) ? 'On the way to you' : 'Next to arrive' %></span><span class="muted small"><%= nearest.watch_label %>, <%= nearest.shipment_no %>. <%= say(nearest.status) %><%= nearest.last_location ? ', ' + nearest.last_location : '' %>.<%= nearest.eta_note ? ' ' + nearest.eta_note + '.' : '' %></span></span>
-  <span class="btn btn-sm">Track it</span>
-</a>
+
+<% if (mine.length) { %>
+<section class="stack" style="gap:14px" id="watches">
+  <div class="row between"><h2 class="big">Your watches</h2><a class="more" href="/client/shipments?tab=all"><%= mine.length > 9 ? 'See all ' + mine.length : 'All shipments' %><%- icon('right', 18, 2.2) %></a></div>
+  <div class="gal"><% mine.slice(0, 9).forEach((w) => { %>
+    <a class="gal-i" href="/client/shipments/<%= w.sid %>#watch-<%= w.id %>">
+      <span class="gal-pic"><% if (w.pic) { %><img src="/files/photo/<%= w.pic.id %>?w=640" alt="" loading="lazy"><% if (w.pic.catalogue) { %><small class="wcard-cat">Catalogue picture</small><% } %><% } else { %><span class="wcard-nopic"><%- icon('watch', 30, 1.6) %><span><%= seesInspection(w.status) ? 'No picture yet' : 'Pictures come after our check' %></span></span><% } %></span>
+      <span class="gal-t"><b><%= wname(w) %></b><small><%= w.watch_no %></small><span class="<%= chipClass(w.status) %>"><%= say(w.status) %></span></span>
+    </a><% }) %></div>
+</section>
 <% } %>
 
-<div class="head" style="margin-top:6px">
-  <h2 class="big">Active shipments</h2>
-  <a class="more" href="/client/shipments">Check all<%- icon('right', 18, 2.2) %></a>
-</div>
-<% if (!active.length) { %>
-<div class="tile empty">You have no shipments moving right now. Delivered watches are under My shipments.</div>
-<% } else { %>
-<div class="cards"><% active.slice(0, 4).forEach((s) => { %><%- include('../partials/shipcard', { s }) %><% }) %></div>
+<% if (rest.length) { %>
+<section class="stack" style="gap:14px">
+  <div class="row between"><h2 class="big"><%= rest.length === 1 ? 'One more shipment' : 'More shipments' %></h2><a class="more" href="/client/shipments">See all<%- icon('right', 18, 2.2) %></a></div>
+  <div class="cards"><% rest.slice(0, 4).forEach((s) => { %>
+    <a class="tile stack ship-mini" href="/client/shipments/<%= s.id %>">
+      <span class="row between"><b><%= s.shipment_no %></b><span class="<%= chipClass(s.status) %>"><%= say(s.status) %></span></span>
+      <%- include('../partials/picrow', { pics: s.pics }) %>
+      <span class="b" style="font-size:16.5px"><%= clientLine(s) %></span>
+      <%- include('../partials/trip', { s }) %>
+    </a><% }) %></div>
+</section>
 <% } %>
-
+<% if (costed.length || docs.length) { %>
 <div class="tiles">
-  <section class="tile t2 stack" style="padding:26px 20px">
+  <% if (costed.length) { %><section class="tile t2 stack" style="padding:26px 20px">
     <div class="row between" style="padding:0 6px"><h2>Shipment cost per watch</h2><a class="b small lnk" href="/client/account">All costs</a></div>
-    <% if (!costed.length) { %><p class="small muted" style="padding:0 6px">Shipping costs appear here once we confirm them.</p><% } else { %>
     <div><table>
       <thead><tr><th>Watch</th><th>Shipment</th><th>Cost</th></tr></thead>
       <tbody><% costed.slice(0, 5).forEach((c) => { %>
       <tr><td style="white-space:normal"><a class="b" href="/client/shipments/<%= c.id %>"><%= c.watch_label %></a><div class="small muted"><%= c.watch_no_label %></div></td><td><%= c.shipment_no %><div class="small muted"><%= fmtReceived(c, fmtDay) %></div></td><td class="b"><%= money(c.cost, cur) %></td></tr>
       <% }) %></tbody>
     </table></div>
-    <% } %>
-  </section>
-  <section class="tile t1 stack" style="padding:26px;flex-basis:280px;gap:4px">
+  </section><% } %>
+  <% if (docs.length) { %><section class="tile t1 stack" style="padding:26px;flex-basis:280px;gap:4px">
     <div class="row between" style="margin-bottom:8px"><h2>Shipment documents</h2><a class="b small lnk" href="/client/docs">All</a></div>
-    <% if (!docs.length) { %><p class="small muted">Air waybills, insurance certificates and customs papers appear here when we add them.</p><% } %>
     <% docs.forEach((d) => { %>
     <div class="file-row">
       <span class="ico ico-soft"><%- icon('doc') %></span>
@@ -66,8 +90,9 @@
       <a class="btn btn-sm" href="/files/doc/<%= d.id %>" data-view="<%= d.name %>" data-kind="<%= d.mime === 'application/pdf' ? 'pdf' : 'image' %>" target="_blank" rel="noopener">View</a>
     </div>
     <% }) %>
-  </section>
+  </section><% } %>
 </div>
+<% } %>
 
 <%- include('../partials/mid') %>
 <%- include('../partials/calendar') %>

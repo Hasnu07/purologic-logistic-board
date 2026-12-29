@@ -10,6 +10,9 @@
   <div><button class="btn btn-primary">Save password</button></div>
   <p class="hint">Saving a new password signs out your other devices.</p>
 </form>
+<% if (!user.must_change) { %>
+<div class="tile" id="phone" style="padding:28px;max-width:560px"><%- include('partials/getapp') %></div>
+<% } %>
 <%- include('partials/mid') %>
 <div><h2>Signed in on</h2><p class="sub" style="margin-top:2px">Your account can be open on several devices. End any you do not recognise.</p></div>
 <% sessions.forEach((x) => { %>

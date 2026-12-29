@@ -11,6 +11,7 @@
     <p class="sub"><span class="no"><%= u.number %></span><%= u.city ? ', ' + u.city : '' %>. <%= bare ? 'No sign-in yet' : state === 'Invited' ? 'Invited, has not signed in yet' : state === 'Suspended' ? 'Suspended, cannot sign in' : 'Can sign in and follow their watches' %>.</p></div>
   <div class="row"><a class="btn" href="/admin/users/<%= u.id %>"><%- icon('pencil', 16, 2) %>Edit</a><a class="btn btn-primary" href="/admin/shipments/new?client=<%= u.id %>"><%- icon('plus', 18, 2.4) %>New shipment</a></div>
 </div>
+<% if (locals.tell) { %><%- include('../partials/tell', { tells: [tell] }) %><% } %>
 
 <div class="tiles">
   <div class="tile t1"><div class="t-label">Their watches</div><div class="t-num"><%= watches.length %></div><div class="t-note"><%= moving ? moving + ' not delivered yet' : watches.length ? 'all delivered' : 'none yet' %></div></div>
@@ -33,6 +34,7 @@
   <% ships.forEach((s) => { %>
   <a class="locbtn" href="<%= open(s.id) %>">
     <span class="locbtn-top"><span class="locbtn-name"><%= s.shipment_no %></span><span class="<%= chipClass(s.status) %>"><%= say(s.status) %></span></span>
+    <%- include('../partials/picrow', { pics: s.pics }) %>
     <span class="b"><%= s.part.mine.length %> <%= s.part.mine.length === 1 ? 'watch' : 'watches' %><%= s.part.whole ? '' : ', shared with other clients' %></span>
     <span class="small muted"><%= s.part.mine.slice(0, 3).map((w) => [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' ')).join(', ') %><%= s.part.mine.length > 3 ? ' and ' + (s.part.mine.length - 3) + ' more' : '' %></span>
     <span class="row between" style="margin-top:auto;align-items:flex-end"><span class="locbtn-sub"><%= route(s) === '—' ? fmtDate(s.collected_at) : route(s) %></span><span class="right-t"><span class="locbtn-total"><%= money(s.spent, cur) %></span><span class="small muted" style="display:block">their share of our costs</span></span></span>

@@ -1,0 +1,17 @@
+<%
+  // A ready-written message for a client, opened in WhatsApp by a press. Nothing is sent from here (wants tells: a list of { id, name, phone, href, text }).
+  const one = tells.length === 1;
+%>
+<details class="fold tell" id="tell">
+  <summary><span class="ico c-green"><%- icon('chat', 20, 2) %></span><span class="grow"><%= one ? 'Tell ' + tells[0].name + ' on WhatsApp' : 'Tell the clients on WhatsApp' %><span class="small muted" style="display:block;font-weight:500"><%= one ? 'The message is written for you. You press send.' : 'A message for each of them, only about their own watches.' %></span></span><span class="fold-arrow"><%- icon('down', 18, 2.4) %></span></summary>
+  <div class="fold-body stack">
+    <% tells.forEach((t) => { %>
+    <div class="tell-one">
+      <label class="lb" for="tell-<%= t.id %>"><%= one ? 'Message, change it if you like' : t.name %></label>
+      <textarea id="tell-<%= t.id %>" class="in" rows="<%= Math.min(12, t.text.split('\n').length + 1) %>" data-tell><%= t.text %></textarea>
+      <div class="row"><a class="btn btn-wa" href="<%= t.href %>" target="_blank" rel="noopener noreferrer"><%- icon('chat', 18, 2) %>Open in WhatsApp</a>
+        <span class="small muted grow" style="flex:1 1 200px"><% if (t.phone) { %>Goes to <%= t.phone %>.<% } else { %>WhatsApp asks who to send it to.<% if (user.role === 'admin') { %> <a class="b lnk" href="/admin/users/<%= t.id %>">Add their number</a> with the country code, like +971, to open their chat straight away.<% } %><% } %></span></div>
+    </div>
+    <% }) %>
+  </div>
+</details>

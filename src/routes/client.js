@@ -65,7 +65,7 @@ const docsFor = (ships) => {
 };
 
 r.get('/', (req, res) => {
-  const all = req.ships;
+  const all = D.withClientPictures(req.ships);
   const active = all.filter((x) => !F.isClosed(x.status));
   const delivered = all.filter((x) => x.status === 'Delivered');
   // Only what the client has approved, or what we billed straight away, counts as spent.
@@ -86,7 +86,7 @@ r.get('/', (req, res) => {
 
 r.get('/shipments', (req, res) => {
   const q = s(req.query.q);
-  const rows = q ? D.clientShipments(req.user, { q }).map(D.asShown) : req.ships;
+  const rows = D.withClientPictures(q ? D.clientShipments(req.user, { q }).map(D.asShown) : req.ships);
   const tabs = { active: rows.filter((x) => !F.isClosed(x.status)), delivered: rows.filter((x) => F.isClosed(x.status)), all: rows };
   const tab = tabs[req.query.tab] ? req.query.tab : 'active';
   res.render('client/shipments', {
@@ -342,7 +342,7 @@ r.get('/account', (req, res) => {
   });
 });
 
-r.get('/help', (req, res) => res.render('help', { title: 'Help', nav: 'help' }));
+r.get('/help', (req, res) => res.render('help', { title: 'How to use it', nav: 'help' }));
 
 r.get('/docs', (req, res) => {
   const groups = [];
