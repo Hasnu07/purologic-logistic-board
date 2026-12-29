@@ -1,0 +1,6 @@
+<%# What the broker gets for one watch (wants w, worth, name, box). A fixed amount under the line, a slider from it. ui.js swaps them while the worth is typed. %>
+<% const big = (Number(worth) || 0) >= BROKER_LINE, set = (v) => v !== null && v !== undefined, own = big ? set(w.commission_rate) : set(w.commission_fixed), shown = big && own ? pct(w.commission_rate) : box.rate; %>
+<span class="bk-get"><input type="hidden" name="mode_<%= w.id %>" value="<%= own ? 'own' : 'same' %>">
+  <label class="bk-small" <%= big ? 'hidden' : '' %>><span class="broker-l">Broker gets, <%= cur %></span><input class="in" name="fixed_<%= w.id %>" type="number" min="0" step="any" inputmode="decimal" placeholder="<%= box.small === '' ? 'Amount' : box.small %>" aria-label="Amount the broker gets for <%= name %>" value="<%= !big && own ? w.commission_fixed : '' %>" <%= big ? 'disabled' : '' %>></label>
+  <label class="bk-big" <%= big ? '' : 'hidden' %>><span class="broker-l">Broker gets</span><span class="slide"><input name="rate_<%= w.id %>" type="range" min="0.1" max="1" step="0.05" aria-label="Percent the broker gets for <%= name %>" value="<%= shown %>" <%= big ? '' : 'disabled' %>><output><%= shown %>%</output></span></label>
+</span>

@@ -540,3 +540,18 @@ table.pay th{width:auto!important}table.pay td{overflow:visible}.pay-5 th:nth-ch
 @media (max-width:1700px){.tiles:has(>.t1:nth-child(4):last-child)>.t1{flex-basis:calc(50% - 7px)}}
 .l2-end,.pay-6 td:last-child .l2{justify-content:flex-end}
 table.two .chip{white-space:normal;max-width:100%;height:auto}
+/* Costs: by shipment or by client */
+.switch{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:6px;border-radius:var(--r);background:var(--teal-soft2)}
+.switch a{display:flex;align-items:center;justify-content:center;gap:10px;min-height:48px;border-radius:var(--r2);font-size:16px;font-weight:700;color:var(--muted)}
+.switch a:hover{color:var(--ink)}.switch a.on{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}.switch a.on svg{color:var(--accent)}
+.switch .n{font-size:13px;color:var(--muted)}
+.locbtn-long{white-space:normal;overflow-wrap:anywhere;font-size:21px}
+.cc-sum{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 20px;padding-top:14px;border-top:1px solid var(--line);font-size:15.5px}
+.cedit .broker-h,.cedit .broker-r{grid-template-columns:minmax(0,1fr) 130px 210px 130px}
+.cedit-b .linkish{display:block;margin-top:2px}
+@media (max-width:1250px){.cedit .broker-h{display:none}.cedit .broker-r{grid-template-columns:1fr 1.25fr 1fr}.cedit .broker-w{grid-column:1/-1}.cedit .broker-l{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}}
+@media (max-width:700px){.cedit .broker-r{grid-template-columns:1fr 1fr}.cedit-b{grid-column:1/-1;grid-row:3}}
+.slide{display:flex;align-items:center;gap:12px;min-height:44px}.slide input{flex:1;min-width:0;height:44px;margin:0;accent-color:var(--brand);cursor:pointer;touch-action:pan-y}.slide output{flex:0 0 52px;font-weight:800;font-size:17px;text-align:right;font-variant-numeric:tabular-nums}
+.bk-get label{display:block}.bk-get [hidden],.broker [hidden],form[data-broker] [hidden]{display:none!important}
+.bkset .broker-h,.bkset .broker-r{grid-template-columns:minmax(0,1fr) 92px 210px 92px 90px}
+@media (max-width:1250px){.bkset .broker-h{display:none}.bkset .broker-r{grid-template-columns:1fr 1fr}.bkset .broker-w{grid-column:1/-1}.bkset .bk-get{grid-column:1/-1}.bkset .broker-l{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}.bkset .broker-v{grid-column:1/-1;margin-top:-8px;color:var(--muted)}}

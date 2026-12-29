@@ -239,6 +239,8 @@ addColumn('shipments', 'commission_rate', 'REAL');
 // in the board's currency. Both empty follows shipments.commission_rate, and that empty follows `commission_rate_default`.
 addColumn('watches', 'commission_rate', 'REAL');
 addColumn('watches', 'commission_fixed', 'REAL');
+// The fixed amount for every watch under C.BROKER_LINE on the shipment. Empty: not typed yet, those watches are counted by percentage.
+addColumn('shipments', 'commission_small', 'REAL');
 
 addColumn('expenses', 'leg_id', 'INTEGER REFERENCES legs(id) ON DELETE SET NULL');
 addColumn('expenses', 'watch_id', 'INTEGER REFERENCES watches(id) ON DELETE SET NULL');
@@ -420,6 +422,7 @@ const DEFAULTS = {
   currency: 'USD',
   fx_eur_to_usd: '1.07',
   commission_rate_default: '0.009',
+  commission_small_default: '', // the fixed amount a new shipment starts with
   // The client the company's own watches sit under (its id), once there is one.
   own_client: '',
   // What one unit of each currency is worth in the board's currency. Changed on the Costs tab.
@@ -571,7 +574,8 @@ function createShipment(d, byName, at) {
       d.origin || '', d.destination || '',
       d.addr_name || client.name, d.addr_lines || client.address, d.addr_phone || client.phone, d.addr_note || '',
       collectedAt, first, d.eta_note || '', now());
-    const id = Number(info.lastInsertRowid);
+    const id = Number(info.lastInsertRowid), small = getSettings().commission_small_default;
+    if (small !== '') db.prepare('UPDATE shipments SET commission_small = ? WHERE id = ?').run(Number(small), id);
     watches.forEach((w, i) => insertWatch(id, w, i));
     syncShipmentWatches(id);
     db.prepare('INSERT INTO events(shipment_id, status, location, note, by_name, created_at) VALUES(?,?,?,?,?,?)')
@@ -1074,7 +1078,7 @@ function shipmentCalc(shipmentId, preloaded = {}) {
   // A commission written down as a cost of its own is the commission: the automatic one is not added on top of it.
   const typed = sh.commission_rate === null && expenses.some((e) => e.kind === 'Commission' && e.category !== 'ignored');
   return C.calculateShipment({
-    shipment: typed ? { ...sh, commission_rate: 0 } : sh,
+    shipment: typed ? { ...sh, commission_rate: 0, commission_small: 0, commission_small_usd: 0 } : { ...sh, commission_small_usd: sh.commission_small === null ? null : sh.commission_small * board },
     watches,
     invoices,
     expenses,
@@ -1133,7 +1137,7 @@ function shipmentCosts(shipmentId) {
       amount: C.round2(e.amount), orig: e.currency ? e.amount_orig : null, currency: e.currency, paid: !!e.paid, files: filesOf('expense:' + e.id, e), row: e });
   }
   if (calc.total_commission) {
-    items.push({ item: 'commission', kind: 'Commission', title: 'Broker commission', sub: calc.watch_commissions ? 'Set watch by watch' : Math.round(calc.commission_rate * 1e5) / 1e3 + '% of what the watches are worth',
+    items.push({ item: 'commission', kind: 'Commission', title: 'Broker commission', sub: F.brokerText(calc, s.currency),
       amount: own(calc.total_commission), paid: marks.get('commission') || false, files: filesOf('commission') });
   }
   const total = C.round2(sumRows(items, (x) => x.amount));

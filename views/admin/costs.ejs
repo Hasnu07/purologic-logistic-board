@@ -67,7 +67,7 @@
     <tr id="client-<%= u.id %>">
       <td class="b"><a href="/admin/clients/<%= u.id %>?tab=money"><%= u.name %></a><span class="l2"><%= u.number %>, <%= u.shipments %> shipment<%= u.shipments === 1 ? '' : 's' %></span></td>
       <td data-l="They pay"><span class="<%= u.charged ? 'b' : 'muted' %>"><%= u.charged ? money(u.charged, cur) : 'No price yet' %></span></td>
-      <td data-l="It cost us"><span><%= u.spent ? money(u.spent, cur) : '—' %></span></td>
+      <td data-l="It cost us"><span><% if (u.shipments) { %><a href="/admin/spend?client=<%= u.id %>"><%= money(u.spent, cur) %></a><% } else { %>—<% } %></span></td>
       <td data-l="You made"><span class="<%= u.charged ? 'b' : 'muted' %> <%= u.charged && u.profit < 0 ? 'made-lost' : '' %>"><%= u.charged ? money(u.profit, cur) : '—' %></span></td>
       <td data-l="Paid so far"><span><%= money(u.paid, cur) %></span></td>
       <td data-l="Still open"><span><% if (u.balance > 0) { %><span class="chip chip-amber"><%= money(u.balance, cur) %> owing</span><% } else if (u.balance < 0) { %><span class="chip chip-teal"><%= money(-u.balance, cur) %> in credit</span><% } else { %><span class="muted">Nothing</span><% } %><a class="l2 b" href="#pay" onclick="var c=document.getElementById('pay-client');c.value='<%= u.id %>';c.dispatchEvent(new Event('change'))">They paid me</a></span></td>

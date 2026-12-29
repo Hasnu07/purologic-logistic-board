@@ -220,7 +220,7 @@
         var ok = words.every(function (w) { return text.indexOf(w) !== -1; });
         card.hidden = !ok; if (ok) shown++;
       });
-      if (count) count.textContent = !words.length ? (count.getAttribute('data-idle') || '') : shown ? shown + ' of ' + cards.length + (cards.length === 1 ? ' shipment matches.' : ' shipments match.') : 'Nothing matches.';
+      if (count) count.textContent = !words.length ? (count.getAttribute('data-idle') || '') : shown ? shown + ' of ' + cards.length + ' ' + (form.getAttribute('data-noun') || 'shipment matches.|shipments match.').split('|')[cards.length === 1 ? 0 : 1] : 'Nothing matches.';
       if (none) none.hidden = shown > 0 || !cards.length;
       if (clear) clear.hidden = !words.length;
     };
@@ -247,27 +247,50 @@
     });
   });
 
-  // ---- the broker's commission: one percentage for all, or another percentage or amount on a single watch ----
+  // ---- a slider says its number while it moves ----
+  document.addEventListener('input', function (e) {
+    if (e.target.type === 'range' && e.target.parentNode.className === 'slide') e.target.parentNode.querySelector('output').textContent = Number(e.target.value) + '%';
+  });
+
+  // ---- the broker's pay: a fixed amount under the line, a slider from it, for the shipment and for a watch that differs ----
   document.querySelectorAll('form[data-broker]').forEach(function (f) {
-    var all = f.querySelector('[name=pct_all]'), box = f.closest('section');
-    var rows = [].map.call(f.querySelectorAll('.broker-r'), function (r) { return { worth: Number(r.dataset.worth) || 0, mode: r.querySelector('[name^=mode_]'), rate: r.querySelector('[name^=rate_]'), fixed: r.querySelector('[name^=fixed_]'), same: r.querySelector('[data-broker-same]') }; });
+    var line = Number(f.dataset.line), all = f.querySelector('[data-bk-rate]'), small = f.querySelector('[data-bk-small]'), none = f.querySelector('[data-bk-none]'), box = f.closest('section');
+    var total = box && box.querySelector('[data-broker-total]'), note = f.querySelector('[data-broker-note]'), every = f.querySelector('[data-broker-all]'), moved = false;
     var cents = function (n) { return Math.round((n + 1e-9) * 100) / 100; };
+    var rows = [].map.call(f.querySelectorAll('.broker-r'), function (r) {
+      var q = function (k) { return r.querySelector(k); };
+      return { worth: q('[name^=value_]'), still: Number(r.dataset.worth) || 0, mode: q('[name^=mode_]'), rate: q('[name^=rate_]'), fixed: q('[name^=fixed_]'), small: q('.bk-small'), big: q('.bk-big'), out: q('.bk-big output'), amount: q('[data-bk-amount]'), same: q('[data-broker-same]'), was: null };
+    }).filter(function (r) { return r.mode; });
     var draw = function (touched) {
-      var sum = 0; rows.forEach(function (r) {
-        if (r.mode.value === 'same') r.rate.value = all.value;
-        if (r.mode.value === 'fixed') r.rate.value = r.worth ? Math.round(Number(r.fixed.value) / r.worth * 1e5) / 1e3 : '';
-        else r.fixed.value = cents(r.worth * (Number(r.rate.value) || 0) / 100);
-        r.same.hidden = r.mode.value === 'same'; sum += Number(r.fixed.value) || 0;
+      // Until the shipment's slider is moved, the shipment keeps the rate it has, also one the slider cannot show.
+      var rate = moved && all ? Number(all.value) : Number(f.dataset.all), usual = small ? small.value : f.dataset.small, sum = 0;
+      rows.forEach(function (r) {
+        var worth = r.worth ? Number(r.worth.value) || 0 : r.still, big = worth >= line;
+        if (r.was !== null && r.was !== big) r.mode.value = 'same'; // over the line the other way of paying starts fresh
+        r.was = big; r.small.hidden = big; r.big.hidden = !big; r.fixed.disabled = big; r.rate.disabled = !big;
+        var same = r.mode.value === 'same';
+        if (same) { r.rate.value = rate; r.fixed.value = ''; }
+        r.fixed.placeholder = usual === '' ? 'Amount' : usual;
+        r.out.textContent = (same ? rate : Number(r.rate.value)) + '%';
+        var pay = big ? worth * (same ? rate : Number(r.rate.value)) / 100 : r.fixed.value !== '' ? Number(r.fixed.value) : usual !== '' ? Number(usual) : worth * rate / 100;
+        pay = cents(pay || 0); sum += pay; r.same.hidden = same;
+        if (r.amount && touched) r.amount.textContent = cash(pay, f.dataset.broker);
       });
-      if (touched) { box.querySelector('[data-broker-total]').textContent = cash(cents(sum), f.dataset.broker); f.querySelector('[data-broker-note]').textContent = 'Not saved yet'; }
+      if (none) { var off = none.checked; f.querySelector('[data-bk-on]').hidden = off; if (every) every.hidden = off; if (off) sum = 0; }
+      if (touched && total) total.textContent = cash(cents(sum), f.dataset.broker);
+      if (touched && note) note.textContent = 'Not saved yet';
     };
-    all.addEventListener('input', function () { draw(true); });
+    if (all) all.addEventListener('input', function () { moved = true; draw(true); });
+    if (small) small.addEventListener('input', function () { draw(true); });
+    if (none) none.addEventListener('change', function () { if (!none.checked && !Number(f.dataset.all)) { moved = true; all.parentNode.querySelector('output').textContent = Number(all.value) + '%'; } draw(true); });
     rows.forEach(function (r) {
-      r.rate.addEventListener('input', function () { r.mode.value = 'rate'; draw(true); });
-      r.fixed.addEventListener('input', function () { r.mode.value = 'fixed'; draw(true); });
-      r.same.addEventListener('click', function () { r.mode.value = 'same'; draw(true); });
+      if (r.worth) r.worth.addEventListener('input', function () { draw(true); });
+      r.rate.addEventListener('input', function () { r.mode.value = 'own'; draw(true); });
+      r.fixed.addEventListener('input', function () { r.mode.value = r.fixed.value === '' ? 'same' : 'own'; draw(true); });
+      r.same.addEventListener('click', function () { r.mode.value = 'same'; r.fixed.value = ''; draw(true); });
     });
-    f.querySelector('[data-broker-all]').addEventListener('click', function () { rows.forEach(function (r) { r.mode.value = 'same'; }); draw(true); });
+    if (every) every.addEventListener('click', function () { rows.forEach(function (r) { r.mode.value = 'same'; }); draw(true); });
+    draw(false);
   });
 
   // ---- what we made on a shipment, worked out while typing what the client pays ----

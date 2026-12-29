@@ -39,7 +39,7 @@
             <form method="post" action="/admin/shipments/<%= s.id %>/owner"><input type="hidden" name="watch" value="<%= w.id %>"><label class="sr" for="ow-<%= w.id %>">Give <%= w.watch_no %> to another client</label>
               <select id="ow-<%= w.id %>" name="to" class="in whosel" data-go><option value="">Give it to…</option><% others.forEach((x) => { %><option value="<%= x.id %>"><%= x.name %>, <%= x.number %></option><% }) %></select><noscript><button class="btn btn-sm">Move</button></noscript></form></details><% } %>
         </div><% }) %></div>
-      <div class="row"><a class="btn btn-sm" href="/admin/clients/<%= o.id %>">Open <%= o.name %></a><a class="btn btn-sm" href="/admin/users/<%= o.id %>"><%- icon('pencil', 14, 2.2) %>Rename</a></div>
+      <div class="row"><a class="btn btn-sm" href="/admin/spend?client=<%= o.id %>">All costs of <%= o.name %></a><a class="btn btn-sm" href="/admin/clients/<%= o.id %>">Open <%= o.name %></a><a class="btn btn-sm" href="/admin/users/<%= o.id %>"><%- icon('pencil', 14, 2.2) %>Rename</a></div>
       <% if (o.watches.length) { %><details class="movewho"><summary><span class="fold-arrow"><%- icon('down', 16, 2.4) %></span>Give <%= o.watches.length === 1 ? 'this watch' : 'all ' + o.watches.length + ' watches' %> to someone else</summary>
         <form method="post" action="/admin/shipments/<%= s.id %>/owner"><input type="hidden" name="from" value="<%= o.id %>">
           <div><label class="lb" for="to-<%= o.id %>">A client you already have</label><select id="to-<%= o.id %>" name="to" class="in"><option value="">Choose a client</option><% others.forEach((x) => { %><option value="<%= x.id %>"><%= x.name %>, <%= x.number %></option><% }) %></select></div>
@@ -50,9 +50,13 @@
   <% }) %>
 </section>
 
+<% } else if (who) { %>
+<%- include('../partials/clientcosts', { who, editing }) %>
+
 <% } else { %>
-<div><h1>Costs</h1><p class="sub">What every shipment cost you. Press a shipment to add a cost, attach its invoice or mark it paid.</p></div>
+<div><h1>Costs</h1><p class="sub"><%= byClient ? 'What each client\u2019s watches cost you. Press a client to see it shipment by shipment.' : 'What every shipment cost you. Press a shipment to add a cost, attach its invoice or mark it paid.' %></p></div>
 <%- include('../partials/moneytabs') %>
+<% if (totals.ships) { %><nav class="switch" aria-label="Show the costs by"><a href="/admin/spend" class="<%= byClient ? '' : 'on' %>"<%- byClient ? '' : ' aria-current="page"' %>><%- icon('truck', 18, 2) %>Shipments <span class="n"><%= totals.ships %></span></a><a href="/admin/spend?by=client" class="<%= byClient ? 'on' : '' %>"<%- byClient ? ' aria-current="page"' : '' %>><%- icon('users', 18, 2) %>Clients <span class="n"><%= peopleCount %></span></a></nav><% } %>
 <div class="tiles">
   <div class="tile tile-teal t1"><div class="t-label">All costs</div><div class="t-num"><%= money(totals.total, cur) %></div><div class="t-note">on <%= n(totals.ships, 'shipment', 'shipments') %></div></div>
   <div class="tile t1"><div class="t-label">Paid</div><div class="t-num"><%= money(totals.paid, cur) %></div></div>
@@ -60,6 +64,27 @@
 </div>
 <% if (!totals.ships) { %>
 <div class="tile empty-do"><span class="empty-ico"><%- icon('wallet', 28, 1.8) %></span><h2>No shipments yet</h2><p>Costs go on a shipment. Make the first one and add what you paid for it.</p><a class="btn btn-primary" href="/admin/shipments/new"><%- icon('plus', 18, 2.4) %>New shipment</a></div>
+<% } else if (byClient) { %>
+<div class="stack" style="gap:8px">
+  <form class="find" method="get" action="/admin/spend" role="search" data-find="#people" data-noun="client matches.|clients match.">
+    <input type="hidden" name="by" value="client">
+    <span class="find-ico"><%- icon('search', 20, 2.2) %></span><label class="sr" for="find">Search the clients by name or by number</label>
+    <input id="find" name="q" type="search" value="<%= q %>" maxlength="80" placeholder="Search by client name or number" autocomplete="off" spellcheck="false">
+    <button class="btn btn-primary">Search</button>
+  </form>
+  <p class="small muted find-note"><span id="find-count" aria-live="polite"><%= q ? (found ? found + ' of ' + n(people.length, 'client matches', 'clients match') : 'Nothing matches') + ' \u201c' + q + '\u201d.' : '' %></span><a id="find-clear" class="b" href="/admin/spend?by=client" <%= q ? '' : 'hidden' %>>Show everything</a></p>
+</div>
+<div id="people" class="locbtns">
+  <% people.forEach((p) => { %>
+  <a class="locbtn" data-find-text="<%= p.find %>" <%= p.hit ? '' : 'hidden' %> href="/admin/spend?client=<%= p.id %>">
+    <span class="locbtn-top"><span class="locbtn-name locbtn-long"><%= p.name %></span><span class="locbtn-loc"><%= p.no %></span></span>
+    <span class="whos"><% p.ships.slice(0, 4).forEach((x) => { %><span class="who"><span><%= x.ship.shipment_no %></span><b><%= x.watches.length %></b></span><% }) %><% if (p.ships.length > 4) { %><span class="who">+<%= p.ships.length - 4 %> more</span><% } %></span>
+    <span class="row between" style="margin-top:auto;flex-wrap:nowrap"><span class="locbtn-total"><%= money(p.spent, cur) %></span><span class="small muted"><%= n(p.count, 'watch', 'watches') %></span></span>
+    <span class="locbtn-made"><%= !p.charged ? 'No client price yet' : p.profit < 0 ? 'You lost' : 'You made' %><% if (p.charged) { %><b class="<%= p.profit < 0 ? 'made-lost' : 'made-won' %>"><%= money(Math.abs(p.profit), cur) %></b><% } %></span>
+  </a>
+  <% }) %>
+</div>
+<div id="find-none" class="tile empty" <%= found ? 'hidden' : '' %>>No client matches that.</div>
 <% } else { %>
 <div class="stack" style="gap:8px">
   <form class="find" method="get" action="/admin/spend" role="search" data-find="#ships">
@@ -95,7 +120,7 @@
   <% kinds.forEach((k) => { %><div><div class="row between b" style="flex-wrap:nowrap"><span><%= k.kind %></span><span class="nowrap"><%= money(k.total, cur) %></span></div><div class="bar"><i style="width:<%= k.pct %>%"></i></div></div><% }) %>
 </div>
 <details class="fold" data-fold="cost-help"><summary><span class="fold-arrow"><%- icon('down', 18, 2.4) %></span><span class="grow">How it is counted</span></summary>
-  <div class="fold-body stack"><p class="hint">The total is the first trip, every invoice, any cost you add and the broker commission. The commission is a percentage of what each watch is worth: change it on the shipment, for all watches or for one. An invoice in another currency is counted at your rate below.</p><p class="hint">This is the same total as on the shipment, on Home and on each client's page.</p></div></details>
+  <div class="fold-body stack"><p class="hint">The total is the first trip, every invoice, any cost you add and the broker commission. The broker gets a fixed amount for a watch under <%= money(BROKER_LINE, cur) %> and a percentage of its worth from there up: change it on the shipment, for all watches or for one. An invoice in another currency is counted at your rate below.</p><p class="hint">This is the same total as on the shipment, on Home and on each client's page.</p></div></details>
 <details class="fold" data-fold="cost-rates"><summary><span class="fold-arrow"><%- icon('down', 18, 2.4) %></span><span class="grow">Currency rates</span></summary>
   <div class="fold-body"><form class="stack" method="post" action="/admin/spend/rates">
     <p class="hint">What one unit is worth in <%= cur %>.</p>

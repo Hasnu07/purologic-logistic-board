@@ -264,6 +264,13 @@ function code39(text, height = 56) {
 // The name of the app itself. The company name in the settings is the sender printed on labels.
 const APP_NAME = 'PuroLogic';
 // A rate as people write it: 0.009 is "0.9".
+const { BROKER_LINE } = require('./calc');
+// The broker's pay on a shipment in a few words (wants the calculation and the currency).
+const brokerText = (calc, cur) => {
+  const p = pct(calc.commission_rate) + '% of ', line = money(BROKER_LINE, cur);
+  if (calc.watch_commissions) return 'Set watch by watch';
+  return calc.commission_small === null ? p + 'what the watches are worth' : money(calc.commission_small, cur) + ' for a watch under ' + line + ', ' + p + 'the others';
+};
 const pct = (rate) => String(Math.round(Number(rate || 0) * 1e5) / 1e3);
 // The name to greet someone by. "M. Alvarez" has no first name to use, so all of it is said.
 const hello = (name) => { const first = String(name || '').trim().split(/\s+/)[0]; return /^.\.?$/.test(first) ? String(name).trim() : first; };
@@ -284,7 +291,7 @@ module.exports = {
   STATUSES, ALL_STATUSES, LEGACY_STATUSES, CLOSED, isClosed, chipClass, toneClass, isMoving, needsAttention, avClass, fmtDay, stepOf, NEXT_STATUS,
   ACCEPTED, RECEIVED, INSPECTING, PACKING, IN_ROUTE, DELIVERED, seesInspection, isAwaiting, fmtReceived, OLD_RECEIVED, INSPECTION_TAG, say, STEPS, stepIndex, AWAIT_CONF, CONFIRMED, DECLINED, accState,
   STEP, needsApproval, QUOTE_NONE, QUOTE_SENT, QUOTE_OK, QUOTE_NO, QUOTE_LABEL, quoteLabel, quoteChip, isBillable, priceHeld, courierNote, clientNote, sayYou, sayShared, EXPENSE_KINDS, EXPENSE_KINDS_ALL, DOC_TYPES, stops, PAY_METHODS,
-  quoteRates, quoteFor, quotesOn,
+  BROKER_LINE, brokerText, quoteRates, quoteFor, quotesOn,
   STD_ACCESSORIES, BRANDS, BRAND_ACCESSORIES, accessoriesFor, CONDITIONS, PAID_FROM, COURIERS, CURRENCIES, ROLE_LABEL, NO_LOGIN, noLogin, userState,
   money, fmtDate, fmtTime, fmtDT, toLocalInput, dur, fileSize, initials, route, icon, code39
 };

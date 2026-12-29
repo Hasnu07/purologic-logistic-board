@@ -1,0 +1,34 @@
+<%# What one client's watches cost us, on every shipment they are on. Admins only; of a shared shipment only this client's part. %>
+<% const editLink = (id) => '/admin/spend?client=' + who.id + '&edit=' + id + '#ship-' + id; %>
+<nav class="crumbs" aria-label="Breadcrumb"><a href="/admin/spend?by=client">Costs by client</a><%- icon('right', 16, 2.2) %><span><%= who.name %></span></nav>
+<div class="head">
+  <div><h1><%= who.name %></h1><p class="sub"><span class="no"><%= who.no %></span>, <%= who.count %> <%= who.count === 1 ? 'watch' : 'watches' %> on <%= who.ships.length %> <%= who.ships.length === 1 ? 'shipment' : 'shipments' %>. Clients never see this page.</p></div>
+  <div class="row"><a class="btn" href="/admin/clients/<%= who.id %>">Open the client</a><% if (who.ships.length === 1 && who.count && !editing) { %><a class="btn btn-primary" href="<%= editLink(who.ships[0].ship.id) %>"><%- icon('pencil', 16, 2) %>Edit</a><% } %></div>
+</div>
+<div class="tiles">
+  <div class="tile tile-teal t1"><div class="t-label">Their watches cost you</div><div class="t-num"><%= money(who.spent, cur) %></div></div>
+  <div class="tile t1"><div class="t-label">They pay you</div><div class="t-num"><%= who.charged ? money(who.charged, cur) : 'No price yet' %></div><% if (who.charged && who.unpriced) { %><div class="t-note"><%= who.unpriced %> <%= who.unpriced === 1 ? 'shipment has' : 'shipments have' %> no agreed price yet</div><% } %></div>
+  <div class="tile t1"><div class="t-label"><%= who.charged && who.profit < 0 ? 'You lost' : 'You made' %></div><div class="t-num"><%= who.charged ? money(Math.abs(who.profit), cur) : '—' %></div><div class="t-note"><%= !who.charged ? 'type what they pay to see it' : who.unpriced ? 'after all their costs' : '' %></div></div>
+  <div class="tile <%= who.owed > 0 ? 'tile-amber' : '' %> t1"><div class="t-label">They still owe you</div><div class="t-num"><%= money(Math.max(0, who.owed), cur) %></div></div>
+</div>
+
+<% who.ships.forEach((x, i) => { const s = x.ship, c = x.cost, shared = s.owners.length > 1; %>
+<details class="fold" id="ship-<%= s.id %>" <%= i < 2 || editing === s.id ? 'open' : '' %>>
+  <summary><span class="fold-arrow"><%- icon('down', 18, 2.4) %></span>
+    <span class="grow"><span class="row" style="gap:4px 10px"><span style="font-size:18px"><%= s.shipment_no %></span><span class="<%= chipClass(s.status) %>"><%= say(s.status) %></span></span>
+      <span class="small muted" style="display:block;font-weight:500;margin-top:3px"><%= x.watches.length %> <%= x.watches.length === 1 ? 'watch' : 'watches' %><%= shared ? ', shared with other clients' : '' %></span></span>
+    <span class="nowrap" style="font-size:18px"><%= money(c ? c.total : 0, cur) %></span></summary>
+  <div class="fold-body stack">
+    <% if (editing === s.id) { %><%- include('./clientedit', { who, x }) %><% } else { %>
+    <% if (c && c.total) { %><dl class="facts"><% x.parts.forEach((p) => { %><div><dt><%= p.kind %></dt><dd><%= money(p.total, cur) %></dd></div><% }) %></dl><% } else { %><p class="muted">No costs on this shipment yet.</p><% } %>
+    <div class="row"><% if (x.watches.length) { %><a class="btn btn-sm btn-primary" href="<%= editLink(s.id) %>"><%- icon('pencil', 14, 2.2) %>Edit</a><% } %><a class="btn btn-sm" href="/admin/spend?open=<%= s.id %>">Change trips and invoices</a></div>
+    <div><% x.watches.forEach((w) => { %>
+      <div class="costline"><span class="grow" style="flex:1 1 180px"><span class="b"><%= [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' ') %></span><span class="small muted" style="display:block"><%= [w.watch_no, w.reference].filter(Boolean).join(', ') %></span></span><span class="b nowrap"><%= money(w.share, cur) %></span></div><% }) %></div>
+    <div class="cc-sum">
+      <% if (x.price === null) { %><span class="muted">No price for them yet</span><% } else { %><span>They pay <b><%= money(x.price, cur) %></b><%= x.billable ? '' : ', not agreed yet' %></span><% } %>
+      <% if (x.billable) { %><span><%= x.made < 0 ? 'You lost' : 'You made' %> <b class="<%= x.made < 0 ? 'made-lost' : 'made-won' %>"><%= money(Math.abs(x.made), cur) %></b></span><% } %>
+    </div>
+    <% } %>
+  </div>
+</details>
+<% }) %>

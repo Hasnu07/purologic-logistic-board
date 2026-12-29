@@ -1,35 +1,37 @@
 <%
-  // What we pay the broker on one shipment, watch by watch (wants ship, costs, back). Admins only: clients never see it.
-  const list = costs.clients.flatMap((c) => c.watches.map((w) => ({ ...w, who: c.name })));
-  const sum = costs.clients.reduce((a, c) => a + c.commission, 0), all = pct(costs.calc.commission_rate);
+  // What we pay the broker on one shipment (wants ship, costs, back). A fixed amount for a watch under the line, a
+  // percentage of its worth from it. Admins only: clients never see it.
+  const list = costs.clients.flatMap((c) => c.watches.map((w) => ({ ...w, who: c.name }))), sum = costs.clients.reduce((a, c) => a + c.commission, 0);
+  const small = costs.calc.commission_small, none = !costs.calc.commission_rate && !small && !costs.calc.watch_commissions, box = { rate: pct(costs.calc.commission_rate), small: small === null ? '' : small };
+  const waiting = small === null ? list.filter((w) => w.price_usd < BROKER_LINE && w.commission_fixed === null).length : 0;
+  const same = !costs.calc.watch_commissions, tuck = list.length > 3 && same; // all alike: the long list waits behind one press
 %>
 <section class="tile stack" id="broker">
   <div class="row between" style="align-items:flex-start;flex-wrap:nowrap">
-    <div><h2>Broker commission</h2><p class="hint" style="margin-top:4px">What we pay the broker, as a part of what each watch is worth. It counts as a cost. Only admins see it.</p></div>
+    <div><h2>Broker commission</h2><p class="hint" style="margin-top:4px">What we pay the broker. It counts as a cost. Only admins see it.</p></div>
     <div class="t-num nowrap" style="margin:0" data-broker-total><%= money(sum, cur) %></div>
   </div>
-  <form class="stack" method="post" action="/admin/shipments/<%= ship.id %>/commission" data-broker="<%= cur %>" style="gap:14px">
+  <form class="stack" method="post" action="/admin/shipments/<%= ship.id %>/commission" data-broker="<%= cur %>" data-line="<%= BROKER_LINE %>" data-all="<%= box.rate %>" data-small="<%= box.small %>" style="gap:14px">
     <% if (back) { %><input type="hidden" name="back" value="<%= back %>"><% } %>
-    <div class="note note-plain row" style="align-items:flex-end">
-      <div style="flex:0 1 170px"><label class="lb" for="bk-all">For all watches, %</label><input id="bk-all" name="pct_all" class="in" type="number" min="0" max="100" step="0.001" value="<%= all %>" required></div>
-      <button type="button" class="btn" data-broker-all>Put it on every watch</button>
-    </div>
-    <% const same = list.every((w) => w.commission_fixed === null && w.commission_rate === null), tuck = list.length > 3 && same; // all alike: the long list waits behind one press %>
-    <% if (tuck) { %><details class="movewho" id="broker-each"><summary><span class="fold-arrow"><%- icon('down', 16, 2.4) %></span>See or change it watch by watch</summary><% } %>
-    <div class="broker">
-      <div class="broker-h" aria-hidden="true"><span>Watch</span><span>Worth</span><span>Percent</span><span>Amount, <%= cur %></span><span></span></div>
-      <% list.forEach((w) => { const mode = w.commission_fixed !== null && w.commission_fixed !== undefined ? 'fixed' : w.commission_rate !== null && w.commission_rate !== undefined ? 'rate' : 'same', name = [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' '); %>
-      <div class="broker-r" data-worth="<%= w.price_usd %>">
-        <input type="hidden" name="mode_<%= w.id %>" value="<%= mode %>">
-        <span class="broker-w"><b><%= name %></b><small><%= [w.watch_no, w.serial, costs.clients.length > 1 ? w.who : ''].filter(Boolean).join(', ') %></small></span>
-        <span class="broker-v"><%= w.price_usd ? money(w.price_usd, cur) : 'No value yet' %></span>
-        <label><span class="broker-l">Percent</span><input class="in" name="rate_<%= w.id %>" type="number" min="0" max="100" step="any" inputmode="decimal" aria-label="Percent for <%= name %>" value="<%= mode === 'fixed' ? (w.price_usd ? pct(w.commission_usd / w.price_usd) : '') : mode === 'rate' ? pct(w.commission_rate) : all %>"></label>
-        <label><span class="broker-l">Amount, <%= cur %></span><input class="in" name="fixed_<%= w.id %>" type="number" min="0" step="any" inputmode="decimal" aria-label="Amount for <%= name %>" value="<%= mode === 'fixed' ? w.commission_fixed : w.commission_usd %>"></label>
-        <button type="button" class="linkish small" data-broker-same <%= mode === 'same' ? 'hidden' : '' %>>Same as all</button>
+    <label class="check"><input type="checkbox" name="none" value="1" <%= none ? 'checked' : '' %> data-bk-none>No broker on this shipment</label>
+    <div class="stack" data-bk-on style="gap:14px" <%= none ? 'hidden' : '' %>>
+      <% if (waiting && !none) { %><div class="note note-amber"><div><span class="t"><%= waiting %> <%= waiting === 1 ? 'watch is' : 'watches are' %> under <%= money(BROKER_LINE, cur) %></span><div class="s">Type the amount you pay the broker for each. Until then <%= waiting === 1 ? 'it is' : 'they are' %> counted at <%= box.rate %>%.</div></div></div><% } %>
+      <div class="note note-plain" style="display:block"><%- include('./brokerset', { id: 'bk', rateName: 'pct_all', smallName: 'small_all', rate: costs.calc.commission_rate, small }) %></div>
+      <% if (tuck) { %><details class="movewho" id="broker-each"><summary><span class="fold-arrow"><%- icon('down', 16, 2.4) %></span>See or change it watch by watch</summary><% } %>
+      <div class="broker bkset">
+        <div class="broker-h" aria-hidden="true"><span>Watch</span><span>Worth</span><span>Broker gets</span><span>That is</span><span></span></div>
+        <% list.forEach((w) => { const name = [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' '), big = w.price_usd >= BROKER_LINE, own = (big ? w.commission_rate : w.commission_fixed) !== null; %>
+        <div class="broker-r" data-worth="<%= w.price_usd %>">
+          <span class="broker-w"><b><%= name %></b><small><%= [w.watch_no, w.serial, costs.clients.length > 1 ? w.who : ''].filter(Boolean).join(', ') %></small></span>
+          <span class="broker-v"><%= w.price_usd ? money(w.price_usd, cur) : 'No value yet' %></span>
+          <%- include('./brokerget', { w, worth: w.price_usd, name, box }) %>
+          <b class="nowrap" data-bk-amount><%= money(w.commission_usd, cur) %></b>
+          <button type="button" class="linkish small" data-broker-same <%= own ? '' : 'hidden' %>>Same as all</button>
+        </div>
+        <% }) %>
       </div>
-      <% }) %>
+      <% if (tuck) { %></details><% } %>
     </div>
-    <% if (tuck) { %></details><% } %>
-    <div class="row"><button class="btn btn-primary">Save the commission</button><span class="small muted" data-broker-note aria-live="polite"></span></div>
+    <div class="row"><button class="btn btn-primary">Save the commission</button><button type="button" class="btn" data-broker-all <%= none ? 'hidden' : '' %>>Same for every watch</button><span class="small muted" data-broker-note aria-live="polite"></span></div>
   </form>
 </section>

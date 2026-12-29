@@ -1,6 +1,9 @@
 // Pure calculation engine for multi-leg, multi-currency, multi-client watch shipments.
 // Handles proportional value allocation, per-line FX conversion, invoice validation, and rounding.
 
+// What a watch is worth where the broker’s pay goes from a fixed amount to a percentage. A watch of exactly this gets the percentage.
+const BROKER_LINE = 40000;
+
 function round2(n) {
   const num = Number(n || 0);
   if (!Number.isFinite(num)) return 0;
@@ -72,6 +75,9 @@ function calculateShipment({
     ? Number(shipment.commission_rate)
     : rateDefault;
 
+  const commSmall = shipment.commission_small_usd ?? null;
+  let ownCommissions = 0;
+
   const warnings = [];
   const leg1Pending = shipment.leg1_usd === null || shipment.leg1_usd === undefined || shipment.leg1_usd === '';
   const leg1Usd = leg1Pending ? 0 : round2(shipment.leg1_usd);
@@ -101,8 +107,12 @@ function calculateShipment({
     }
     const c = clientMap.get(cid);
     const price = round2(w.price_usd ?? w.value ?? 0);
-    // A watch can have its own commission: a fixed amount, or its own rate. Otherwise it follows the shipment.
-    const wComm = round2(w.commission_fixed_usd ?? price * (w.commission_rate ?? commRate));
+    // The broker gets a fixed amount for a watch under BROKER_LINE and a percentage of its worth from there up, each set for
+    // the shipment or for the one watch. While no amount was typed for the cheaper ones they are counted by percentage.
+    const big = price >= BROKER_LINE, fixedOwn = big ? null : w.commission_fixed_usd ?? null, rateOwn = w.commission_rate ?? null;
+    const fixed = big ? null : fixedOwn ?? (rateOwn === null ? commSmall : null);
+    const wComm = round2(fixed ?? price * (rateOwn ?? commRate));
+    if (fixedOwn !== null || rateOwn !== null) ownCommissions++;
     c.watches.push({ ...w, price_usd: price, commission_usd: wComm });
     c.watch_value = round2(c.watch_value + price);
     c.commission_usd = round2(c.commission_usd + wComm);
@@ -274,7 +284,8 @@ function calculateShipment({
 
   return {
     commission_rate: commRate,
-    watch_commissions: watches.filter((w) => (w.commission_rate ?? w.commission_fixed_usd ?? null) !== null).length,
+    commission_small: shipment.commission_small ?? null,
+    watch_commissions: ownCommissions,
     fx_eur_to_usd: fxDefault,
     leg1_pending: leg1Pending,
     leg1_usd: leg1Usd,
@@ -293,6 +304,7 @@ function calculateShipment({
 }
 
 module.exports = {
+  BROKER_LINE,
   round2,
   convertAmount,
   resolveFxRate,

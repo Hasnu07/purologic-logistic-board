@@ -1,0 +1,19 @@
+<%# Edit one client's watches on one shipment, from their costs page (wants who, x). Only their watches; admins only. %>
+<% const s = x.ship, fixed = s.quote_status === QUOTE_OK, calc = s.costs.calc, box = { rate: pct(calc.commission_rate), small: calc.commission_small === null ? '' : calc.commission_small }, val = (v) => (v === null || v === undefined ? '' : v); %>
+<form class="stack" method="post" action="/admin/spend/client/<%= who.id %>/<%= s.id %>" data-broker="<%= cur %>" data-line="<%= BROKER_LINE %>" data-all="<%= box.rate %>" data-small="<%= box.small %>">
+  <p class="hint" style="margin:0">The broker gets a fixed amount for a watch under <%= money(BROKER_LINE, cur) %>, and a percentage from there up. <%= who.name %> sees what a watch is worth, never the broker or your costs.</p>
+  <% if (fixed) { %><div class="note note-plain"><div><span class="t">The price is approved, so it is locked</span><div class="s"><a class="b" href="/admin/shipments/<%= s.id %>#price">Reopen the price</a> first if it has to change. You can still change the rest.</div></div></div><% } %>
+  <div class="broker cedit">
+    <div class="broker-h" aria-hidden="true"><span>Watch</span><span>Worth, <%= cur %></span><span>Broker gets</span><span>They pay, <%= cur %></span></div>
+    <% x.watches.forEach((w) => { const name = [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' '), own = (w.value >= BROKER_LINE ? w.commission_rate : w.commission_fixed) !== null; %>
+    <div class="broker-r">
+      <span class="broker-w"><b><%= name %></b><small><%= w.watch_no %>, costs you <%= money(w.share, cur) %></small></span>
+      <label><span class="broker-l">Worth, <%= cur %></span><input class="in" name="value_<%= w.id %>" type="number" min="0" step="any" inputmode="decimal" aria-label="What <%= name %> is worth" value="<%= val(w.value) %>"></label>
+      <span class="cedit-b"><%- include('./brokerget', { w, worth: w.value, name, box }) %><button type="button" class="linkish small" data-broker-same <%= own ? '' : 'hidden' %>>Same as the box</button></span>
+      <label><span class="broker-l">They pay, <%= cur %></span><input class="in" name="price_<%= w.id %>" type="number" min="0" step="any" inputmode="decimal" placeholder="No price" aria-label="<%= who.name %> pays for <%= name %>" value="<%= val(w.price) %>" <%= fixed ? 'disabled' : '' %>></label>
+    </div>
+    <% }) %>
+  </div>
+  <% if (!fixed) { %><p class="hint" style="margin:0"><%= s.quote_status === QUOTE_SENT ? 'The price is with the client now. If you change it, send it to them again.' : priceHeld(s) ? 'They see a new price only after you send it to them.' : 'This shipment is already packed or on its way, so they see a new price as soon as you save.' %></p><% } %>
+  <div class="row"><button class="btn btn-primary">Save</button><a class="btn" href="/admin/spend?client=<%= who.id %>#ship-<%= s.id %>">Cancel</a></div>
+</form>

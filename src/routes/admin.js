@@ -371,7 +371,8 @@ r.post('/shipments', editor, (req, res) => {
   // A cost typed here is the price for the whole box, kept as a line of its own so the total always adds up from its lines.
   db.prepare('UPDATE shipments SET courier = ?, awb = ?, price_extra = ?, price_extra_label = ?, paid_from = ? WHERE id = ?')
     .run(v.courier, v.awb, cost, cost === null ? '' : 'Shipping', cost === null ? '' : v.paid_from, id);
-  const rate = req.user.role === 'admin' ? ratePct(req.body.commission_pct) : null;
+  const rate = req.user.role === 'admin' ? slideRate(req.body.commission_pct) : null, small = num(req.body.commission_small);
+  if (req.user.role === 'admin' && req.body.commission_small !== undefined && !wrong(small)) db.prepare('UPDATE shipments SET commission_small = ? WHERE id = ?').run(small, id);
   if (rate !== null && !Number.isNaN(rate)) db.prepare('UPDATE shipments SET commission_rate = ? WHERE id = ?').run(rate, id);
   D.syncShipmentCost(id);
   if (v.request_id) {
@@ -821,25 +822,28 @@ r.post('/shipments/:id/calc-settings', admin, (req, res, next) => {
   res.redirect(s(req.body.back) === 'costs' ? costBack(req, sh.id) : `/admin/shipments/${sh.id}#calc`);
 });
 
-// What we pay the broker, as a percentage of each watch's value: one for the whole shipment, and where a watch differs,
-// its own percentage or a fixed amount. A watch marked "same" follows the shipment.
-const ratePct = (v) => { const n = num(v); return n === null ? null : n >= 0 && n <= 100 ? n / 100 : NaN; };
+// What we pay the broker: a fixed amount for a watch under F.BROKER_LINE, from there up a percentage of its worth on the
+// slider, 0.1 to 1. Both are set for the whole shipment, and again on a watch that differs. A watch marked "same" follows the shipment.
+const slideRate = (v) => { const n = num(v); return n === null ? null : n >= 0.0999 && n <= 1.0001 ? n / 100 : NaN; };
+// [rate, amount] of one watch from a form, by what it is worth. Not on the form: as it was.
+const brokerOf = (body, w, worth) => {
+  const mode = s(body['mode_' + w.id]);
+  if (!mode) return [w.commission_rate, w.commission_fixed];
+  if (mode === 'same') return [null, null];
+  return (worth || 0) >= F.BROKER_LINE ? [slideRate(body['rate_' + w.id]), null] : [null, num(body['fixed_' + w.id])];
+};
+const wrong = (v) => Number.isNaN(v) || (v !== null && v !== undefined && v < 0);
 r.post('/shipments/:id/commission', admin, (req, res, next) => {
   const sh = getShipment(req);
   if (!sh) return next();
   const back = s(req.body.back) === 'costs' ? `/admin/spend?open=${sh.id}#broker` : `/admin/shipments/${sh.id}#broker`;
-  const all = ratePct(req.body.pct_all), rows = [];
-  let bad = all === null || Number.isNaN(all);
-  for (const w of D.watchesOf(sh.id)) {
-    const mode = s(req.body['mode_' + w.id]);
-    if (!['same', 'rate', 'fixed'].includes(mode)) continue; // not on the form: left as it is
-    const rate = mode === 'rate' ? ratePct(req.body['rate_' + w.id]) : null, fixed = mode === 'fixed' ? num(req.body['fixed_' + w.id]) : null;
-    if (Number.isNaN(rate) || Number.isNaN(fixed) || (fixed !== null && fixed < 0)) bad = true;
-    rows.push([rate, fixed, w.id]);
+  const none = s(req.body.none) === '1', all = none ? 0 : slideRate(req.body.pct_all), small = none ? 0 : num(req.body.small_all);
+  const rows = D.watchesOf(sh.id).map((w) => [...(none ? [null, null] : brokerOf(req.body, w, w.value)), w.id]);
+  if (all === null || wrong(all) || wrong(small) || rows.some((x) => wrong(x[0]) || wrong(x[1]))) {
+    res.flash('An amount has to be 0 or more, and the slider between 0.1% and 1%. Nothing was changed.', 'err'); return res.redirect(back);
   }
-  if (bad) { res.flash('A percentage has to be between 0 and 100, and an amount 0 or more. Nothing was changed.', 'err'); return res.redirect(back); }
   D.tx(() => {
-    db.prepare('UPDATE shipments SET commission_rate = ? WHERE id = ?').run(all, sh.id);
+    db.prepare('UPDATE shipments SET commission_rate = ?, commission_small = ? WHERE id = ?').run(all, small, sh.id);
     for (const row of rows) db.prepare('UPDATE watches SET commission_rate = ?, commission_fixed = ? WHERE id = ?').run(...row);
   });
   const c = D.shipmentCosts(sh.id);
@@ -1251,6 +1255,25 @@ r.post('/shipments/:id/owner', admin, (req, res, next) => {
 
 // ---------- what shipments cost us (admin) ----------
 // Every figure here is D.shipmentCosts: the same total as on the shipment, the overview, the Money page and the client's page.
+// Every client with what their watches cost us, shipment by shipment, from the rows of the Costs page. Totals are D.clientTotals,
+// the same figures as under Client payments.
+function costsByClient(ships) {
+  const totals = D.clientTotals(), prices = D.partsByClient(), people = new Map();
+  for (const ship of ships) for (const o of ship.owners) {
+    if (!people.has(o.id)) people.set(o.id, { id: o.id, name: o.name || 'No client', no: o.no, ships: [], count: 0 });
+    const p = people.get(o.id), part = (prices.get(o.id) || new Map()).get(ship.id), c = o.cost;
+    const price = part && part.cost !== null && part.cost !== undefined ? part.cost : null, billable = F.isBillable({ ...ship, cost: price });
+    p.ships.push({ ship, watches: o.watches, cost: c, price, billable, made: (price || 0) - (c ? c.total : 0),
+      parts: c ? [['First trip', c.leg1], ['Import', c.import], ['Export', c.export], ['Other costs', c.other], ['Broker commission', c.commission]].filter((x) => x[1]).map(([kind, total]) => ({ kind, total })) : [] });
+    p.count += o.watches.length;
+  }
+  for (const p of people.values()) {
+    p.spent = totals.spent.get(p.id) || 0; p.charged = totals.charged.get(p.id) || 0; p.profit = p.charged - p.spent;
+    p.owed = p.charged - (totals.paid.get(p.id) || 0); p.unpriced = p.ships.filter((x) => !x.billable).length;
+    p.find = [p.name, p.no, ...p.ships.flatMap((x) => [x.ship.shipment_no, ...x.watches.flatMap((w) => [w.watch_no, w.stock_no, w.brand === 'Other' ? '' : w.brand, w.watch, w.reference, w.serial])])].filter(Boolean).join(' ').toLowerCase();
+  }
+  return [...people.values()].sort((a, b) => b.spent - a.spent || a.name.localeCompare(b.name));
+}
 r.get('/spend', admin, (req, res) => {
   const q = s(req.query.q).slice(0, 80);
   // The same place typed with other capitals is one place.
@@ -1288,8 +1311,15 @@ r.get('/spend', admin, (req, res) => {
   // A press opens one shipment on a page of its own; so does a search that leaves exactly one.
   const open = ships.find((x) => x.id === Number(req.query.open)) || (words.length && hits.length === 1 && req.query.open !== '0' ? hits[0] : null);
   const at = open ? ships.indexOf(open) : -1;
+  // The same costs, read client by client. A press opens one client; so does a search that leaves exactly one.
+  const byClient = !open && (req.query.by === 'client' || !!Number(req.query.client));
+  const people = byClient ? costsByClient(ships) : [];
+  for (const p of people) p.hit = words.every((w) => p.find.includes(w));
+  const found = people.filter((p) => p.hit);
+  const who = people.find((p) => p.id === Number(req.query.client)) || (words.length && found.length === 1 ? found[0] : null);
+  if (byClient && Number(req.query.client) && !who) return res.redirect('/admin/spend?by=client');
   const kinds = [];
-  for (const e of (open ? [open] : hits).flatMap((x) => x.costs.items)) {
+  for (const e of who ? who.ships.flatMap((x) => x.parts.map((p) => ({ kind: p.kind, amount: p.total }))) : (open ? [open] : byClient ? ships : hits).flatMap((x) => x.costs.items)) {
     const k = kinds.find((y) => y.kind === e.kind) || kinds[kinds.push({ kind: e.kind, n: 0, total: 0 }) - 1];
     k.n++; k.total += e.amount;
   }
@@ -1297,11 +1327,40 @@ r.get('/spend', admin, (req, res) => {
   const all = sum(kinds, (k) => k.total);
   for (const k of kinds) k.pct = all ? Math.round((k.total / all) * 100) : 0;
   const total = sum(ships, (x) => x.costs.total), paid = sum(ships, (x) => x.costs.paid);
-  res.render('admin/spend', { title: open ? 'Costs of ' + open.shipment_no : 'Costs', nav: 'spend', q, loc, show, places, rows, hits: hits.length, open, kinds, labels: costLabels(), rates: rates(),
+  res.render('admin/spend', { title: open ? 'Costs of ' + open.shipment_no : who ? 'Costs of ' + who.name : 'Costs', nav: 'spend', q, byClient, people, found: found.length, who, editing: who ? (who.ships.find((x) => x.ship.id === Number(req.query.edit) && x.watches.length) || { ship: { id: 0 } }).ship.id : 0, peopleCount: new Set(ships.flatMap((x) => x.owners.map((o) => o.id))).size, loc, show, places, rows, hits: hits.length, open, kinds, labels: costLabels(), rates: rates(),
     bill: open ? D.shipmentMoney(open.id, { expenses: true }) : null,
     newer: at > 0 ? ships[at - 1] : null, older: at >= 0 ? ships[at + 1] || null : null,
     clients: db.prepare("SELECT id, name, number FROM users WHERE role = 'client' ORDER BY name COLLATE NOCASE").all(),
     totals: { total, paid, left: total - paid, ships: ships.length, topay: ships.filter((x) => x.costs.unpaid).length, nofile: ships.filter((x) => x.costs.noFile).length } });
+});
+
+// Edit on a client's costs page: what their own watches on one shipment are worth, what the broker gets, and what they pay.
+// Watches of anyone else in the box are never touched. All or nothing.
+r.post('/spend/client/:uid/:id', admin, (req, res, next) => {
+  const sh = getShipment(req), uid = Number(req.params.uid);
+  const mine = sh ? D.watchesOf(sh.id).filter((w) => w.owner_id === uid) : [];
+  if (!mine.length) return next();
+  const back = `/admin/spend?client=${uid}`, fixed = sh.quote_status === F.QUOTE_OK, rows = [];
+  let bad = false, repriced = false;
+  for (const w of mine) {
+    const has = (k) => req.body[k + w.id] !== undefined, n = (k) => num(req.body[k + w.id]);
+    const value = has('value_') ? n('value_') : w.value, price = !fixed && has('price_') ? n('price_') : w.price;
+    const [rate, amount] = brokerOf(req.body, w, value);
+    if ([value, price, rate, amount].some(wrong)) bad = true;
+    if ((price ?? null) !== (w.price ?? null)) repriced = true;
+    rows.push([value ?? null, price ?? null, rate ?? null, amount ?? null, w.id]);
+  }
+  if (bad) { res.flash('Type numbers of 0 or more. Nothing was changed.', 'err'); return res.redirect(`${back}&edit=${sh.id}#ship-${sh.id}`); }
+  D.tx(() => {
+    for (const row of rows) db.prepare('UPDATE watches SET value = ?, price = ?, commission_rate = ?, commission_fixed = ? WHERE id = ?').run(...row);
+    if (!repriced) return;
+    D.syncShipmentCost(sh.id);
+    // A changed price pulls back a quote that was out with the client, as on the shipment itself.
+    if (sh.quote_status === F.QUOTE_SENT || sh.quote_status === F.QUOTE_NO) db.prepare("UPDATE shipments SET quote_status = 'none', quote_sent_at = NULL WHERE id = ?").run(sh.id);
+  });
+  const c = D.shipmentCosts(sh.id).clients.find((x) => x.id === uid);
+  res.flash(`Saved. ${mine[0].owner_name}\u2019s ${mine.length === 1 ? 'watch' : 'watches'} on ${sh.shipment_no} cost you ${F.money(c ? c.total : 0, res.locals.cur)}.`);
+  res.redirect(`${back}#ship-${sh.id}`);
 });
 
 // ---------- costs (admin) ----------
@@ -1658,7 +1717,9 @@ r.post('/settings', admin, (req, res) => {
   if (req.body.receiving_address !== undefined) D.setSetting('receiving_address', s(req.body.receiving_address).slice(0, 400));
   const fxEur = num(req.body.fx_eur_to_usd);
   if (fxEur !== null && fxEur > 0) D.setSetting('fx_eur_to_usd', String(fxEur));
-  const usual = ratePct(req.body.commission_rate_default_pct), was = Number(D.getSettings().commission_rate_default);
+  const usualSmall = num(req.body.commission_small_default);
+  if (req.body.commission_small_default !== undefined && !wrong(usualSmall)) D.setSetting('commission_small_default', usualSmall === null ? '' : String(usualSmall));
+  const usual = slideRate(req.body.commission_rate_default_pct), was = Number(D.getSettings().commission_rate_default);
   if (usual !== null && !Number.isNaN(usual) && usual !== was) {
     // The new percentage is for shipments made from now on: the ones that followed the old one keep it. A shipment with
     // a commission typed as a cost of its own has no automatic one, and stays that way.
