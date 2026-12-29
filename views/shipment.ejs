@@ -113,16 +113,16 @@
           </div>
           <div class="kv" style="font-size:18px;gap:12px">
             <span>Our cost</span>
-            <b style="color:#d84f00"><%= money(calc.actual_shipment_cost || 0, cur) %></b>
+            <b style="color:var(--color-cost-our)"><%= money(calc.actual_shipment_cost || 0, cur) %></b>
           </div>
           <div class="kv" style="font-size:18px;gap:12px">
             <span>Commission</span>
             <b><%= money(calc.total_commission || 0, cur) %></b>
           </div>
-          <hr style="border:none;border-top:1px solid #ddd;margin:8px 0">
+          <hr style="border:none;border-top:1px solid var(--color-border-light);margin:8px 0">
           <div class="kv" style="font-size:20px;gap:12px;font-weight:600">
             <span>Client pays</span>
-            <b style="color:#0a7f38"><%= money(calc.total_cost || 0, cur) %></b>
+            <b style="color:var(--color-cost-pays)"><%= money(calc.total_cost || 0, cur) %></b>
           </div>
         <% } else { %>
           <p class="small muted">Set Leg 1 cost to calculate breakdown.</p>
@@ -133,7 +133,7 @@
       <section class="tile t1 stack" style="flex-basis:280px;padding:24px;gap:12px">
         <div class="b">Per-client breakdown</div>
         <% calc.clients.forEach((c, idx) => { %>
-          <div style="border-bottom:1px solid #eee;padding-bottom:12px">
+          <div style="border-bottom:1px solid var(--color-border-lighter);padding-bottom:12px">
             <div class="small b"><%= c.client_name %></div>
             <div class="kv" style="gap:8px;font-size:13px">
               <span>Watches</span><b><%= c.watches.length %></b>
@@ -147,8 +147,8 @@
             <div class="kv" style="gap:8px;font-size:13px">
               <span>Commission</span><b><%= money(c.commission_usd || 0, cur) %></b>
             </div>
-            <div class="kv" style="gap:8px;font-size:13px;border-top:1px solid #f0f0f0;padding-top:8px;margin-top:8px">
-              <span>Pays</span><b style="color:#0a7f38"><%= money((c.leg1_usd || 0) + (c.import_usd || 0) + (c.export_usd || 0) + (c.other_usd || 0) + (c.commission_usd || 0), cur) %></b>
+            <div class="kv" style="gap:8px;font-size:13px;border-top:1px solid var(--color-border-lighter);padding-top:8px;margin-top:8px">
+              <span>Pays</span><b style="color:var(--color-cost-pays)"><%= money((c.leg1_usd || 0) + (c.import_usd || 0) + (c.export_usd || 0) + (c.other_usd || 0) + (c.commission_usd || 0), cur) %></b>
             </div>
           </div>
         <% }); %>
@@ -157,7 +157,7 @@
     </div>
 
     <% if (calc && calc.warnings && calc.warnings.length) { %>
-    <div style="padding:16px;background:#fff3cd;border:1px solid #ffc107;border-radius:4px">
+    <div style="padding:16px;background:var(--color-warn-bg);border:1px solid var(--color-warn-border);border-radius:4px">
       <div class="b">Warnings</div>
       <ul style="margin:8px 0 0 20px">
         <% calc.warnings.forEach((w) => { %>
@@ -182,7 +182,7 @@
       const legDocs = docs.filter((d) => d.leg_id === leg.id);
       const legWatchCount = leg.watch_ids ? leg.watch_ids.length : 0;
     %>
-    <div style="padding:20px;background:#f9f9f9;border:1px solid #e0e0e0;border-radius:4px">
+    <div style="padding:20px;background:var(--color-bg-light);border:1px solid var(--color-border-light);border-radius:4px">
       <div class="row between" style="margin-bottom:16px">
         <div>
           <div class="b">Leg <%= leg.pos || legIdx + 1 %></div>
@@ -204,7 +204,7 @@
         <div class="small b" style="margin-bottom:8px">Invoices & documents</div>
         <div style="display:flex;flex-direction:column;gap:8px">
           <% legDocs.forEach((doc) => { %>
-            <div style="display:flex;align-items:center;justify-content:space-between;padding:8px;background:white;border:1px solid #ddd;border-radius:3px">
+            <div style="display:flex;align-items:center;justify-content:space-between;padding:8px;background:var(--card);border:1px solid var(--color-border-light);border-radius:3px">
               <div>
                 <div class="small"><b><%= doc.doc_type || 'Document' %></b></div>
                 <div class="small muted"><%= doc.name %></div>
@@ -213,7 +213,7 @@
                 <a href="/files/doc/<%= doc.id %>" class="small" target="_blank" rel="noopener">View</a>
                 <% if (canEdit) { %>
                   <form method="post" action="/docs/<%= doc.id %>/delete" style="display:inline" onsubmit="return confirm('Delete this document?')">
-                    <button class="small" style="background:none;border:none;color:#d84f00;cursor:pointer;padding:0">Delete</button>
+                    <button class="small" style="background:none;border:none;color:var(--color-cost-our);cursor:pointer;padding:0">Delete</button>
                   </form>
                 <% } %>
               </div>
@@ -224,7 +224,7 @@
       <% } %>
 
       <% if (canEdit) { %>
-      <form method="post" action="/admin/shipments/<%= sh.id %>/docs" enctype="multipart/form-data" style="display:flex;flex-direction:column;gap:10px;padding-top:12px;border-top:1px solid #ddd">
+      <form method="post" action="/admin/shipments/<%= sh.id %>/docs" enctype="multipart/form-data" style="display:flex;flex-direction:column;gap:10px;padding-top:12px;border-top:1px solid var(--color-border-light)">
         <input type="hidden" name="leg_id" value="<%= leg.id %>">
         <input type="hidden" name="all_watches" value="1">
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
