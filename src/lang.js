@@ -3,6 +3,21 @@
 // exactly what the page says; after changing a sentence on a client page, change it here as well.
 const TEXT = `
 {0} – PuroLogic | {0} – PuroLogic | {0} – PuroLogic | {0} – PuroLogic | {0} – PuroLogic
+Shipment {#0}, {1} for {2}. | Spedizione {#0}, {1} per {2}. | Sendung {#0}, {1} für {2}. | Envío {#0}, {1} para {2}. | Envoi {#0}, {1} pour {2}.
+Shipment {#0}, {1} | Spedizione {#0}, {1} | Sendung {#0}, {1} | Envío {#0}, {1} | Envoi {#0}, {1}
+Press a shipment to see your watches and how far they are. | Prema una spedizione per vedere i Suoi orologi e a che punto sono. | Drücken Sie auf eine Sendung, um Ihre Uhren und ihren Stand zu sehen. | Pulse un envío para ver sus relojes y en qué paso están. | Appuyez sur un envoi pour voir vos montres et où elles en sont.
+You will see it here as soon as it leaves. | Lo vedrà qui appena parte. | Sie sehen es hier, sobald sie unterwegs ist. | Lo verá aquí en cuanto salga. | Vous le verrez ici dès son départ.
+Not final yet | Non ancora definitivo | Noch nicht endgültig | Aún no es definitivo | Pas encore définitif
+Final | Definitivo | Endgültig | Definitivo | Définitif
+Insurance certificates, delivery receipts and other papers for you, grouped by shipment. | Certificati assicurativi, ricevute di consegna e altri documenti per Lei, per spedizione. | Versicherungsscheine, Empfangsbelege und andere Papiere für Sie, nach Sendung geordnet. | Certificados de seguro, recibos de entrega y otros papeles para usted, por envío. | Certificats d’assurance, reçus de livraison et autres papiers pour vous, par envoi.
+Papers for you appear here when we add them. | I documenti per Lei appaiono qui quando li aggiungiamo. | Papiere für Sie erscheinen hier, sobald wir sie hinzufügen. | Los papeles para usted aparecen aquí cuando los añadimos. | Les papiers pour vous apparaissent ici quand nous les ajoutons.
+See how far they are | Veda a che punto sono | Sehen, wie weit sie sind | Vea en qué paso están | Voir où elles en sont
+Your Home says it in one sentence. | La pagina iniziale lo dice in una frase. | Ihre Startseite sagt es in einem Satz. | Su inicio lo dice en una frase. | Votre accueil le dit en une phrase.
+Open the shipment to see each step and when it happened. | Apra la spedizione per vedere ogni passo e quando è avvenuto. | Öffnen Sie die Sendung, um jeden Schritt mit seiner Zeit zu sehen. | Abra el envío para ver cada paso y cuándo ocurrió. | Ouvrez l’envoi pour voir chaque étape et quand elle a eu lieu.
+Press Costs. A shipment shows its price once the charges are final. | Prema Costi. Una spedizione mostra il prezzo quando gli importi sono definitivi. | Drücken Sie auf Kosten. Eine Sendung zeigt ihren Preis, sobald die Beträge endgültig sind. | Pulse Costes. Un envío muestra su precio cuando los importes son definitivos. | Appuyez sur Coûts. Un envoi affiche son prix une fois les montants définitifs.
+The numbered steps show how far it is. Under Tracking you see when each step happened. | I passaggi numerati mostrano a che punto è. In Tracking vede quando è avvenuto ogni passo. | Die nummerierten Schritte zeigen, wie weit sie ist. Unter Verfolgung steht, wann jeder Schritt war. | Los pasos numerados muestran en qué punto está. En Seguimiento ve cuándo ocurrió cada paso. | Les étapes numérotées montrent où il en est. Sous Suivi, vous voyez quand chaque étape a eu lieu.
+A price appears once the charges are final. | Il prezzo appare quando gli importi sono definitivi. | Ein Preis erscheint, sobald die Beträge endgültig sind. | El precio aparece cuando los importes son definitivos. | Un prix apparaît une fois les montants définitifs.
+Shipment {#0} | Spedizione {#0} | Sendung {#0} | Envío {#0} | Envoi {#0}
 {#0} shipment | {#0} spedizione | {#0} Sendung | {#0} envío | {#0} envoi
 {#0} shipments | {#0} spedizioni | {#0} Sendungen | {#0} envíos | {#0} envois
 {#0} watch | {#0} orologio | {#0} Uhr | {#0} reloj | {#0} montre
@@ -273,7 +288,6 @@ You have not sent a request yet. Press | Non ha ancora inviato una richiesta. Pr
 to send one. | per inviarne una. | , um eine zu senden. | para enviar una. | pour en envoyer une.
 Nothing matches that search. | Nessun risultato per questa ricerca. | Zu dieser Suche gibt es nichts. | No hay resultados para esa búsqueda. | Aucun résultat pour cette recherche.
 Nothing here yet. | Ancora niente qui. | Hier ist noch nichts. | Aún no hay nada aquí. | Rien ici pour l’instant.
-Press a shipment to see its pictures, tracking and cost. | Prema una spedizione per vedere foto, tracking e costo. | Drücken Sie auf eine Sendung, um Bilder, Verfolgung und Kosten zu sehen. | Pulse un envío para ver sus fotos, seguimiento y coste. | Appuyez sur un envoi pour voir ses photos, son suivi et son coût.
 A request is what you send us. Once we have the watches it becomes a shipment with its own numbers. | La richiesta è ciò che ci invia Lei. Quando abbiamo gli orologi diventa una spedizione con i suoi numeri. | Eine Anfrage senden Sie an uns. Sobald die Uhren bei uns sind, wird daraus eine Sendung mit eigenen Nummern. | Una solicitud es lo que usted nos envía. Cuando tenemos los relojes, se convierte en un envío con sus propios números. | Une demande est ce que vous nous envoyez. Dès que nous avons les montres, elle devient un envoi avec ses propres numéros.
 You send them to us | Ce li spedisce Lei | Sie senden sie uns | Usted nos los envía | Vous nous les envoyez
 Waiting for us | In attesa di noi | Wartet auf uns | Esperándonos | En attente de notre part
@@ -372,7 +386,6 @@ Thank you, approved | Grazie, approvato | Danke, genehmigt | Gracias, aprobado |
 We are getting your shipment ready to pack. | Prepariamo la Sua spedizione per l’imballaggio. | Wir bereiten Ihre Sendung zum Verpacken vor. | Estamos preparando su envío para embalarlo. | Nous préparons votre envoi pour l’emballage.
 We are getting the shipment ready to pack. | Prepariamo la spedizione per l’imballaggio. | Wir bereiten die Sendung zum Verpacken vor. | Estamos preparando el envío para embalarlo. | Nous préparons l’envoi pour l’emballage.
 We are packing your shipment | Stiamo imballando la Sua spedizione | Wir verpacken Ihre Sendung | Estamos embalando su envío | Nous emballons votre envoi
-You will see the courier and tracking number here as soon as it leaves. | Appena parte vedrà qui il corriere e il numero di tracking. | Sobald sie unterwegs ist, sehen Sie hier Kurier und Sendungsnummer. | En cuanto salga verá aquí el mensajero y el número de seguimiento. | Dès son départ, vous verrez ici le transporteur et le numéro de suivi.
 Your shipment is on the way | La Sua spedizione è in viaggio | Ihre Sendung ist unterwegs | Su envío está en camino | Votre envoi est en route
 We will post each update here. | Pubblicheremo qui ogni aggiornamento. | Wir zeigen hier jede Neuigkeit. | Publicaremos aquí cada novedad. | Nous publierons ici chaque nouvelle.
 On the way to the next place | In viaggio verso la prossima tappa | Unterwegs zur nächsten Station | En camino al siguiente lugar | En route vers la prochaine étape
@@ -456,7 +469,6 @@ Not quoted yet | Prezzo non ancora indicato | Noch kein Preis | Aún sin precio 
 No cost yet | Ancora nessun costo | Noch keine Kosten | Aún sin coste | Pas encore de coût
 No price yet | Ancora nessun prezzo | Noch kein Preis | Aún sin precio | Pas encore de prix
 To be confirmed | Da confermare | Wird noch bestätigt | Por confirmar | À confirmer
-To confirm | Da confermare | Zu bestätigen | Por confirmar | À confirmer
 In the shipment total | Nel totale della spedizione | Im Gesamtpreis der Sendung | En el total del envío | Dans le total de l’envoi
 For the whole shipment | Per tutta la spedizione | Für die ganze Sendung | Para todo el envío | Pour tout l’envoi
 We show the price here as soon as it is set. You have nothing to pay for this shipment right now. | Mostriamo qui il prezzo appena è definito. Per ora non deve pagare nulla per questa spedizione. | Der Preis erscheint hier, sobald er feststeht. Im Moment haben Sie für diese Sendung nichts zu zahlen. | Mostramos aquí el precio en cuanto se fije. Ahora mismo no tiene nada que pagar por este envío. | Le prix s’affiche ici dès qu’il est fixé. Vous n’avez rien à payer pour cet envoi pour l’instant.
@@ -503,7 +515,6 @@ To add funds, contact us and send the payment the way we agreed. Your balance up
 Quote your client number | Indichi il Suo numero cliente | Geben Sie Ihre Kundennummer an | Indique su número de cliente | Indiquez votre numéro client
 Quote your client number {0} with every payment. | Indichi il numero cliente {0} in ogni pagamento. | Geben Sie bei jeder Zahlung die Kundennummer {0} an. | Indique su número de cliente {0} en cada pago. | Indiquez votre numéro client {0} à chaque paiement.
 with every payment. | in ogni pagamento. | bei jeder Zahlung. | en cada pago. | à chaque paiement.
-Air waybills, insurance certificates, customs papers and delivery receipts, grouped by shipment. | Lettere di vettura, certificati assicurativi, documenti doganali e ricevute, per spedizione. | Luftfrachtbriefe, Versicherungsscheine, Zollpapiere und Empfangsbelege, nach Sendung geordnet. | Guías aéreas, certificados de seguro, papeles de aduana y recibos de entrega, por envío. | Lettres de transport, certificats d’assurance, papiers de douane et reçus, par envoi.
 Air waybill, insurance and customs papers appear here when we add them. | Lettera di vettura, assicurazione e documenti doganali appaiono qui quando li aggiungiamo. | Luftfrachtbrief, Versicherung und Zollpapiere erscheinen hier, sobald wir sie hinzufügen. | La guía aérea, el seguro y los papeles de aduana aparecen aquí cuando los añadimos. | Lettre de transport, assurance et papiers de douane apparaissent ici dès que nous les ajoutons.
 Air waybill | Lettera di vettura | Luftfrachtbrief | Guía aérea | Lettre de transport aérien
 Transport document | Documento di trasporto | Transportdokument | Documento de transporte | Document de transport
@@ -630,8 +641,6 @@ Say if we collect them or you send them. | Dica se li ritiriamo noi o li spedisc
 Type the watches and press Send the request. | Scriva gli orologi e prema Invia la richiesta. | Geben Sie die Uhren ein und drücken Sie auf Anfrage senden. | Escriba los relojes y pulse Enviar la solicitud. | Saisissez les montres et appuyez sur Envoyer la demande.
 Type the address and the watches, then press Send the request. | Scriva l’indirizzo e gli orologi, poi prema Invia la richiesta. | Geben Sie Adresse und Uhren ein und drücken Sie auf Anfrage senden. | Escriba la dirección y los relojes y pulse Enviar la solicitud. | Saisissez l’adresse et les montres, puis appuyez sur Envoyer la demande.
 See where they are | Veda dove sono | Sehen Sie, wo sie sind | Vea dónde están | Voyez où elles sont
-Your Home shows it in one sentence and a line. | La pagina iniziale lo mostra con una frase e una linea. | Ihre Startseite zeigt es in einem Satz und einer Linie. | Su inicio lo muestra en una frase y una línea. | Votre accueil le montre en une phrase et une ligne.
-The truck shows which part of the way they are on. | Il camion mostra in quale tratto si trovano. | Der Lkw zeigt, auf welchem Abschnitt sie sind. | El camión muestra en qué tramo están. | Le camion montre où elles en sont.
 Look at the pictures and say yes | Guardi le foto e dica sì | Bilder ansehen und Ja sagen | Vea las fotos y diga sí | Regardez les photos et dites oui
 We check every watch and take pictures. | Controlliamo ogni orologio e scattiamo foto. | Wir prüfen jede Uhr und machen Bilder. | Revisamos cada reloj y hacemos fotos. | Nous vérifions chaque montre et prenons des photos.
 All good? Press Approve. If not, tell us what is wrong. | Tutto bene? Prema Approva. Altrimenti ci dica cosa non va. | Alles gut? Drücken Sie auf Genehmigen. Wenn nicht, sagen Sie uns, was nicht stimmt. | ¿Todo bien? Pulse Aprobar. Si no, díganos qué está mal. | Tout va bien ? Appuyez sur Approuver. Sinon, dites-nous ce qui ne va pas.
@@ -639,7 +648,6 @@ Follow it | La segua | Verfolgen | Sígalo | Suivez-le
 Open the shipment. It says Your turn at the top. | Apra la spedizione. In alto c’è scritto Tocca a Lei. | Öffnen Sie die Sendung. Oben steht Sie sind dran. | Abra el envío. Arriba pone Su turno. | Ouvrez l’envoi. En haut figure À vous.
 Press the button to approve, or tell us what is wrong. | Prema il pulsante per approvare, o ci dica cosa non va. | Drücken Sie zum Genehmigen auf die Taste, oder sagen Sie uns, was nicht stimmt. | Pulse el botón para aprobar, o díganos qué está mal. | Appuyez sur le bouton pour approuver, ou dites-nous ce qui ne va pas.
 See what you owe | Veda quanto deve | Sehen Sie, was offen ist | Vea lo que debe | Voyez ce que vous devez
-Press Costs. Every shipment has its price. | Prema Costi. Ogni spedizione ha il suo prezzo. | Drücken Sie auf Kosten. Jede Sendung hat ihren Preis. | Pulse Costes. Cada envío tiene su precio. | Appuyez sur Coûts. Chaque envoi a son prix.
 You also see what you paid and what is left. | Vede anche quanto ha pagato e quanto resta. | Sie sehen auch, was bezahlt und was offen ist. | También ve lo que pagó y lo que queda. | Vous voyez aussi ce qui est payé et ce qui reste.
 Put it on your phone | Lo metta sul telefono | Aufs Telefon holen | Póngalo en su teléfono | Mettez-le sur votre téléphone
 Scan the code with your phone. | Scansioni il codice con il telefono. | Scannen Sie den Code mit dem Telefon. | Escanee el código con el teléfono. | Scannez le code avec votre téléphone.
@@ -660,7 +668,6 @@ You asked me to approve something. What do I do? | Mi avete chiesto di approvare
 How do I change my password? | Come cambio la password? | Wie ändere ich mein Passwort? | ¿Cómo cambio mi contraseña? | Comment changer mon mot de passe ?
 How do I put this on my phone? | Come lo metto sul telefono? | Wie kommt das auf mein Telefon? | ¿Cómo lo pongo en mi teléfono? | Comment le mettre sur mon téléphone ?
 Open My shipments and press the shipment. | Apra Le mie spedizioni e prema la spedizione. | Öffnen Sie Meine Sendungen und drücken Sie auf die Sendung. | Abra Mis envíos y pulse el envío. | Ouvrez Mes envois et appuyez sur l’envoi.
-The numbered steps show where it is. The newest update is under Tracking. | I passaggi numerati mostrano dov’è. L’ultimo aggiornamento è in Tracking. | Die nummerierten Schritte zeigen, wo sie ist. Das Neueste steht unter Verfolgung. | Los pasos numerados muestran dónde está. Lo último está en Seguimiento. | Les étapes numérotées montrent où il est. La dernière nouvelle est sous Suivi.
 Open Costs. It lists every shipment, what you paid and what is left. | Apra Costi. Elenca ogni spedizione, quanto ha pagato e quanto resta. | Öffnen Sie Kosten. Dort steht jede Sendung, was bezahlt und was offen ist. | Abra Costes. Muestra cada envío, lo que pagó y lo que queda. | Ouvrez Coûts. Chaque envoi y figure, avec ce qui est payé et ce qui reste.
 Open Documents. Press Open to read one, or the arrow to download it. | Apra Documenti. Prema Apri per leggerne uno, o la freccia per scaricarlo. | Öffnen Sie Dokumente. Drücken Sie auf Öffnen zum Lesen oder auf den Pfeil zum Herunterladen. | Abra Documentos. Pulse Abrir para leer uno, o la flecha para descargarlo. | Ouvrez Documents. Appuyez sur Ouvrir pour en lire un, ou sur la flèche pour le télécharger.
 Open My account and type a new one. | Apra Il mio account e ne scriva una nuova. | Öffnen Sie Mein Konto und geben Sie ein neues ein. | Abra Mi cuenta y escriba una nueva. | Ouvrez Mon compte et saisissez-en un nouveau.

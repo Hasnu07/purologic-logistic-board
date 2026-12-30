@@ -87,7 +87,7 @@
   </section>
 
   <section class="tile stack">
-    <div class="row" style="flex-wrap:nowrap;align-items:flex-start"><span class="stepn">3</span><div><h3>Where is it going?</h3><p class="hint">The client sees this date and route.</p></div></div>
+    <div class="row" style="flex-wrap:nowrap;align-items:flex-start"><span class="stepn">3</span><div><h3>Where is it going?</h3><p class="hint">Only your team sees the route.</p></div></div>
     <% if (!sh) { %><label class="check"><input type="checkbox" name="awaiting" value="1" <%= v.awaiting ? 'checked' : '' %>>The watches are not with us yet</label><% } %>
     <div class="grid2">
       <div><label class="lb" for="f-coll">Received date and time</label><input id="f-coll" name="collected_at" class="in" type="datetime-local" value="<%= toLocalInput(v.collected_at) %>" required></div>

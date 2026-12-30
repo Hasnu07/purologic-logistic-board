@@ -52,7 +52,7 @@ module.exports = function seed() {
     db.prepare('UPDATE shipments SET price_extra = ?, price_extra_label = ? WHERE id = ?').run(amount, label, shipmentId);
     D.syncShipmentCost(shipmentId);
   };
-  const approve = (shipmentId, by, at) => db.prepare("UPDATE shipments SET quote_status = 'accepted', quote_sent_at = ?, quote_decided_at = ?, quote_by = ? WHERE id = ?").run(at, at, by, shipmentId);
+  const approve = (shipmentId, by, at) => db.prepare("UPDATE shipments SET locked = 1, locked_at = quote_decided_at, locked_by = 'Admin (owner)', quote_status = 'accepted', quote_sent_at = ?, quote_decided_at = ?, quote_by = ? WHERE id = ?").run(at, at, by, shipmentId);
   // What a shipment cost us: the courier's invoice, the extras, and what we paid the people who moved it.
   const spend = (shipmentId, kind, label, payee, amount) => db.prepare(
     `INSERT INTO expenses(shipment_id, kind, label, payee, amount, note, by_name, created_at) VALUES(?,?,?,?,?,'','Admin (owner)',?)`)
@@ -144,9 +144,17 @@ module.exports = function seed() {
     charge(khanShip.id, w.id, 'Freight', 118);
     charge(khanShip.id, w.id, 'Insurance', 22);
     price(khanShip.id, w.id, 175);
-    db.prepare("UPDATE shipments SET quote_status = 'sent', quote_sent_at = ?, quote_note = ? WHERE id = ?")
+    db.prepare("UPDATE shipments SET locked = 1, locked_by = 'Admin (owner)', quote_status = 'sent', quote_sent_at = ?, quote_note = ? WHERE id = ?")
       .run(ago(6), 'Insurance is charged at 0.5% of the declared value.', khanShip.id);
     D.addEvent(khanShip.id, { status: F.RECEIVED, location: 'Dubai office \u00b7 inspection bench', note: 'Costs sent to the client for approval.' }, 'Admin (owner)', ago(6));
+  }
+
+  // One is still open: its price is the cost plus 1.5% of the value and the client does not see it yet.
+  const openShip = db.prepare("SELECT s.id FROM shipments s WHERE s.cost IS NULL AND s.locked = 0 ORDER BY s.id LIMIT 1").get();
+  if (openShip) {
+    spend(openShip.id, 'Shipping', 'Collection from the client', 'Ferrari Group', 65);
+    db.prepare('UPDATE shipments SET markup = 1.5 WHERE id = ?').run(openShip.id);
+    D.reprice(openShip.id);
   }
 
   // What the delivered shipments cost us, and what the clients have paid.

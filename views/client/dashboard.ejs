@@ -22,8 +22,7 @@
     <div class="row" style="gap:10px"><span class="<%= chipClass(lead.status) %>"><%= say(lead.status) %></span><span class="small muted b"><%= lead.shipment_no %></span></div>
     <h2 class="lead-t"><%= clientLine(lead) %></h2>
     <% if (ask) { %><p class="lead-s"><%= ask.check ? 'Look at the pictures, then accept or tell us what is wrong.' : 'Please approve ' + money(lead.cost, cur) + ', then we pack it and send it on.' %></p>
-    <% } else { const more = [isMoving(lead.status) && lead.courier ? 'With ' + lead.courier + (lead.awb ? ', tracking number ' + lead.awb : '') + '.' : '', lead.eta_note ? lead.eta_note.replace(/\.?$/, '.') : '', lead.status === DELIVERED && lead.delivered_at ? fmtDate(lead.delivered_at) + '.' : ''].filter(Boolean).join(' '); if (more) { %><p class="lead-s"><%= more %></p><% } } %>
-    <%- include('../partials/trip', { s: lead }) %>
+    <% } else { const more = [lead.eta_note ? lead.eta_note.replace(/\.?$/, '.') : '', lead.status === DELIVERED && lead.delivered_at ? fmtDate(lead.delivered_at) + '.' : ''].filter(Boolean).join(' '); if (more) { %><p class="lead-s"><%= more %></p><% } } %>
     <div><a class="btn <%= ask ? 'btn-primary' : 'btn-dark' %> btn-big" href="<%= goLead %>"><%= ask ? (ask.check ? 'Check and approve' : 'See the price') : isClosed(lead.status) ? 'See this shipment' : 'Follow it' %><%- icon('right', 18, 2.2) %></a></div>
   </div>
 </section>
@@ -66,7 +65,6 @@
       <span class="row between"><b><%= s.shipment_no %></b><span class="<%= chipClass(s.status) %>"><%= say(s.status) %></span></span>
       <%- include('../partials/picrow', { pics: s.pics }) %>
       <span class="b" style="font-size:16.5px"><%= clientLine(s) %></span>
-      <%- include('../partials/trip', { s }) %>
     </a><% }) %></div>
 </section>
 <% } %>

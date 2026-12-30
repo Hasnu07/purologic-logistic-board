@@ -8,16 +8,17 @@ const { db } = D;
 const A = require('../auth');
 const T = require('../thumbs');
 const Bills = require('../bills');
+const F = require('../format');
 
 const r = express.Router();
 r.use(A.requireUser);
 
 function send(table) {
   return async (req, res, next) => {
-    const row = db.prepare(`SELECT f.*, s.client_id FROM ${table} f JOIN shipments s ON s.id = f.shipment_id WHERE f.id = ?`).get(req.params.id);
+    const row = db.prepare(`SELECT f.*, s.client_id, s.locked FROM ${table} f JOIN shipments s ON s.id = f.shipment_id WHERE f.id = ?`).get(req.params.id);
     // A picture or paper of one watch is for that watch's owner. A paper or picture of the whole shipment is for a client who owns all of it.
-    // A paper marked as ours alone is not there at all for a client.
-    if (!row || (req.user.role === 'client' && (row.internal || !D.clientSees(req.user.id, row.shipment_id, row.watch_id || null)))) return next();
+    // A paper marked as ours alone, or one that tells the route, is not there at all for a client; the others only once the shipment is locked.
+    if (!row || (req.user.role === 'client' && (row.internal || (table === 'docs' && !F.docForClient(row, row)) || !D.clientSees(req.user.id, row.shipment_id, row.watch_id || null)))) return next();
     const headers = { 'Content-Type': row.mime, 'Cache-Control': 'private, no-cache' };
     if (table === 'docs') {
       const ext = path.extname(row.filename);
@@ -77,7 +78,7 @@ r.get('/cost/:id', (req, res, next) => {
 // The invoice we made for a client. Theirs alone, and only while it stands; admins can open any.
 r.get('/bill/:id', async (req, res, next) => {
   const b = Bills.get(Number(req.params.id)), role = req.user.role;
-  if (!b || !(role === 'admin' || (role === 'client' && b.client_id === req.user.id && !b.void))) return next();
+  if (!b || !(role === 'admin' || (role === 'client' && b.client_id === req.user.id && !b.void && Bills.open(b)))) return next();
   res.set({ 'Content-Type': 'application/pdf', 'Cache-Control': 'private, no-store', 'Content-Disposition': `inline; filename="Invoice ${b.bill_no.replace(/[^\w-]+/g, '_')}.pdf"` });
   res.send(await Bills.pdf(b));
 });

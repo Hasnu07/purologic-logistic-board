@@ -5,6 +5,25 @@
   <span class="live" data-live="60"><i></i>Live<span class="live-at"></span></span>
 </div>
 
+<%# The business in short, before anything else: what everything cost first, then how many shipments stand where. %>
+<% if (costly) { %>
+<section class="tile stack" id="overview" aria-label="Cost overview">
+  <div class="row between" style="align-items:flex-end"><div><div class="t-label">Total cost, all shipments, all time</div><div class="t-big"><%= money(costly.total, cur) %></div></div><span class="small muted">Actual, what you pay on <%= many(costly.ships, 'shipment') %></span></div>
+  <div class="paybar" role="img" aria-label="<%= costly.total ? Math.round((costly.paid / costly.total) * 100) : 0 %>% paid"><i style="width:<%= costly.total ? Math.min(100, Math.round((costly.paid / costly.total) * 100)) : 0 %>%"></i></div>
+  <div class="ov-pay"><a href="/admin/spend"><span class="t-label">Paid</span><b><%= money(costly.paid, cur) %></b></a><a href="/admin/spend?show=topay" class="<%= costly.left > 0.004 ? 'care' : '' %>"><span class="t-label">Still unpaid</span><b><%= money(costly.left, cur) %></b></a></div>
+  <nav class="tabs" data-tabs aria-label="Cost split"><% costly.parts.forEach(([key, name, rows], i) => { %><a href="#tab-<%= key %>" data-show="<%= key %>" class="<%= i ? '' : 'on' %>">Per <%= key %><span class="n"><%= rows.length %></span></a><% }) %></nav>
+  <% costly.parts.forEach(([key, name, rows, all], i) => { %>
+  <div class="ov-list<%= i ? '' : ' tab-on' %>" data-tab="<%= key %>">
+    <% if (!rows.length) { %><p class="small muted">No costs yet. Open a shipment and press Add a cost.</p><% } %>
+    <% rows.slice(0, 5).forEach((o) => { %><a class="ov-row" href="<%= o.href %>"><span class="grow"><b><%= o.name %></b><% if (o.sub) { %><small><%= o.sub %></small><% } %></span><b class="nowrap"><%= money(o.total, cur) %></b><span class="ov-bar"><i style="width:<%= Math.max(1, Math.round((o.total / rows[0].total) * 100)) %>%"></i></span></a><% }) %>
+    <% if (rows.length > 5) { %><a class="more" href="<%= all %>">See all <%= rows.length %><%- icon('right', 18, 2.2) %></a><% } %>
+  </div><% }) %>
+</section>
+<% } %>
+<section class="ov-stages" aria-label="Shipment status">
+  <% const NOTE = { booked: 'just started', moving: 'delivery has started', done: 'delivered' }, TONE3 = { booked: 'c-violet', moving: 'c-blue', done: 'c-green' }; stages.forEach((x) => { %><a class="tile <%= TONE3[x.key] %>" href="/admin/shipments?stage=<%= x.key %>"><b><%= x.n %></b><span><%= x.name %></span><small><%= NOTE[x.key] %></small></a><% }) %>
+</section>
+
 <% if (canEdit) { %>
 <a class="bigbar" href="/admin/shipments/new">
   <span class="bigbar-ico"><%- icon('plus', 26, 2.6) %></span>
@@ -20,7 +39,7 @@
 </nav>
 
 <%
-  const TODO = { inbox: 'c-violet', watch: 'c-amber', briefcase: 'c-cyan', clock: 'c-pink', tag: 'c-green', broker: 'c-pink', wallet: 'c-amber', clip: 'c-violet' };
+  const TODO = { inbox: 'c-violet', watch: 'c-amber', briefcase: 'c-cyan', clock: 'c-pink', tag: 'c-green', lock: 'c-green', broker: 'c-pink', wallet: 'c-amber', clip: 'c-violet' };
   const item = (t) => `<li><span class="todo-dot ${t.tone === 'bad' ? 'c-coral' : TODO[t.icon] || 'c-amber'}">${icon(t.icon, 20, 2)}</span><span class="grow"><span class="b todo-t">${esc(t.title)}</span><span class="small muted">${esc(t.sub)}</span></span><a class="btn btn-sm" href="${t.link}">${t.action}</a></li>`;
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 %>

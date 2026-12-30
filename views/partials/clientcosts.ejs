@@ -25,7 +25,7 @@
     <div><% x.watches.forEach((w) => { %>
       <div class="costline"><% if (w.pic) { %><img class="mini" src="/files/photo/<%= w.pic.id %>?w=200" alt="" loading="lazy"><% } %><span class="grow" style="flex:1 1 180px"><span class="b"><%= [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' ') %></span><span class="small muted" style="display:block"><%= [w.watch_no, w.reference].filter(Boolean).join(', ') %></span></span><span class="b nowrap"><%= money(w.share, cur) %></span></div><% }) %></div>
     <div class="cc-sum">
-      <% if (x.price === null) { %><span class="muted">No price for them yet</span><% } else { %><span>They pay <b><%= money(x.price, cur) %></b><%= x.billable ? '' : ', not agreed yet' %></span><% } %>
+      <% if (x.price === null) { %><span class="muted">No price for them yet</span><% } else { %><span>They pay <b><%= money(x.price, cur) %></b><%= x.billable ? '' : s.locked ? ', not agreed yet' : ', not locked yet' %></span><% } %>
       <% if (x.billable) { %><span><%= x.made < 0 ? 'You lost' : 'You made' %> <b class="<%= x.made < 0 ? 'made-lost' : 'made-won' %>"><%= money(Math.abs(x.made), cur) %></b></span><% } %>
     </div>
     <% } %>

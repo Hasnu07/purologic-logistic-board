@@ -38,12 +38,12 @@
     <ul class="todo">
       <%- todo(accs.length > 0 && unchecked === 0, unchecked ? `Tick what came with each watch (${unchecked} left)` : 'Everything that came is ticked', '#watch-' + watches[0].id) %>
       <%- todo(noCondition === 0, noCondition ? 'Note the condition of each watch, with pictures' : 'Condition noted', '#inspection-' + watches[0].id) %>
-      <% if (isAdminUser) { %><%- todo(hasPrice, hasPrice ? 'Price set: ' + money(bill.charged, cur) : 'Set the price the client pays', '#price') %><% } %>
+      <% if (isAdminUser) { %><%- todo(hasPrice, hasPrice ? 'Price set: ' + money(bill.charged, cur) : 'Set the price the client pays', '#price') %><%- todo(!!sh.locked, sh.locked ? 'Locked, the client sees the price' : 'Lock it if the charges are final, so they see the price', '#lock') %><% } %>
     </ul>
     <% if (canEdit) { %>
     <form method="post" action="<%= act %>/ask">
       <button class="btn btn-primary btn-big"><%- icon('arrow', 20, 2.4) %><%= shared ? 'All checked, now ask the clients' : 'Ask the client to approve' %></button></form>
-    <p class="guide-s"><% if (shared) { %>This box has watches of several clients, so nobody approves on the board. Call or message each one, then record it in the next step.<% } else { %>They see the pictures, the list<%= hasPrice ? ' and the price' : '' %>, and approve or tell you what is wrong.<% } %></p>
+    <p class="guide-s"><% if (shared) { %>This box has watches of several clients, so nobody approves on the board. Call or message each one, then record it in the next step.<% } else { %>They see the pictures, the list<%= hasPrice && sh.locked ? ' and the price' : '' %>, and approve or tell you what is wrong.<% } %></p>
     <% } else { %>
     <form method="post" action="<%= act %>/events"><input type="hidden" name="status" value="<%= AWAIT_CONF %>">
       <button class="btn btn-primary btn-big">Ask the client to approve</button></form>
@@ -58,8 +58,8 @@
   <% } else if (st === AWAIT_CONF || (st === CONFIRMED && q !== 'accepted')) { %>
     <% if (st === CONFIRMED && q === 'none') { %>
     <h2>One thing left: the price</h2>
-    <p><%= sh.client_name %> approved what you received. Set the price and send it for approval.</p>
-    <% if (isAdminUser) { %><div class="row"><a class="btn" href="#price">Set the price</a><form method="post" action="<%= act %>/ask"><button class="btn btn-primary">Send the price</button></form></div><% } %>
+    <p><%= sh.client_name %> approved what you received. Lock the shipment and send the price for approval.</p>
+    <% if (isAdminUser) { %><div class="row"><a class="btn" href="#price">Set the price</a><% if (hasPrice) { %><form method="post" action="<%= act %>/quote/send"><input type="hidden" name="note" value="<%= sh.quote_note %>"><button class="btn btn-primary">Lock and send <%= money(bill.charged, cur) %></button></form><% } %></div><% } %>
     <% } else { %>
     <% if (shared) { %>
     <h2>Ask each client</h2>
@@ -138,10 +138,9 @@
   <% } else if (at <= 3 && st !== PACKING) { %>
     <h2><%= locals.partOwner ? 'Confirmed' : 'Thank you, approved' %></h2><p>We are getting <%= locals.partOwner ? 'the' : 'your' %> shipment ready to pack.</p>
   <% } else if (at === 3) { %>
-    <h2>We are packing your shipment</h2><p>You will see the courier and tracking number here as soon as it leaves.</p>
+    <h2>We are packing your shipment</h2><p>You will see it here as soon as it leaves.</p>
   <% } else { %>
-    <h2>Your shipment is on the way</h2><p><%= [sh.courier, sh.awb ? 'tracking number ' + sh.awb : ''].filter(Boolean).join(', ') || 'We will post each update here.' %></p>
+    <h2>Your shipment is on the way</h2><p>We will post each update here.</p>
   <% } %>
-  <%- include('trip', { s: sh }) %>
 </section>
 <% } %>

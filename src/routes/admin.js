@@ -93,6 +93,11 @@ function attentionCards(rows, boss) {
   });
 }
 
+// Whatever was just saved (a cost, a value, a rate), prices that are the cost plus a percentage follow it before the page is shown again.
+r.use((req, res, next) => {
+  if (req.method === 'POST') { const go = res.redirect.bind(res); res.redirect = (...a) => { D.reprice(); go(...a); }; }
+  next();
+});
 // Working on one client's part of a shipment, a saved form comes back to that part and not to the whole box.
 r.use((req, res, next) => {
   const seen = req.method === 'POST' && String(req.get('referer') || '').match(/\/admin\/shipments\/(\d+)\?client=(\d+)/);
@@ -201,6 +206,7 @@ function todoList(open, all, requests, boss) {
   const costs = all.map((x) => ({ x, c: D.shipmentCosts(x.id) }));
   const bk = costs.filter((o) => F.brokerWaiting(o.c));
   if (bk.length) add('', 'broker', `Type what the broker gets for ${many(sum(bk, (o) => F.brokerWaiting(o.c)), 'watch', 'watches')}`, `The ones under ${F.money(F.BROKER_LINE, D.getSettings().currency)}, on ${bk.map((o) => o.x.shipment_no).slice(0, 4).join(', ')}${bk.length > 4 ? ' and ' + (bk.length - 4) + ' more' : ''}.`, `/admin/spend?open=${bk[0].x.id}#broker`, 'Type it');
+  for (const x of all.filter((x) => x.cost !== null && !x.locked && (x.quote_status === F.QUOTE_OK || F.needsApproval(x.status))).slice(0, 4)) add('', 'lock', `${x.shipment_no}: lock it when the charges are final`, 'Until then the client does not see what they pay, and it is not on their account.', `/admin/shipments/${x.id}#lock`, 'Open');
   const unpaid = costs.filter((o) => o.c.unpaid);
   if (unpaid.length) add('', 'wallet', `${F.money(sum(unpaid, (o) => o.c.total - o.c.paid), D.getSettings().currency)} of costs not marked as paid`, `On ${many(unpaid.length, 'shipment')}. Press Mark as paid on each one you paid.`, '/admin/spend?show=topay', 'Open costs');
   const bare = costs.filter((o) => o.c.noFile);
@@ -246,10 +252,22 @@ r.get('/', (req, res) => {
       toPay: sum(board, (x) => { const c = D.shipmentCosts(x.id); return c.total - c.paid; }), owed: sum(owing, (x) => x), owing: owing.length,
       priced: priced.length, ships: board.length, profit: sum(priced, (x) => x.profit), paidMonth: D.paidIn(new Date().toISOString().slice(0, 7)) };
   }
+  // The business in short, on top of Home. The cost is the same D.shipmentCosts as everywhere, split three ways.
+  const stages = Object.keys(F.STAGES).map((key) => ({ key, name: F.STAGES[key], n: all.filter((x) => F.stageOf(x.status) === key).length }));
+  let costly = null;
+  if (boss) {
+    const rows = all.map((x) => ({ x, c: D.shipmentCosts(x.id) })), split = D.clientTotals().spent, top = (list) => list.filter((o) => o.total).sort((a, b) => b.total - a.total);
+    const names = new Map(db.prepare("SELECT id, name FROM users WHERE role = 'client'").all().map((u) => [u.id, u.name]));
+    const perShip = top(withNames(rows.map((o) => ({ ...o.x, total: o.c.total }))).map((o) => ({ href: '/admin/shipments/' + o.id + '#money', name: o.shipment_no, sub: o.names.map((n) => n.name).join(', '), total: o.total })));
+    const perClient = top([...split].map(([id, total]) => ({ href: '/admin/clients/' + id, name: names.get(id) || 'No client', sub: '', total })));
+    const perWatch = top(watches.map((w) => ({ href: '/admin/shipments/' + w.id + '#watch-' + w.watch_row_id, name: watchName(w), sub: w.shipment_no + ', ' + w.client_name, total: D.shipmentCosts(w.id).byWatch.get(w.watch_row_id) || 0 })));
+    const total = sum(rows, (o) => o.c.total), paid = sum(rows, (o) => o.c.paid);
+    costly = { total, paid, left: total - paid, ships: rows.length, parts: [['shipment', 'Shipments', perShip, '/admin/spend'], ['client', 'Clients', perClient, '/admin/spend?by=client'], ['watch', 'Watches', perWatch, '/admin/shipments?tab=watches']] };
+  }
   const latest = db.prepare('SELECT e.status, e.location, e.created_at, s.id AS sid, s.shipment_no FROM events e JOIN shipments s ON s.id = e.shipment_id ORDER BY e.created_at DESC, e.id DESC LIMIT 6').all()
     .map((e) => { const d = daysSince(e.created_at); return { ...e, when: d === 0 ? 'today ' + F.fmtTime(e.created_at) : d === 1 ? 'yesterday' : F.fmtDay(e.created_at) }; });
   res.render('admin/dashboard', {
-    title: 'Home', nav: 'overview', todo: req.user.role === 'courier' ? [] : todoList(open, all, requests, boss), rows: open.slice(0, 6), openCount: open.length, places, purse, latest,
+    title: 'Home', nav: 'overview', todo: req.user.role === 'courier' ? [] : todoList(open, all, requests, boss), rows: open.slice(0, 6), openCount: open.length, places, purse, latest, stages, costly,
     care: { n: sum(care, (p) => p.n), worth: sum(care, (p) => p.worth) }, locations: deliveryPlaces(watches).filter((l) => l.toDeliver).slice(0, 6).map((l) => {
       const seen = new Set();
       return { ...l, pics: watches.filter((w) => !F.isClosed(w.status) && placeKey(w) === l.key).map((w) => thumbs.get(w.watch_row_id)).filter((p) => p && !seen.has(p.id) && seen.add(p.id)) };
@@ -259,20 +277,30 @@ r.get('/', (req, res) => {
 });
 
 // ---------- shipments list ----------
+// The watches on these shipments. A search for a client or a watch leaves only the ones it is about; one for a shipment number keeps the whole box.
+function watchHits(rows, q) {
+  const on = new Set(rows.map((x) => x.id)), all = D.listWatches().filter((w) => on.has(w.id));
+  const low = q.toLowerCase(), whole = new Set(rows.filter((x) => [x.shipment_no, x.ext_ref].some((t) => String(t || '').toLowerCase().includes(low))).map((x) => x.id));
+  if (!q) return all;
+  const hits = all.filter((w) => whole.has(w.id) || [w.client_name, w.client_no, w.watch_no, w.stock_no, w.brand + ' ' + w.watch, w.reference, w.serial].some((t) => String(t || '').toLowerCase().includes(low)));
+  return hits.length ? hits : all;
+}
 function filterShipments(query) {
   const q = s(query.q);
   let rows = D.listShipments({ q });
   const courier = s(query.courier), route = s(query.route), from = s(query.from), to = s(query.to);
+  const stage = Object.hasOwn(F.STAGES, s(query.stage)) ? s(query.stage) : '';
+  if (stage) rows = rows.filter((x) => F.stageOf(x.status) === stage);
   if (courier) rows = rows.filter((x) => x.courier === courier);
   if (route) rows = rows.filter((x) => F.route(x) === route);
   if (/^\d{4}-\d{2}-\d{2}$/.test(from)) rows = rows.filter((x) => F.toLocalInput(x.collected_at).slice(0, 10) >= from);
   if (/^\d{4}-\d{2}-\d{2}$/.test(to)) rows = rows.filter((x) => F.toLocalInput(x.collected_at).slice(0, 10) <= to);
   const tabs = {
     active: rows.filter((x) => !F.isClosed(x.status)), delivered: rows.filter((x) => x.status === 'Delivered'),
-    history: rows, attention: rows.filter(F.needsAttention)
+    history: rows, attention: rows.filter(F.needsAttention), watches: watchHits(rows, q)
   };
-  const tab = tabs[query.tab] ? query.tab : 'active';
-  return { q, courier, route, from, to, tabs, tab, rows: tabs[tab] };
+  const tab = Object.hasOwn(tabs, s(query.tab)) ? query.tab : stage ? 'history' : 'active';
+  return { q, courier, route, from, to, stage, tabs, tab, rows: tab === 'watches' ? rows : tabs[tab] };
 }
 
 // Every client with a watch on it, not only the one the shipment is opened for.
@@ -297,12 +325,16 @@ r.get('/shipments', (req, res) => {
   withNames(f.rows);
   const pics = shipPictures();
   for (const x of f.rows) x.pics = pics.get(x.id) || [];
+  const watchRows = f.tab === 'watches' ? f.tabs.watches : [], thumbs = watchPictures(watchRows), boss = req.user.role === 'admin';
+  const WSORTS = { newest: () => 0, oldest: (a, b) => a.collected_at.localeCompare(b.collected_at), number: SORTS.number, client: SORTS.client, watches: () => 0 };
+  watchRows.sort(WSORTS[sort]);
+  for (const w of watchRows) { w.pic = thumbs.get(w.watch_row_id) || null; w.actual = boss ? D.shipmentCosts(w.id).byWatch.get(w.watch_row_id) || 0 : null; }
   const all = D.listShipments();
   const active = all.filter((x) => !F.isClosed(x.status));
-  const filters = new URLSearchParams(Object.entries({ q: f.q, courier: f.courier, route: f.route, from: f.from, to: f.to }).filter(([, v]) => v)).toString();
+  const filters = new URLSearchParams(Object.entries({ q: f.q, stage: f.stage, courier: f.courier, route: f.route, from: f.from, to: f.to }).filter(([, v]) => v)).toString();
   const qs = [filters, sort === 'newest' ? '' : 'sort=' + sort].filter(Boolean).join('&');
   res.render('admin/shipments', {
-    title: 'Shipments', nav: 'shipments', ...f, qs, sort, filtered: !!filters,
+    title: 'Shipments', nav: 'shipments', ...f, watchRows, qs, sort, filtered: !!filters,
     couriers: [...new Set(all.map((x) => x.courier).filter(Boolean))].sort(),
     routes: [...new Set(all.map((x) => F.route(x)).filter((x) => x !== '—'))].sort(),
     collectedToday: all.filter((x) => !F.isAwaiting(x.status) && new Date(x.collected_at) >= dayStart()).length,
@@ -508,7 +540,9 @@ r.get('/shipments/:id', (req, res, next) => {
     return x ? tell(u, tellText(u, x, siteOf(req))) : null;
   }).filter(Boolean);
   const boss = req.user.role === 'admin' && !d.focus;
-  res.render('shipment', { title: d.sh.watch_label, nav: 'shipments', ...d, bills: boss ? Bills.forShipment(d.sh.id) : [], usual: boss ? D.usualFor(d.sh.id) : [], tells, staffView: true, tally: deleteTally(d.sh.id), labels: costLabels() });
+  // Who is on it, with their money for an admin only.
+  const people = d.focus ? [] : D.clientsOn(d.sh.id).map((c) => (boss ? c : { ...c, list: null, total: null, paid: null, missing: null }));
+  res.render('shipment', { title: d.sh.watch_label, nav: 'shipments', ...d, people, said: d.focus ? D.clientNo(who, d.sh.id) : '', bills: boss ? Bills.forShipment(d.sh.id) : [], usual: boss ? D.usualFor(d.sh.id) : [], tells, staffView: true, tally: deleteTally(d.sh.id), labels: costLabels() });
 });
 
 r.get('/shipments/:id/edit', editor, (req, res, next) => {
@@ -525,6 +559,7 @@ r.post('/shipments/:id/edit', editor, (req, res, next) => {
   const old = db.prepare('SELECT client_id, addr_name, addr_lines, addr_phone FROM shipments WHERE id = ?').get(sh.id);
   // An address typed in this very save is meant for the new client. One left as it was belonged to the earlier client.
   const typedAddress = ['addr_name', 'addr_lines', 'addr_phone'].some((k) => (v[k] || '') !== (old[k] || ''));
+  const before = D.whoseWatches(sh.id);
   const hand = D.tx(() => {
     db.prepare(`UPDATE shipments SET client_id=?, origin=?, destination=?, addr_name=?, addr_lines=?, addr_phone=?, addr_note=?,
       collected_at=?, eta_note=? WHERE id=?`).run(
@@ -537,7 +572,10 @@ r.post('/shipments/:id/edit', editor, (req, res, next) => {
     if (first) db.prepare('UPDATE events SET created_at = ? WHERE id = ?').run(v.collected_at, first.id);
     return out;
   });
-  res.flash((v.watches.length > 1 ? 'Shipment and its watches saved.' : 'Watch details saved.') + handOverText(hand));
+  // Other watches, or other owners: what each client pays is open again.
+  const opened = !!db.prepare('SELECT locked FROM shipments WHERE id = ?').get(sh.id).locked && D.whoseWatches(sh.id) !== before;
+  if (opened) D.unlock(sh.id);
+  res.flash((v.watches.length > 1 ? 'Shipment and its watches saved.' : 'Watch details saved.') + handOverText(hand) + (opened ? ' The shipment was unlocked, because its watches changed. Check the charges and lock it again.' : ''));
   res.redirect(`/admin/shipments/${sh.id}`);
 });
 
@@ -605,14 +643,15 @@ r.post('/shipments/:id/ask', editor, (req, res, next) => {
     return res.redirect(back + '#price');
   }
   const askCheck = sh.status !== F.AWAIT_CONF && sh.status !== F.CONFIRMED;
-  const sendPrice = isAdmin && m.hasPrice && sh.quote_status !== F.QUOTE_OK && sh.quote_status !== F.QUOTE_SENT;
+  // A price goes out only from a locked shipment. Without the lock the client is asked about the watches alone.
+  const sendPrice = isAdmin && m.hasPrice && !!sh.locked && sh.quote_status !== F.QUOTE_OK && sh.quote_status !== F.QUOTE_SENT;
   if (askCheck) D.addEvent(sh.id, { status: F.AWAIT_CONF, note: '' }, req.user.name);
   if (sendPrice) {
     db.prepare("UPDATE shipments SET quote_status = 'sent', quote_sent_at = ?, quote_decided_at = NULL, quote_by = '' WHERE id = ?").run(D.now(), sh.id);
   }
   const several = new Set(D.watchesOf(sh.id).map((w) => w.owner_id)).size > 1;
   res.flash(several ? `Checked. Now ask each client of ${sh.shipment_no}, by phone or message.` : askCheck || sendPrice
-    ? `Sent to the client${sendPrice ? ' with the price, ' + F.money(m.charged, res.locals.cur) : ''}. ${sh.shipment_no} waits for their answer.`
+    ? `Sent to the client${sendPrice ? ' with the price, ' + F.money(m.charged, res.locals.cur) : ''}. ${sh.shipment_no} waits for their answer.${isAdmin && !sh.locked ? ' They do not see the price until you lock the shipment.' : ''}`
     : `${sh.shipment_no} is already with the client. Nothing new was sent.`);
   res.redirect(back);
 });
@@ -752,31 +791,63 @@ r.post('/shipments/:id/price', admin, (req, res, next) => {
   const sh = getShipment(req);
   if (!sh) return next();
   const back = s(req.body.back) === 'costs' ? `/admin/spend?open=${sh.id}#made` : `/admin/shipments/${sh.id}#price`;
-  if (sh.quote_status === F.QUOTE_OK) {
-    res.flash('The client has approved this price. Reopen it first if it has to change.', 'err');
+  if (F.priceFixed(sh)) {
+    res.flash(sh.locked ? 'This shipment is locked. Unlock it first if the charges have to change.' : 'The client has approved this price. Reopen it first if it has to change.', 'err');
     return res.redirect(back);
   }
   const watches = D.watchesOf(sh.id);
   const bad = watches.some((w) => Number.isNaN(num(req.body['price_' + w.id]))) || Number.isNaN(num(req.body.extra));
   if (bad) { res.flash('A price has to be a number.', 'err'); return res.redirect(back); }
   D.tx(() => {
+    // A price typed over the worked-out one: from now on this shipment's prices are typed.
+    if (watches.some((w) => (num(req.body['price_' + w.id]) ?? null) !== (w.price ?? null))) db.prepare('UPDATE shipments SET markup = NULL WHERE id = ?').run(sh.id);
     for (const w of watches) {
       db.prepare('UPDATE watches SET price = ? WHERE id = ?').run(num(req.body['price_' + w.id]), w.id);
     }
     db.prepare('UPDATE shipments SET price_extra = ?, price_extra_label = ? WHERE id = ?')
       .run(num(req.body.extra), s(req.body.extra_label).slice(0, 120), sh.id);
     D.syncShipmentCost(sh.id);
-    // Changing the price pulls back a quote that was out with the client.
-    if (sh.quote_status === F.QUOTE_SENT || sh.quote_status === F.QUOTE_NO) {
-      db.prepare("UPDATE shipments SET quote_status = 'none', quote_sent_at = NULL WHERE id = ?").run(sh.id);
-    }
   });
   const m = D.shipmentMoney(sh.id, { expenses: true });
   res.flash(m.hasPrice
     ? s(req.body.back) === 'costs' ? `Saved. You ${m.profit < 0 ? 'lost' : 'made'} ${F.money(Math.abs(m.profit), res.locals.cur)} on ${sh.shipment_no}.`
-      : `Price saved: ${F.money(m.charged, res.locals.cur)} for ${sh.shipment_no}. Send it to the client when you are ready.`
+      : `Price saved: ${F.money(m.charged, res.locals.cur)} for ${sh.shipment_no}. The client sees it when you lock the shipment.`
     : 'Price cleared. The client has no total to approve yet.');
   res.redirect(back);
+});
+
+// The price as the cost plus a percentage of what each watch is worth. Empty goes back to prices typed by hand, as they stand.
+r.post('/shipments/:id/markup', admin, (req, res, next) => {
+  const sh = getShipment(req);
+  if (!sh) return next();
+  const back = `/admin/shipments/${sh.id}#price`, pct = s(req.body.off) === '1' ? null : num(req.body.markup);
+  if (F.priceFixed(sh)) { res.flash(sh.locked ? 'This shipment is locked. Unlock it first if the charges have to change.' : 'The client has approved this price. Reopen it first if it has to change.', 'err'); return res.redirect(back); }
+  if (s(req.body.off) !== '1' && (pct === null || wrong(pct) || pct > 100)) { res.flash('Type a percentage from 0 to 100.', 'err'); return res.redirect(back); }
+  db.prepare('UPDATE shipments SET markup = ? WHERE id = ?').run(pct, sh.id);
+  D.reprice(sh.id);
+  res.flash(pct === null ? 'You type the prices yourself now. They stay as they were until you change them.' : `Each price is now the cost plus ${pct}% of the watch\u2019s value: ${F.money(D.shipmentMoney(sh.id).charged, res.locals.cur)} in all. It follows the costs until you lock the shipment.`);
+  res.redirect(back);
+});
+
+// Locking a shipment: the charges are final, and from now on each client sees what they pay. Unlocking hides it again.
+r.post('/shipments/:id/lock', admin, (req, res, next) => {
+  const sh = getShipment(req);
+  if (!sh) return next();
+  const back = `/admin/shipments/${sh.id}#lock`;
+  if (sh.locked) { res.flash(`${sh.shipment_no} is already locked.`); return res.redirect(back); }
+  D.reprice(sh.id);
+  const m = D.shipmentMoney(sh.id);
+  if (!m.hasPrice) { res.flash('Set what the client pays first. Then lock the shipment.', 'err'); return res.redirect(`/admin/shipments/${sh.id}#price`); }
+  D.lock(sh.id, req.user.name);
+  res.flash(`${sh.shipment_no} is locked at ${F.money(m.charged, res.locals.cur)}. Each client can now see what they pay.`);
+  res.redirect(back);
+});
+r.post('/shipments/:id/unlock', admin, (req, res, next) => {
+  const sh = getShipment(req);
+  if (!sh) return next();
+  D.unlock(sh.id);
+  res.flash(`${sh.shipment_no} is unlocked. Clients see only their watches and the status, and the charge is off their account until you lock it again.`);
+  res.redirect(`/admin/shipments/${sh.id}#lock`);
 });
 
 // The names offered when putting a cost on a shipment, kept in one place and added to as you work.
@@ -798,9 +869,11 @@ r.post('/shipments/:id/quote/send', admin, (req, res, next) => {
   const back = `/admin/shipments/${sh.id}#money`;
   const m = D.shipmentMoney(sh.id);
   if (!m.hasPrice) { res.flash('Set what the client pays before sending it to them.', 'err'); return res.redirect(back); }
+  // They can only answer a price they can see, and that is a final one.
+  if (!sh.locked) D.lock(sh.id, req.user.name);
   db.prepare("UPDATE shipments SET quote_status = 'sent', quote_sent_at = ?, quote_decided_at = NULL, quote_note = ?, quote_by = '' WHERE id = ?")
     .run(D.now(), s(req.body.note).slice(0, 300), sh.id);
-  res.flash(`Costs sent to the client: ${F.money(m.charged, res.locals.cur)} for ${sh.shipment_no}. Nothing moves on until they approve it.`);
+  res.flash(`Locked and sent to the client: ${F.money(D.shipmentMoney(sh.id).charged, res.locals.cur)} for ${sh.shipment_no}. Nothing moves on until they approve it.`);
   res.redirect(back);
 });
 
@@ -823,7 +896,8 @@ r.post('/shipments/:id/quote/reopen', admin, (req, res, next) => {
   const sh = getShipment(req);
   if (!sh) return next();
   db.prepare("UPDATE shipments SET quote_status = 'none', quote_sent_at = NULL, quote_decided_at = NULL, quote_by = '' WHERE id = ?").run(sh.id);
-  res.flash('Costs reopened. Change them and send them again.');
+  D.unlock(sh.id);
+  res.flash('The price is open again and the shipment is unlocked. Change it, then lock it.');
   res.redirect(`/admin/shipments/${sh.id}#money`);
 });
 
@@ -1302,7 +1376,8 @@ r.post('/clients', admin, (req, res) => {
 r.get('/clients/:id', admin, (req, res, next) => {
   const u = D.getUser(Number(req.params.id));
   if (!u || u.role !== 'client') return next();
-  const ships = D.clientShipments(u).map((x) => ({ ...x, spent: (D.shipmentCosts(x.id).clients.find((c) => c.id === u.id) || { total: 0 }).total }));
+  const paidOn = D.paidByShipment(u.id);
+  const ships = D.realNumbers(D.clientShipments(u)).map((x) => { const c = D.shipmentCosts(x.id).clients.find((y) => y.id === u.id) || { total: 0, broker: 0 }; return { ...x, spent: c.total, commission: c.broker, paid: paidOn.get(x.id) || 0 }; });
   const watches = ships.flatMap((x) => x.part.mine.map((w) => ({ ...w, sid: x.id, shipment_no: x.shipment_no, status: x.status, origin: x.origin })));
   const ids = new Set(watches.map((w) => w.id)), whole = new Map(ships.filter((x) => x.part.whole).map((x) => [x.id, x]));
   const byShip = new Map(ships.map((x) => [x.id, x]));
@@ -1312,7 +1387,7 @@ r.get('/clients/:id', admin, (req, res, next) => {
   const docs = onShips('docs'), photos = onShips('photos');
   for (const w of watches) { const own = photos.filter((p) => p.watch_id === w.id && !p.accessory); w.thumb = own.find((p) => p.label !== F.CATALOGUE_TAG) || own[0] || null; }
   for (const x of ships) { const seen = new Set(); x.pics = watches.filter((w) => w.sid === x.id && w.thumb && !seen.has(w.thumb.id) && seen.add(w.thumb.id)).map((w) => w.thumb); }
-  const account = D.accountFor(u.id, ships), said = tellAll(u, ships, siteOf(req));
+  const account = D.accountFor(u.id, ships), said = tellAll(u, D.clientShipments(u), siteOf(req));
   const tab = ['shipments', 'watches', 'files', 'money'].includes(req.query.tab) ? req.query.tab : 'shipments';
   res.render('admin/client', { title: u.name, nav: 'clients', u, bills: tab === 'money' ? ships.flatMap((x) => Bills.forShipment(x.id).filter((o) => o.client.id === u.id).map((o) => ({ ...o, sid: x.id, no: x.shipment_no }))) : [], tell: said ? tell(u, said) : null, tab, ships, watches, docs, photos, account, wallet: D.wallet(u.id),
     active: ships.filter((x) => !F.isClosed(x.status)).length, moving: watches.filter((w) => !F.isClosed(w.status)).length, spent: sum(ships, (x) => x.spent), shared: ships.some((x) => !x.part.whole) });
@@ -1324,6 +1399,7 @@ r.post('/shipments/:id/owner', admin, (req, res, next) => {
   if (!sh) return next();
   const back = `/admin/spend?open=${sh.id}#who`;
   const fail = (text) => { res.flash(text, 'err'); res.redirect(back); };
+  if (db.prepare('SELECT locked FROM shipments WHERE id = ?').get(sh.id).locked) return fail('This shipment is locked. Unlock it first, then move the watches.');
   const one = Number(req.body.watch) || 0, from = Number(req.body.from) || 0;
   if (!one && !from) return fail('Choose which watches to move.');
   const moving = D.watchesOf(sh.id).filter((w) => (one ? w.id === one : w.owner_id === from));
@@ -1443,7 +1519,7 @@ r.post('/spend/client/:uid/:id', admin, (req, res, next) => {
   const sh = getShipment(req), uid = Number(req.params.uid);
   const mine = sh ? D.watchesOf(sh.id).filter((w) => w.owner_id === uid) : [];
   if (!mine.length) return next();
-  const back = `/admin/spend?client=${uid}`, fixed = sh.quote_status === F.QUOTE_OK, rows = [];
+  const back = `/admin/spend?client=${uid}`, fixed = F.priceFixed(sh), rows = [];
   let bad = false, repriced = false;
   for (const w of mine) {
     const has = (k) => req.body[k + w.id] !== undefined, n = (k) => num(req.body[k + w.id]);
@@ -1457,9 +1533,9 @@ r.post('/spend/client/:uid/:id', admin, (req, res, next) => {
   D.tx(() => {
     for (const row of rows) db.prepare('UPDATE watches SET value = ?, price = ?, commission_rate = ?, commission_fixed = ? WHERE id = ?').run(...row);
     if (!repriced) return;
+    // Typed by hand from here on, as on the shipment itself.
+    db.prepare('UPDATE shipments SET markup = NULL WHERE id = ?').run(sh.id);
     D.syncShipmentCost(sh.id);
-    // A changed price pulls back a quote that was out with the client, as on the shipment itself.
-    if (sh.quote_status === F.QUOTE_SENT || sh.quote_status === F.QUOTE_NO) db.prepare("UPDATE shipments SET quote_status = 'none', quote_sent_at = NULL WHERE id = ?").run(sh.id);
   });
   const c = D.shipmentCosts(sh.id).clients.find((x) => x.id === uid);
   res.flash(`Saved. ${mine[0].owner_name}\u2019s ${mine.length === 1 ? 'watch' : 'watches'} on ${sh.shipment_no} cost you ${F.money(c ? c.total : 0, res.locals.cur)}.`);
@@ -1559,7 +1635,7 @@ r.post('/shipments/:id/booking', editor, (req, res, next) => {
   const courier = s(req.body.courier).slice(0, 80), awb = s(req.body.awb).slice(0, 80);
   const paid = req.user.role === 'admin' && ['', ...F.PAID_FROM].includes(req.body.paid_from) ? req.body.paid_from : sh.paid_from;
   db.prepare('UPDATE shipments SET courier = ?, awb = ?, paid_from = ? WHERE id = ?').run(courier, awb, paid, sh.id);
-  res.flash(courier || awb ? `Saved: ${[courier, awb].filter(Boolean).join(', ')}. The client can see it too.` : 'Saved. No courier is chosen yet.');
+  res.flash(courier || awb ? `Saved: ${[courier, awb].filter(Boolean).join(', ')}. Only your team sees it.` : 'Saved. No courier is chosen yet.');
   res.redirect(`/admin/shipments/${sh.id}`);
 });
 r.post('/cost', admin, (req, res) => {
@@ -1570,8 +1646,8 @@ r.post('/cost', admin, (req, res) => {
     res.flash('Choose a shipment and enter a valid cost.', 'err');
     return res.redirect(back);
   }
-  if (sh.quote_status === F.QUOTE_OK) {
-    res.flash(`${sh.shipment_no} has a price the client already approved. Reopen it on the shipment to change it.`, 'err');
+  if (F.priceFixed(sh)) {
+    res.flash(`${sh.shipment_no} ${sh.locked ? 'is locked. Unlock it' : 'has a price the client already approved. Reopen it'} on the shipment to change it.`, 'err');
     return res.redirect(back);
   }
   // The quick rows send only the amount, so courier and AWB stay as they were unless given.
@@ -1580,7 +1656,7 @@ r.post('/cost', admin, (req, res) => {
   // One flat amount is the price for the whole box, with no price on any single watch.
   D.tx(() => {
     db.prepare('UPDATE watches SET price = NULL WHERE shipment_id = ?').run(sh.id);
-    db.prepare("UPDATE shipments SET price_extra = ?, price_extra_label = 'Shipping', courier = ?, awb = ?, paid_from = ? WHERE id = ?")
+    db.prepare("UPDATE shipments SET markup = NULL, price_extra = ?, price_extra_label = 'Shipping', courier = ?, awb = ?, paid_from = ? WHERE id = ?")
       .run(cost, keep('courier'), keep('awb'), paid, sh.id);
     D.syncShipmentCost(sh.id);
   });
@@ -1786,7 +1862,7 @@ function userView(res, id, extra = {}, status = 200) {
   const topups = u.role === 'client' ? db.prepare('SELECT * FROM topups WHERE client_id = ? ORDER BY id DESC').all(u.id) : [];
   res.status(status).render('admin/user_edit', {
     title: u.name, nav: u.role === 'client' ? 'clients' : 'users', u, topups, wallet: u.role === 'client' ? D.wallet(u.id) : null,
-    shipments: u.role === 'client' ? D.clientShipments(u).slice(0, 8) : [],
+    shipments: u.role === 'client' ? D.realNumbers(D.clientShipments(u).slice(0, 8)) : [],
     sessions: A.activeSessions().filter((x) => x.user_id === u.id), temp: null, error: null, ...extra
   });
 }
@@ -1889,6 +1965,8 @@ r.post('/settings', admin, (req, res) => {
   if (fxEur !== null && fxEur > 0) D.setSetting('fx_eur_to_usd', String(fxEur));
   const usualSmall = num(req.body.commission_small_default);
   if (req.body.commission_small_default !== undefined && !wrong(usualSmall)) D.setSetting('commission_small_default', usualSmall === null ? '' : String(usualSmall));
+  const usualMarkup = num(req.body.markup_default);
+  if (req.body.markup_default !== undefined && !wrong(usualMarkup) && !(usualMarkup > 100)) D.setSetting('markup_default', usualMarkup === null ? '' : String(usualMarkup));
   const usual = slideRate(req.body.commission_rate_default_pct), was = Number(D.getSettings().commission_rate_default);
   if (usual !== null && !Number.isNaN(usual) && usual !== was) {
     // The new percentage is for shipments made from now on: the ones that followed the old one keep it. A shipment with

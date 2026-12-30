@@ -49,7 +49,7 @@
       <td><span class="l1"><%= x.client_name %></span><span class="l2"><%= x.watch_count %> watch<%= x.watch_count === 1 ? '' : 'es' %></span></td>
       <td data-l="Client pays"><span><% if (x.cost === null) { %><a class="b lnk" href="/admin/spend?open=<%= x.id %>#made">Set the price</a><% } else { %><b><%= money(x.cost, cur) %></b><span class="l2"><%= quoteLabel(x.quote_status) %></span><% } %></span></td>
       <td data-l="It cost us"><span><a href="/admin/spend?open=<%= x.id %>"><%= x.spent ? money(x.spent, cur) : 'Add a cost' %></a></span></td>
-      <td data-l="You made"><span class="<%= x.billable ? 'b' : 'muted' %> <%= x.billable && x.profit < 0 ? 'made-lost' : '' %>"><%= x.billable ? money(x.profit, cur) : x.cost === null ? '—' : 'Not approved yet' %></span></td>
+      <td data-l="You made"><span class="<%= x.billable ? 'b' : 'muted' %> <%= x.billable && x.profit < 0 ? 'made-lost' : '' %>"><%= x.billable ? money(x.profit, cur) : x.cost === null ? '—' : x.locked ? 'Not approved yet' : 'Not locked yet' %></span></td>
     </tr>
     <% }) %>
     </tbody>

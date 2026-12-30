@@ -1,0 +1,24 @@
+<%
+  // Every client on a shipment (wants sh, people from D.clientsOn, costs). The money columns are for admins; without them it is who and which watches.
+  const wname = (w) => [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' ');
+%>
+<section class="tile stack" id="clients">
+  <div class="row between people-top"><h2>Clients <span class="muted"><%= people.length %></span></h2>
+    <div class="find find-sm"><span class="find-ico"><%- icon('search', 18, 2.2) %></span><label class="sr" for="people-q">Search the clients and watches on this shipment</label><input id="people-q" type="search" placeholder="Client or watch" autocomplete="off" data-rowfind="people-t"></div></div>
+  <table class="two rows pay <%= isAdmin ? 'pay-5' : '' %>" id="people-t">
+    <thead><tr><th>Client</th><th>Watches</th><% if (isAdmin) { %><th>List cost</th><th>Total</th><th>Missing</th><% } %></tr></thead>
+    <tbody><% people.forEach((c) => { %>
+    <tr data-find="<%= [c.name, c.no, c.said, ...c.watches.flatMap((w) => [wname(w), w.watch_no, w.serial, w.reference])].filter(Boolean).join(' ').toLowerCase() %>">
+      <td><% if (isAdmin) { %><a class="l1 b lnk" href="/admin/clients/<%= c.id %>"><%= c.name %></a><% } else { %><span class="l1 b"><%= c.name %></span><% } %><span class="l2"><%= c.said %> for them</span></td>
+      <td><span class="b"><%= c.watches.length %> watch<%= c.watches.length === 1 ? '' : 'es' %></span><span class="people-w"><% c.watches.forEach((w) => { %><a href="#watch-<%= w.id %>"><%= wname(w) %></a><% }) %></span></td>
+      <% if (isAdmin) { %><td data-l="List cost"><%= money(c.list, cur) %></td>
+      <td data-l="Total"><%= c.total === null ? 'No price yet' : money(c.total, cur) %></td>
+      <td data-l="Missing"><% if (c.missing === null) { %>—<% } else if (c.missing > 0) { %><span class="chip chip-amber"><%= money(c.missing, cur) %></span><% } else { %><span class="chip chip-teal">Paid</span><% } %></td><% } %>
+    </tr><% }) %>
+    </tbody>
+  </table>
+  <p class="small muted" data-rowfind-none="people-t" hidden>Nobody and no watch by that name on this shipment.</p>
+  <% if (isAdmin) { %>
+  <a class="people-total" href="#spend"><span>Total shipment cost<small>Actual, what we pay</small></span><b><%= money(costs.total, cur) %></b><%- icon('right', 20, 2.2) %></a>
+  <p class="hint" style="margin:0">List cost is their share of what we pay, by the value of their watches. Total is what they are charged. Missing is what they still have to pay<%= sh.locked ? '' : '; it goes on their account when you lock the shipment' %>.</p><% } %>
+</section>

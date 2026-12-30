@@ -8,7 +8,8 @@ const D = require('./db');
 const { db } = D;
 const F = require('./format');
 
-const read = (b) => (b ? { ...b, ...JSON.parse(b.data) } : null);
+// The client's own number and no route, also on an invoice made before those rules. The amounts are always the ones written down.
+const read = (b) => (b ? { ...b, ...JSON.parse(b.data), shipment_no: D.clientNo(b.client_id, b.shipment_id), way: '' } : null);
 const get = (id) => read(db.prepare('SELECT * FROM bills WHERE id = ?').get(id));
 const rowOf = (clientId, shipmentId) => { const u = D.getUser(clientId); return u && u.role === 'client' ? { u, x: D.clientShipments(u).find((y) => y.id === shipmentId) || null } : { u: null, x: null }; };
 const ready = (x) => !!x && F.isBillable({ ...x, cost: x.part.cost }) && x.part.cost > 0;
@@ -21,7 +22,7 @@ function make(clientId, shipmentId, byName) {
   const lines = x.part.mine.filter((w) => w.price !== null && w.price !== undefined)
     .map((w) => ({ text: [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' '), sub: [w.watch_no, w.reference && 'ref. ' + w.reference, w.serial && 'serial ' + w.serial].filter(Boolean).join(', '), amount: w.price }));
   if (x.part.extra !== null && x.part.extra !== undefined) lines.push({ text: x.price_extra_label || 'For the whole shipment', sub: '', amount: x.part.extra });
-  const data = { shipment_no: x.shipment_no, way: [x.origin, x.goes || x.destination].filter(Boolean).join(' to '), lines,
+  const data = { shipment_no: x.shipment_no, lines,
     to: { name: u.name, no: u.number, address: u.address || (x.part.holder !== false ? x.addr_lines : '') || '', city: u.city || '' },
     from: { name: set.company_name, address: set.sender_address }, note: set.bill_note };
   return D.tx(() => {
@@ -38,7 +39,9 @@ function forShipment(shipmentId) {
     .filter((o) => o.u && (ready(o.x) || o.bill))
     .map((o) => ({ client: { id: o.u.id, name: o.u.name }, total: o.x ? o.x.part.cost : null, ready: ready(o.x), bill: o.bill, old: !!o.bill && (!ready(o.x) || Math.abs(o.bill.total - o.x.part.cost) > 0.004) }));
 }
-const forClient = (clientId) => db.prepare('SELECT * FROM bills WHERE client_id = ? AND void = 0 ORDER BY id DESC').all(clientId).map(read);
+// Theirs to see only while the shipment is locked, like the price itself.
+const open = (b) => !!(db.prepare('SELECT locked FROM shipments WHERE id = ?').get(b.shipment_id) || {}).locked;
+const forClient = (clientId) => db.prepare('SELECT b.* FROM bills b JOIN shipments s ON s.id = b.shipment_id WHERE b.client_id = ? AND b.void = 0 AND s.locked = 1 ORDER BY b.id DESC').all(clientId).map(read);
 
 // The PDF's built-in letters are Western ones. Anything else is shown as "?" rather than failing the whole invoice.
 const clean = (font, t) => { t = String(t || '').replace(/\s+/g, ' ').trim(); try { font.widthOfTextAtSize(t, 10); return t; } catch { return [...t].map((c) => { try { font.widthOfTextAtSize(c, 10); return c; } catch { return '?'; } }).join(''); } };
@@ -75,7 +78,7 @@ async function pdf(b) {
   const from = String(b.from.address || '').split(/\r?\n/).filter((x) => x.trim()), to = [b.to.name, 'Client number ' + b.to.no, ...String(b.to.address || b.to.city || '').split(/\r?\n/).filter((x) => x.trim())];
   const col = (head, rows, x) => { y = 712; put(head, x, { f: bold, size: 9, color: soft }); y -= 16; rows.slice(0, 9).forEach((t, i) => { for (const l of wrap(i ? font : bold, t, 10.5, 230)) { put(l, x, { f: i ? font : bold, size: 10.5 }); y -= 14; } }); return y; };
   y = Math.min(col('To', to, L), col('From', [b.from.name, ...from], 315)) - 18;
-  put(`Shipment ${b.shipment_no}${b.way ? ', ' + b.way : ''}`, L, { f: bold, size: 12 });
+  put(b.shipment_no, L, { f: bold, size: 12 });
   y -= 14; line(); y -= 17;
   put('What it is for', L, { size: 9, f: bold, color: soft }); put('Amount', R, { size: 9, f: bold, color: soft, right: true });
   y -= 9; line();
@@ -97,4 +100,4 @@ async function pdf(b) {
   return Buffer.from(await doc.save());
 }
 
-module.exports = { make, get, forShipment, forClient, pdf };
+module.exports = { make, get, open, forShipment, forClient, pdf };

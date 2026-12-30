@@ -42,8 +42,12 @@ Needs Node.js 22.13 or newer. No separate database to install.
 - **Files:** drop a PDF or picture on any attach box, or press it. A file can be marked for the team only.
 - **How to use it:** numbered steps with small examples for each role, then short answers, in the menu. `/app` puts the board on a phone: a code to scan and the steps, also from **Get the phone app** in the menu. `/guide` is the client version: anyone with the link can read it, so keep it free of anything private.
 - **New shipment:** three short steps; everything else is optional and folded away. It issues a unique watch number (`WT-00001`) and shipment number (`SH-0001`). Numbers are never reused.
-- **Tracking:** each update posted on a shipment or in Post an update is visible to the client immediately, with the time spent at every stage.
-- **What a client pays:** set by an admin on the shipment, under Price and costs. Prices marked "Paid from: Wallet" are deducted from the client's wallet.
+- **Tracking:** each update posted on a shipment or in Post an update shows the client the step immediately, with the time spent at every stage. The place is for the team only, the note comes with the lock.
+- **Locking a shipment:** an admin presses Lock when the charges are final. Until then a client sees only their own watches and the
+  status; after it, also what they pay. They never see what we pay, the route, the courier or the tracking number. Unlock hides the price again.
+- **Shipment numbers:** the team works with the real number (`SH-0004`); each client counts their own from Shipment 1. The team sees both, and
+  can search `Alvarez shipment 2`.
+- **What a client pays:** set by an admin on the shipment, under Cost: the cost plus a percentage of each watch's value, or prices typed by hand. Prices marked "Paid from: Wallet" are deducted from the client's wallet.
 - **Collection requests:** a client can ask for a collection from My shipments; it appears on the admin overview, where you turn it into a shipment.
 - **Post an update:** a phone-sized page for couriers and staff to find a watch by number and post its next status.
 - **Reports:** time at each stage, by courier, and shipments per day. The shipments list exports to CSV.

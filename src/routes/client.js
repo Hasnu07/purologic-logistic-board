@@ -63,6 +63,7 @@ const docsFor = (ships) => {
   const whole = new Map(ships.filter((x) => x.part.whole).map((x) => [x.id, x]));
   if (!whole.size) return [];
   return db.prepare(`SELECT * FROM docs WHERE internal = 0 AND shipment_id IN (${[...whole.keys()].map(() => '?').join(',')}) ORDER BY id DESC`).all(...whole.keys())
+    .filter((d) => F.docForClient(d, whole.get(d.shipment_id)))
     .map((d) => { const x = whole.get(d.shipment_id); return { ...d, sid: x.id, shipment_no: x.shipment_no, watch: x.watch, watch_label: x.watch_label }; });
 };
 
@@ -246,7 +247,7 @@ r.post('/shipments/:id/decline', (req, res, next) => {
     return res.redirect(`/client/shipments/${sh.id}#confirm`);
   }
   // A price that went out with it comes back too: it is sent again together with the next question.
-  if (sh.quote_status === F.QUOTE_SENT) db.prepare("UPDATE shipments SET quote_status = 'none', quote_sent_at = NULL WHERE id = ?").run(sh.id);
+  if (sh.quote_status === F.QUOTE_SENT) D.unlock(sh.id);
   D.addEvent(sh.id, { status: F.DECLINED, note: reason }, req.user.name);
   res.flash('We have your reason and will look into it. You will be asked to confirm again.');
   res.redirect(`/client/shipments/${sh.id}`);
@@ -265,7 +266,7 @@ r.get('/shipments/:id', (req, res, next) => {
   // A shipment can carry other clients' watches too. This client gets only their own watches, and the things that
   // belong to the whole shipment (its papers, the notes and files on its updates, who signed) only when every watch is theirs.
   const full = D.partOf(d.sh, req.user.id, d.watches);
-  const shown = full && D.asShown({ ...d.sh, part: full });
+  const shown = full && D.asShown({ ...D.asOwn(d.sh, req.user), shipment_no: D.clientNo(req.user.id, d.sh.id), part: full });
   const part = shown && shown.part;
   if (!part || (d.watches.length && !part.mine.length)) return next();
   const mine = part.mine.map((w) => ({ ...w, admin_value: null }));
@@ -286,8 +287,10 @@ r.get('/shipments/:id', (req, res, next) => {
   }
   // What the shipment costs us, and the value we declare for it, are ours alone. The client's
   // copy is rebuilt without the cost lines and without our declared value.
-  res.render('shipment', { title: d.sh.watch_label, nav: 'shipments', ...d, calc: null, costs: null, legs: [], invoices: [], docs: d.docs.filter((x) => !x.internal), staffView: false, part,
-    events: d.events.map((e) => ({ ...e, note: F.clientNote(e.note) })), sh: D.asOwn(shown, req.user), adminValue: null, watches: mine, bill: billFor(d.sh, part) });
+  // Until it is locked they get the steps with their times. Then the notes and the papers meant for them as well, never the place.
+  const docs = d.docs.filter((x) => F.docForClient(x, d.sh)), ok = new Set(docs.map((x) => x.id));
+  res.render('shipment', { title: d.sh.watch_label, nav: 'shipments', ...d, calc: null, costs: null, legs: [], invoices: [], docs, staffView: false, part,
+    events: d.events.map((e) => ({ ...e, location: '', by_name: '', note: d.sh.locked || e.status === F.DECLINED ? F.clientNote(e.note) : '', files: e.files.filter((x) => ok.has(x.id)) })), sh: shown, adminValue: null, watches: mine, bill: billFor(d.sh, part) });
 });
 
 // One watch of theirs: every time it was with us.
@@ -318,8 +321,8 @@ function decide(req, res, next, accept) {
       : `The client did not approve the costs${note ? ': ' + note : '.'}`
   }, req.user.name);
   res.flash(accept
-    ? `Thank you. ${F.money(m.charged, res.locals.cur)} approved for ${sh.shipment_no}. We will pack it and send it on.`
-    : `We have been told you do not approve the costs for ${sh.shipment_no}. We will come back to you.`);
+    ? `Thank you. ${F.money(m.charged, res.locals.cur)} approved for ${D.clientNo(req.user.id, sh.id)}. We will pack it and send it on.`
+    : `We have been told you do not approve the costs for ${D.clientNo(req.user.id, sh.id)}. We will come back to you.`);
   res.redirect(back);
 }
 r.post('/shipments/:id/costs/approve', (req, res, next) => decide(req, res, next, true));

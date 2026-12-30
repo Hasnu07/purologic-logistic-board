@@ -169,6 +169,25 @@
     }, every);
   });
 
+  // ---- a box that leaves only the rows it finds ----
+  $$('[data-rowfind]').forEach(function (box) {
+    var id = box.getAttribute('data-rowfind'), rows = $$('#' + id + ' [data-find]'), none = document.querySelector('[data-rowfind-none="' + id + '"]');
+    box.addEventListener('input', function () {
+      var words = box.value.toLowerCase().split(/\s+/).filter(Boolean), n = 0;
+      rows.forEach(function (r) { var ok = words.every(function (w) { return r.getAttribute('data-find').indexOf(w) >= 0; }); r.hidden = !ok; r.style.display = ok ? '' : 'none'; if (ok) n++; });
+      if (none) none.hidden = n > 0;
+    });
+  });
+  // ---- Hide on a cost: only its name and amount stay. Remembered on this device. ----
+  var shut = {};
+  try { shut = JSON.parse(localStorage.getItem('costs-hidden')) || {}; } catch (e) {}
+  $$('[data-hide]').forEach(function (card) {
+    var key = card.getAttribute('data-hide'), b = card.querySelector('[data-hide-btn]');
+    var show = function () { var off = !!shut[key]; card.classList.toggle('shut', off); b.firstChild.nodeValue = off ? 'Show' : 'Hide'; b.setAttribute('aria-expanded', String(!off)); };
+    b.hidden = false; show();
+    b.addEventListener('click', function () { if (shut[key]) delete shut[key]; else shut[key] = 1; show(); try { localStorage.setItem('costs-hidden', JSON.stringify(shut)); } catch (e) {} });
+  });
+
   // ---- a link or a redirect to something inside a folded section opens the section first ----
   function reveal() {
     var id = decodeURIComponent(location.hash.slice(1));
@@ -233,10 +252,13 @@
     });
   });
 
+  // ---- a row of tabs wider than the phone starts at the one that is open ----
+  $$('.tabs').forEach(function (t) { var on = t.querySelector('.on'); if (on && t.scrollWidth > t.clientWidth) t.scrollLeft = on.offsetLeft - t.offsetLeft - 16; });
+
   // ---- long lists get a box that narrows them as you type ----
   $$('.table-tile table').forEach(function (table) {
     var rows = $$('tbody tr', table);
-    if (rows.length < 8) return;
+    if (rows.length < 8 || table.hasAttribute('data-noquick')) return;
     var wrap = document.createElement('div'); wrap.className = 'quick';
     var id = 'quick-' + Math.random().toString(36).slice(2, 7);
     wrap.innerHTML = '<label class="sr" for="' + id + '">Filter this list</label><input id="' + id + '" class="in" type="search" placeholder="Filter this list as you type"><span class="small muted" aria-live="polite"></span>';

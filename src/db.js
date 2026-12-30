@@ -377,6 +377,20 @@ db.exec(`CREATE TABLE IF NOT EXISTS request_photos (
 );
 CREATE INDEX IF NOT EXISTS request_photos_req ON request_photos(request_id, pos);`);
 
+// Locked: the charges are final. Only then does a client see what they pay. `markup` is the percentage of a watch's value the
+// client pays on top of the cost; empty means the prices are typed by hand.
+addColumn('shipments', 'locked', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('shipments', 'locked_at', 'TEXT');
+addColumn('shipments', 'locked_by', "TEXT NOT NULL DEFAULT ''");
+addColumn('shipments', 'markup', 'REAL');
+// A client counts their own shipments from 1 and never sees our number.
+db.exec(`CREATE TABLE IF NOT EXISTS client_numbers (
+  client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  shipment_id INTEGER NOT NULL REFERENCES shipments(id) ON DELETE CASCADE,
+  n INTEGER NOT NULL,
+  PRIMARY KEY (client_id, shipment_id), UNIQUE (client_id, n)
+)`);
+
 // Every shipment made before watches had their own table keeps its watch, as the first one on the shipment.
 db.exec(`INSERT INTO watches(shipment_id, watch_no, watch, reference, serial, watch_date, value, insurance, accessories, pos, created_at)
   SELECT s.id, s.watch_no, s.watch, s.reference, s.serial, s.watch_date, s.value, s.insurance, s.accessories, 0, s.created_at
@@ -420,7 +434,24 @@ if (db.prepare('PRAGMA user_version').get().user_version < 1) {
   }
 }
 
+// Prices became visible only on a locked shipment. What a client could already see or already owed is locked, so no account changes.
+if (db.prepare('PRAGMA user_version').get().user_version < 2) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    for (const s of db.prepare('SELECT id, status, quote_status FROM shipments WHERE cost IS NOT NULL').all()) {
+      if (!F.heldBeforeLocks(s)) db.prepare("UPDATE shipments SET locked = 1, locked_at = ?, locked_by = 'the update' WHERE id = ?").run(new Date().toISOString(), s.id);
+    }
+    db.exec('PRAGMA user_version = 2');
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+}
+
 const now = () => new Date().toISOString();
+// Changes whenever anything was written, so an answer worked out from the tables can be kept until then.
+const stamp = () => db.prepare('SELECT total_changes() n').get().n + '/' + db.prepare('PRAGMA data_version').get().data_version;
 
 // One transaction at a time. A piece of work that is already inside one simply joins it, so the whole
 // thing is saved together or not at all.
@@ -459,6 +490,7 @@ const DEFAULTS = {
   fx_eur_to_usd: '1.07',
   commission_rate_default: '0.009',
   commission_small_default: '', // the fixed amount a new shipment starts with
+  markup_default: '', // the percentage of a watch's value a new shipment starts with; empty: prices are typed by hand
   // The client the company's own watches sit under (its id), once there is one.
   own_client: '',
   // What one unit of each currency is worth in the board's currency. Changed on the Costs tab.
@@ -614,8 +646,9 @@ function createShipment(d, byName, at) {
       d.origin || '', d.destination || '',
       d.addr_name || client.name, d.addr_lines || client.address, d.addr_phone || client.phone, d.addr_note || '',
       collectedAt, first, d.eta_note || '', now());
-    const id = Number(info.lastInsertRowid), small = getSettings().commission_small_default;
+    const id = Number(info.lastInsertRowid), small = getSettings().commission_small_default, markup = getSettings().markup_default;
     if (small !== '') db.prepare('UPDATE shipments SET commission_small = ? WHERE id = ?').run(Number(small), id);
+    if (markup !== '') db.prepare('UPDATE shipments SET markup = ? WHERE id = ?').run(Number(markup), id);
     watches.forEach((w, i) => insertWatch(id, w, i));
     syncShipmentWatches(id);
     db.prepare('INSERT INTO events(shipment_id, status, location, note, by_name, created_at) VALUES(?,?,?,?,?,?)')
@@ -679,16 +712,22 @@ function listShipments({ q = '', clientId = null } = {}) {
     // Asked for one client, a search answers only for that client's own watches: never for another client's watch
     // on the same shipment, another client's name, or our own stock numbers and references.
     const like = '%' + q.replace(/[%_]/g, '') + '%';
-    where.push(`(s.shipment_no LIKE ? OR EXISTS
+    clientNumbers();
+    where.push(`(EXISTS (SELECT 1 FROM client_numbers cn WHERE cn.shipment_id = s.id AND cn.client_id = ? AND 'shipment ' || cn.n LIKE ?) OR EXISTS
       (SELECT 1 FROM watches w WHERE w.shipment_id = s.id AND COALESCE(w.client_id, s.client_id) = ? AND
         (w.watch_no LIKE ? OR w.serial LIKE ? OR w.reference LIKE ? OR w.watch LIKE ?)))`);
-    args.push(like, clientId, like, like, like, like);
+    args.push(clientId, like, clientId, like, like, like, like);
   } else if (q) {
     const like = '%' + q.replace(/[%_]/g, '') + '%';
+    // "Alvarez shipment 2" is the number that client sees; "shipment 2" alone finds every client's second one.
+    const own = /^(.*?)\s*\bshipment\s*#?\s*(\d{1,6})$/i.exec(q.trim());
+    clientNumbers();
     where.push(`(s.shipment_no LIKE ? OR u.number LIKE ? OR u.name LIKE ? OR EXISTS
-      (SELECT 1 FROM watches w WHERE w.shipment_id = s.id AND
-        (w.watch_no LIKE ? OR w.serial LIKE ? OR w.reference LIKE ? OR w.watch LIKE ? OR w.stock_no LIKE ?)) OR s.ext_ref LIKE ?)`);
-    args.push(like, like, like, like, like, like, like, like, like);
+      (SELECT 1 FROM watches w LEFT JOIN users o ON o.id = w.client_id WHERE w.shipment_id = s.id AND
+        (w.watch_no LIKE ? OR w.serial LIKE ? OR w.reference LIKE ? OR w.brand || ' ' || w.watch LIKE ? OR w.stock_no LIKE ? OR o.name LIKE ? OR o.number LIKE ?)) OR s.ext_ref LIKE ?
+      ${own ? "OR EXISTS (SELECT 1 FROM client_numbers cn JOIN users cu ON cu.id = cn.client_id WHERE cn.shipment_id = s.id AND cn.n = ? AND (cu.name LIKE ? OR cu.number LIKE ?))" : ''})`);
+    args.push(like, like, like, like, like, like, like, like, like, like, like);
+    if (own) { const name = '%' + own[1].replace(/[%_]/g, '').replace(/['’]s$/, '').trim() + '%'; args.push(Number(own[2]), name, name); }
   }
   const sql = SHIP_SELECT + (where.length ? ' WHERE ' + where.join(' AND ') : '') + ' ORDER BY s.collected_at DESC, s.id DESC';
   return db.prepare(sql).all(...args).map(label);
@@ -903,7 +942,7 @@ function partRow(sh, part, user) {
   const first = mine[0];
   const own = asOwn(sh, user);
   return {
-    id: sh.id, shipment_no: sh.shipment_no, created_at: sh.created_at, collected_at: sh.collected_at, delivered_at: sh.delivered_at,
+    id: sh.id, shipment_no: sh.shipment_no, locked: sh.locked, created_at: sh.created_at, collected_at: sh.collected_at, delivered_at: sh.delivered_at,
     // Another client saying no is not this client's news: to them the shipment is still being confirmed.
     status: sh.status === F.DECLINED ? F.AWAIT_CONF : sh.status,
     origin: sh.origin, via: sh.via, destination: first.dest, goes: [...new Set(mine.map((w) => (w.dest || '').trim()).filter(Boolean))].join(', '), courier: sh.courier, awb: sh.awb,
@@ -924,20 +963,47 @@ function partRow(sh, part, user) {
 }
 // A client's shipments, as that client may see them: whole where every watch is theirs, and only their own part of a
 // shipment shared with other clients. Every row carries its `part`.
-// A row as the client may see it: a price we have not sent yet is not there at all.
+// The number each client knows a shipment by: their first one is 1, the next one 2. Given once, in the order the shipments were
+// made, and never used again, so a shipment that passes to somebody else does not move the others. Map('client:shipment' -> n).
+let numberCache = { at: '', by: new Map() };
+function clientNumbers() {
+  if (numberCache.at === stamp()) return numberCache.by;
+  const missing = db.prepare(`SELECT DISTINCT COALESCE(w.client_id, s.client_id) cid, s.id sid FROM shipments s LEFT JOIN watches w ON w.shipment_id = s.id
+    WHERE NOT EXISTS (SELECT 1 FROM client_numbers c WHERE c.shipment_id = s.id AND c.client_id = COALESCE(w.client_id, s.client_id)) ORDER BY s.id`).all();
+  if (missing.length) tx(() => {
+    for (const m of missing) {
+      const key = 'client_shipment_' + m.cid;
+      db.prepare('INSERT INTO counters(key, value) VALUES(?, 1) ON CONFLICT(key) DO UPDATE SET value = value + 1').run(key);
+      db.prepare('INSERT INTO client_numbers(client_id, shipment_id, n) VALUES(?,?,?)').run(m.cid, m.sid, db.prepare('SELECT value FROM counters WHERE key = ?').get(key).value);
+    }
+  });
+  const by = new Map(db.prepare('SELECT * FROM client_numbers').all().map((c) => [c.client_id + ':' + c.shipment_id, c.n]));
+  numberCache = { at: stamp(), by };
+  return by;
+}
+const clientNo = (clientId, shipmentId) => { const n = clientNumbers().get(clientId + ':' + shipmentId); return n ? 'Shipment ' + n : 'Shipment'; };
+// A client never gets the route: not the places, the courier, the tracking number or the address, locked or not.
+const NO_ROUTE = { origin: '', via: '', destination: '', goes: '', courier: '', awb: '', last_location: '', addr_name: '', addr_lines: '', addr_phone: '', addr_note: '', ext_ref: '' };
+// A row as the client may see it. Until the shipment is locked that is their own watches and how far they are, and nothing else.
 function asShown(row) {
-  if (!F.priceHeld(row)) return row;
-  const part = { ...row.part, cost: null, extra: null, mine: row.part.mine.map((w) => ({ ...w, price: null })) };
-  return { ...row, cost: null, price_extra: null, price_extra_label: '', part };
+  const held = F.priceHeld(row);
+  const mine = row.part.mine.map((w) => ({ ...w, dest: '', destination: '', stock_no: '', admin_value: null, commission_rate: null, commission_fixed: null, price: held ? null : w.price }));
+  const out = { ...row, ...NO_ROUTE, commission_rate: null, commission_small: null, leg1_usd: null, markup: null, locked_by: '', part: { ...row.part, mine } };
+  if (!held) return out;
+  return { ...out, cost: null, price_extra: null, price_extra_label: '', quote_status: F.QUOTE_NONE, quote_note: '', quote_by: '', quote_sent_at: null, quote_decided_at: null,
+    paid_from: '', signed_by: '', eta_note: '', part: { ...out.part, cost: null, extra: null } };
 }
 function clientShipments(user, { q = '' } = {}) {
   const out = [];
   for (const row of listShipments({ clientId: user.id, q })) {
     const part = partOf(row, user.id);
-    if (part) out.push(part.whole ? { ...asOwn(row, user), part } : partRow(row, part, user));
+    // Told by their own number. A team page that lists these rows puts ours back (realNumbers).
+    if (part) out.push({ ...(part.whole ? { ...asOwn(row, user), part } : partRow(row, part, user)), shipment_no: clientNo(user.id, row.id) });
   }
   return out;
 }
+// The same rows for a page of the team: our number, with the one the client knows beside it.
+const realNumbers = (rows) => rows.map((x) => ({ ...x, client_said: x.shipment_no, shipment_no: db.prepare('SELECT shipment_no FROM shipments WHERE id = ?').get(x.id).shipment_no }));
 // The picture of each of a client's own watches, for their lists (wants rows of clientShipments): the first photo of the watch itself, or
 // else the product picture. A picture of the whole box stands in only where every watch in it is theirs. As on the shipment page,
 // nothing is shown before the check is done. Adds `pic` to each watch and `pics` to each row.
@@ -1156,7 +1222,7 @@ function shipmentCalc(shipmentId, preloaded = {}) {
 let costCache = { at: '', by: new Map() };
 function shipmentCosts(shipmentId) {
   // Worked out again only after something was written to the database.
-  const at = db.prepare('SELECT total_changes() n').get().n + '/' + db.prepare('PRAGMA data_version').get().data_version;
+  const at = stamp();
   if (costCache.at !== at) costCache = { at, by: new Map() };
   const id = Number(shipmentId);
   if (costCache.by.has(id)) return costCache.by.get(id);
@@ -1203,6 +1269,9 @@ function shipmentCosts(shipmentId) {
   const clients = calc.clients.map((c) => ({ id: c.client_id, name: c.client_name, value: c.watch_value, watches: c.watches, leg1: own(c.leg1_usd), import: own(c.import_usd), export: own(c.export_usd),
     other: own(c.other_usd), commission: own(c.commission_usd), total: own(c.total_usd) }));
   const byWatch = new Map();
+  // What the broker gets for each client's watches: the automatic commission, and one written down as a cost of its own, split by value like it.
+  const typedFee = items.filter((x) => x.kind === 'Commission' && x.item !== 'commission').reduce((a, x) => a + x.amount, 0), worth = clients.reduce((a, c) => a + c.value, 0);
+  for (const c of clients) c.broker = C.round2(c.commission + typedFee * (worth > 0 ? c.value / worth : 1 / clients.length));
   for (const c of clients) for (const w of c.watches) byWatch.set(w.id, (c.total - c.commission) * (c.value > 0 ? w.price_usd / c.value : 1 / c.watches.length) + own(w.commission_usd));
   const out = { shipment_id: id, calc, items, old, total, paid: C.round2(sumRows(items.filter((x) => x.paid), (x) => x.amount)), unpaid: items.filter((x) => !x.paid).length,
     noFile: items.filter((x) => !x.files.length && x.item !== 'commission').length, leg1Pending: calc.leg1_pending, clients, byWatch };
@@ -1220,6 +1289,64 @@ function syncShipmentCost(shipmentId) {
   const total = w.total + (extra || 0);
   db.prepare('UPDATE shipments SET cost = ? WHERE id = ?').run(any ? total : null, shipmentId);
   return any ? total : null;
+}
+
+// ---- cost plus a percentage, and the lock ----
+// Where a shipment has a percentage, each client price is what the watch costs us plus that share of its value. It follows the costs until
+// the shipment is locked or the client has agreed to the price; after that it stands still. Never run at a start of the server.
+function reprice(shipmentId = null) {
+  const rows = db.prepare(`SELECT id, markup FROM shipments WHERE markup IS NOT NULL AND locked = 0 AND quote_status <> 'accepted' ${shipmentId ? 'AND id = ?' : ''}`).all(...(shipmentId ? [shipmentId] : []));
+  for (const sh of rows) {
+    const costs = shipmentCosts(sh.id), next = [];
+    for (const c of costs.clients) for (const w of c.watches) {
+      const price = C.round2((costs.byWatch.get(w.id) || 0) + ((w.value || 0) * sh.markup) / 100);
+      if ((price || null) !== (w.price ?? null)) next.push([price || null, w.id]);
+    }
+    if (!next.length) continue;
+    tx(() => { for (const x of next) db.prepare('UPDATE watches SET price = ? WHERE id = ?').run(...x); syncShipmentCost(sh.id); });
+  }
+}
+function lock(shipmentId, byName) {
+  reprice(shipmentId);
+  db.prepare('UPDATE shipments SET locked = 1, locked_at = ?, locked_by = ? WHERE id = ?').run(now(), byName, shipmentId);
+}
+// Open again: the client no longer sees a price, so one that waits for their answer comes back too.
+function unlock(shipmentId) {
+  db.prepare(`UPDATE shipments SET locked = 0, locked_at = NULL, locked_by = '',
+    quote_sent_at = CASE WHEN quote_status = 'accepted' THEN quote_sent_at END, quote_status = CASE WHEN quote_status = 'accepted' THEN 'accepted' ELSE 'none' END WHERE id = ?`).run(shipmentId);
+  reprice(shipmentId);
+}
+// Which watches are on a shipment and whose they are. When this changes on a locked shipment, its charges are not final any more.
+const whoseWatches = (shipmentId) => watchesOf(shipmentId).map((w) => w.id + ':' + w.owner_id).sort().join();
+
+// What a client has paid on each of their shipments: Map(shipment id -> amount). A payment made for one shipment counts there; the rest
+// of their money goes to the oldest shipments they owe for. Together never more than they paid.
+function paidByShipment(clientId, parts = null) {
+  const mine = (parts || partsByClient()).get(clientId) || new Map(), out = new Map();
+  const ships = db.prepare('SELECT id, status, quote_status, locked FROM shipments ORDER BY collected_at, id').all().filter((s) => mine.has(s.id));
+  let loose = db.prepare('SELECT COALESCE(SUM(amount), 0) n FROM topups WHERE client_id = ?').get(clientId).n;
+  for (const p of db.prepare('SELECT shipment_id sid, SUM(amount) t FROM payments WHERE client_id = ? GROUP BY shipment_id').all(clientId)) {
+    const room = p.sid && mine.has(p.sid) ? Math.max(0, mine.get(p.sid).cost || 0) : 0, here = p.t < 0 ? 0 : Math.min(p.t, room);
+    if (here) out.set(p.sid, here);
+    loose += p.t - here;
+  }
+  for (const s of ships) {
+    const cost = mine.get(s.id).cost, had = out.get(s.id) || 0;
+    if (loose <= 0 || !F.isBillable({ ...s, cost }) || cost <= had) continue;
+    const here = Math.min(loose, cost - had);
+    out.set(s.id, C.round2(had + here)); loose -= here;
+  }
+  return out;
+}
+// Every client on one shipment with both sides of their money, for the shipment page: what we pay for their watches (list cost), what they are
+// charged (total), what they paid and what is missing.
+function clientsOn(shipmentId) {
+  const sh = db.prepare('SELECT * FROM shipments WHERE id = ?').get(shipmentId), ws = watchesOf(shipmentId), costs = shipmentCosts(shipmentId), parts = partsByClient();
+  return [...shares(sh, ws)].map(([id, p]) => {
+    const u = getUser(id), paid = paidByShipment(id, parts).get(shipmentId) || 0;
+    return { id, name: u.name, no: u.number, said: clientNo(id, shipmentId), watches: ws.filter((w) => w.owner_id === id), list: (costs.clients.find((c) => c.id === id) || { total: 0 }).total,
+      total: p.cost, paid, missing: p.cost === null ? null : Math.max(0, C.round2(p.cost - paid)) };
+  }).sort((a, b) => b.watches.length - a.watches.length || a.name.localeCompare(b.name));
 }
 
 // The whole money picture for one shipment. Two sides that are deliberately not the same number:
@@ -1273,7 +1400,8 @@ function accountFor(clientId, rows = null) {
   const billed = sumRows(billable, (x) => x.cost);
   // Only a shipment that is all theirs waits for their own answer.
   const awaiting = ships.filter((x) => x.part.whole && x.quote_status === 'sent');
-  const payments = db.prepare('SELECT p.*, s.shipment_no FROM payments p LEFT JOIN shipments s ON s.id = p.shipment_id WHERE p.client_id = ? ORDER BY p.received_at DESC, p.id DESC').all(clientId);
+  const payments = db.prepare('SELECT p.*, s.shipment_no FROM payments p LEFT JOIN shipments s ON s.id = p.shipment_id WHERE p.client_id = ? ORDER BY p.received_at DESC, p.id DESC').all(clientId)
+    .map((p) => ({ ...p, shipment_no: p.shipment_id ? clientNo(clientId, p.shipment_id) : '' }));
   const topups = db.prepare('SELECT * FROM topups WHERE client_id = ? ORDER BY created_at DESC, id DESC').all(clientId);
   const paid = sumRows(payments, (x) => x.amount) + sumRows(topups, (x) => x.amount);
   return {
@@ -1328,7 +1456,7 @@ function clientTotals() {
   const add = (m, k, v) => m.set(k, (m.get(k) || 0) + v);
   // A shipment shared by several clients is split between them: each is charged their own part, and carries the part
   // of what it cost us that falls on their watches. The parts always add up to the shipment.
-  const quote = new Map(db.prepare('SELECT id, quote_status, status FROM shipments').all().map((s) => [s.id, s]));
+  const quote = new Map(db.prepare('SELECT id, quote_status, status, locked FROM shipments').all().map((s) => [s.id, s]));
   for (const [cid, parts] of partsByClient()) {
     for (const [sid, p] of parts) if (F.isBillable({ ...quote.get(sid), cost: p.cost })) add(charged, cid, p.cost);
   }
@@ -1351,7 +1479,7 @@ function usualFor(shipmentId) {
     ways.set(k, o);
   }
   if (!ways.size) return [];
-  for (const s of db.prepare('SELECT id, origin, status, quote_status FROM shipments WHERE id <> ?').all(shipmentId)) {
+  for (const s of db.prepare('SELECT id, origin, status, quote_status, locked FROM shipments WHERE id <> ?').all(shipmentId)) {
     const mine = watchesOf(s.id).filter((w) => ways.has(key(s.origin, w.dest)));
     if (!mine.length) continue;
     const c = shipmentCosts(s.id);
@@ -1385,11 +1513,11 @@ function wallet(clientId, everyPart = null) {
   const parts = (everyPart || partsByClient()).get(clientId) || new Map();
   let charged = 0;
   const pendingItems = [];
-  for (const r of db.prepare("SELECT id, status, shipment_no, quote_status FROM shipments WHERE paid_from = 'Wallet' ORDER BY id").all()) {
+  for (const r of db.prepare("SELECT id, status, locked, quote_status FROM shipments WHERE paid_from = 'Wallet' ORDER BY id").all()) {
     const p = parts.get(r.id);
     if (!p || p.cost === null || F.priceHeld(r)) continue;
     if (F.isClosed(r.status)) charged += p.cost;
-    else pendingItems.push({ status: r.status, cost: p.cost, shipment_no: r.shipment_no });
+    else pendingItems.push({ status: r.status, cost: p.cost, shipment_no: clientNo(clientId, r.id) });
   }
   const pending = pendingItems.reduce((a, r) => a + r.cost, 0);
   const balance = topups - charged;
@@ -1399,7 +1527,7 @@ function wallet(clientId, everyPart = null) {
 module.exports = {
   db, tx, now, DATA_DIR, UPLOADS,
   getSettings, setSetting, DEFAULTS, nextNumber, numbering,
-  createUser, getUser, userCount, addClientByName, clientsNamed, ownClient, settleOwners, giveWatches, partsByClient, shares, partOf, partRow, asShown, clientShipments, withClientPictures, asOwn,
+  createUser, getUser, userCount, addClientByName, clientsNamed, ownClient, settleOwners, giveWatches, partsByClient, shares, partOf, partRow, asShown, clientShipments, realNumbers, clientNo, clientNumbers, reprice, lock, unlock, whoseWatches, paidByShipment, clientsOn, withClientPictures, asOwn,
   createShipment, addEvent, undoLastEvent, listShipments, listWatches, openRequests, requestsFor, getRequest, shipmentDetail, wallet,
   saveShipmentWatches, syncShipmentWatches, watchesOf, parseAcc, label, EMPTY_WATCH,
   clientSees, chargesOf, expensesOf, legsOf, saveLeg, deleteLeg, invoicesOf, saveInvoice, deleteInvoice, shipmentCalc, shipmentCosts, syncShipmentCost, shipmentMoney, accountFor, breakdownFor, clientTotals, moneyBoard, usualFor, paidByMonth, paidIn

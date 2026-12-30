@@ -35,19 +35,26 @@ async function role(browser, [who, email]) {
   at = '/';
   if (page.url().includes('/login')) { fail(who, 'could not sign in'); return ctx.close(); }
 
+  const city = (D.db.prepare('SELECT city FROM users WHERE email = ?').get(email) || {}).city; // on their own Home
+  const secret = D.db.prepare('SELECT shipment_no, courier, awb, destination, addr_lines FROM shipments').all().flatMap((x) => [x.shipment_no, x.courier, x.awb, x.destination, x.addr_lines.split('\n')[0]])
+    .concat(D.db.prepare("SELECT DISTINCT location FROM events WHERE location <> ''").all().map((x) => x.location)).filter((x) => x && x.length > 3 && !(city && (x.includes(city) || city.includes(x))));
   const seen = new Set([new URL(page.url()).pathname]), todo = [...seen], shape = new Map(); let pages = 0;
   while (todo.length) {
     at = todo.shift();
     // Pages that differ only in a number are the same page: three of each kind are enough.
-    const kind = at.replace(/\d+/g, 'N'); shape.set(kind, (shape.get(kind) || 0) + 1); if (shape.get(kind) > 3) continue;
+    const kind = at.replace(/\d+/g, 'N').replace(/stage=\w+/, 'stage=N').replace(/tab=\w+&stage/, 'tab=N&stage'); shape.set(kind, (shape.get(kind) || 0) + 1); if (shape.get(kind) > 3) continue;
     await page.goto(B + at, { waitUntil: 'load' }); pages++;
     const r = await page.evaluate(() => ({
+      html: document.documentElement.outerHTML,
       odd: (document.body.innerText.match(/.{0,30}(undefined|NaN|\[object Object\]).{0,20}/) || [])[0],
       broken: [...document.images].filter((i) => i.complete && i.loading !== 'lazy' && !i.naturalWidth).length,
       links: [...document.querySelectorAll('a[href^="/"]')].map((a) => a.getAttribute('href').split('#')[0]),
       noName: [...document.querySelectorAll('button,a[href],input:not([type=hidden]),select,textarea')].filter((e) => e.offsetParent && !((e.textContent || '').trim() || e.getAttribute('aria-label') || e.title || (e.labels && e.labels.length) || e.querySelector('img[alt]'))).length
     }));
     if (r.odd) fail(who, at + ' shows "' + r.odd + '"');
+    // A client is told their own number and never the route: not ours, not a place, a courier or a tracking number.
+    // Their own address in a form they fill in themselves, and the example in the guide, are no secret.
+    if (who.startsWith('client') && at.startsWith('/client') && !at.startsWith('/client/shipments/new')) for (const x of secret) if (r.html.includes(x)) fail(who, at + ' gives away "' + x + '"');
     if (r.broken) fail(who, at + ' has ' + r.broken + ' broken pictures');
     if (r.noName) fail(who, at + ' has ' + r.noName + ' buttons or fields without a name');
     const file = process.env.SHOTS && !at.includes('?') && shape.get(kind) === 1 && path.join(process.env.SHOTS, who + kind.replace(/[^\w]+/g, '_').slice(0, 70));
@@ -67,6 +74,13 @@ async function role(browser, [who, email]) {
     for (const { id } of D.db.prepare('SELECT id FROM shipments').all()) {
       const s = (await ctx.request.get(B + '/client/shipments/' + id)).status();
       if ((s === 200) !== mine.has(id)) fail(who, 'shipment ' + id + (mine.has(id) ? ' is theirs but does not open' : ' is not theirs but opens'));
+    }
+    // The price is there when the shipment is locked, and nowhere on the page when it is not.
+    for (const id of mine) {
+      const cost = D.shipmentCosts(id).clients.find((c) => c.id === me), part = D.partOf(D.db.prepare('SELECT * FROM shipments WHERE id = ?').get(id), me), locked = D.db.prepare('SELECT locked FROM shipments WHERE id = ?').get(id).locked;
+      const html = (await (await ctx.request.get(B + '/client/shipments/' + id)).text()).replace(/&#36;/g, '$'), F = require('../src/format'), cur = D.getSettings().currency;
+      if (part.cost !== null && html.includes(F.money(part.cost, cur)) !== !!locked) fail(who, 'shipment ' + id + (locked ? ' is locked but does not show its price' : ' is not locked but shows its price'));
+      if (cost && cost.total && cost.total !== part.cost && html.includes(F.money(cost.total, cur))) fail(who, 'shipment ' + id + ' shows what it cost us');
     }
     const team = await ctx.request.get(B + '/admin', { maxRedirects: 0 }); if (team.status() === 200) fail(who, 'can open the team pages');
   }

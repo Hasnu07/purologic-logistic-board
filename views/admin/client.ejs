@@ -16,7 +16,7 @@
 <div class="tiles">
   <div class="tile t1"><div class="t-label">Their watches</div><div class="t-num"><%= watches.length %></div><div class="t-note"><%= moving ? moving + ' not delivered yet' : watches.length ? 'all delivered' : 'none yet' %></div></div>
   <div class="tile t1"><div class="t-label">Shipments</div><div class="t-num"><%= ships.length %></div><div class="t-note"><%= active %> active</div></div>
-  <div class="tile t1"><div class="t-label">Their watches cost us</div><div class="t-num"><%= money(spent, cur) %></div><% if (ships.length) { %><div class="t-note"><a class="b lnk" href="/admin/spend?client=<%= u.id %>">See the costs</a></div><% } %></div>
+  <div class="tile t1"><div class="t-label">Actual, what we pay</div><div class="t-num"><%= money(spent, cur) %></div><% if (ships.length) { %><div class="t-note"><a class="b lnk" href="/admin/spend?client=<%= u.id %>">See the costs</a></div><% } %></div>
   <div class="tile <%= account.owed > 0 ? 'tile-amber' : '' %> t1"><div class="t-label">They owe us</div><div class="t-num"><%= money(Math.max(0, account.owed), cur) %></div></div>
 </div>
 
@@ -30,18 +30,23 @@
 <div class="tile empty-do"><span class="empty-ico c-cyan"><%- icon('watch', 28, 1.8) %></span><h2>No watches for <%= u.name %> yet</h2><p>Make a shipment for them, or give them watches that are already on the board from the Costs page.</p><a class="btn btn-primary" href="/admin/shipments/new?client=<%= u.id %>"><%- icon('plus', 18, 2.4) %>New shipment</a></div>
 
 <% } else if (tab === 'shipments') { %>
-<div class="locbtns">
-  <% ships.forEach((s) => { %>
-  <a class="locbtn" href="<%= open(s.id) %>">
-    <span class="locbtn-top"><span class="locbtn-name"><%= s.shipment_no %></span><span class="<%= chipClass(s.status) %>"><%= say(s.status) %></span></span>
-    <%- include('../partials/picrow', { pics: s.pics }) %>
-    <span class="b"><%= s.part.mine.length %> <%= s.part.mine.length === 1 ? 'watch' : 'watches' %><%= s.part.whole ? '' : ', shared with other clients' %></span>
-    <span class="small muted"><%= s.part.mine.slice(0, 3).map((w) => [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' ')).join(', ') %><%= s.part.mine.length > 3 ? ' and ' + (s.part.mine.length - 3) + ' more' : '' %></span>
-    <span class="row between" style="margin-top:auto;align-items:flex-end"><span class="locbtn-sub"><%= route(s) === '—' ? fmtDate(s.collected_at) : route(s) %></span><span class="right-t"><span class="locbtn-total"><%= money(s.spent, cur) %></span><span class="small muted" style="display:block">their share of our costs</span></span></span>
-  </a>
-  <% }) %>
-</div>
-
+<% const add = (k) => ships.reduce((a, s) => a + (k === 'cost' ? s.part.cost || 0 : s[k]), 0); %>
+<section class="tile table-tile" id="ships">
+  <table class="two rows pay pay-c pics">
+    <thead><tr><th>Shipment</th><th>Cost</th><th>Amount paid</th><th>Actual amount</th><th>Commission</th></tr></thead>
+    <tbody><% ships.forEach((s) => { %>
+    <tr data-row>
+      <td><span class="withpic"><%- include('../partials/picrow', { pics: s.pics, max: 1 }) %><span class="grow"><a class="l1 b" href="<%= open(s.id) %>"><%= s.shipment_no %></a><span class="l2"><span class="b"><%= s.client_said %> for them</span><%= s.part.mine.length %> watch<%= s.part.mine.length === 1 ? '' : 'es' %><%= s.part.whole ? '' : ', shared box' %></span><span class="l2"><span class="<%= chipClass(s.status) %>"><%= say(s.status) %></span></span></span></span></td>
+      <td data-l="Cost"><span><b><%= s.part.cost === null ? 'No price yet' : money(s.part.cost, cur) %></b><% if (s.part.cost !== null && !s.locked) { %><span class="l2">Not locked yet</span><% } %></span></td>
+      <td data-l="Amount paid"><%= money(s.paid, cur) %></td>
+      <td data-l="Actual amount"><%= money(s.spent, cur) %></td>
+      <td data-l="Commission"><%= money(s.commission, cur) %></td>
+    </tr><% }) %>
+    <tr class="tot"><td><b>Total, <%= ships.length %> shipment<%= ships.length === 1 ? '' : 's' %></b></td><td data-l="Cost" class="b"><%= money(add('cost'), cur) %></td><td data-l="Amount paid" class="b"><%= money(add('paid'), cur) %></td><td data-l="Actual amount" class="b"><%= money(add('spent'), cur) %></td><td data-l="Commission" class="b"><%= money(add('commission'), cur) %></td></tr>
+    </tbody>
+  </table>
+</section>
+<p class="hint">Cost is what <%= first %> is charged. Actual amount is what we pay for their watches, with the commission in it. Money they sent without naming a shipment counts for their oldest locked shipments first<%= account.credit > 0 ? '; ' + money(account.credit, cur) + ' is left over in their credit' : '' %>.</p>
 <% } else if (tab === 'watches') { %>
 <div class="wcards">
   <% watches.forEach((w) => { const facts = [['Reference', w.reference], ['Serial', w.serial], ['Watch no.', w.watch_no], ['Value', w.admin_value ?? w.value ? money(w.admin_value ?? w.value, cur) : '']].filter((x) => x[1]); %>
@@ -56,7 +61,7 @@
 
 <% } else if (tab === 'files') { %>
 <form class="tile stack" method="post" action="/admin/clients/<%= u.id %>/files" enctype="multipart/form-data">
-  <div><h2>Add files</h2><p class="hint"><%= first %> sees them in their portal, unless you tick the box below.</p></div>
+  <div><h2>Add files</h2><p class="hint"><%= first %> sees papers of the kind Insurance, Proof of delivery or Other, once the shipment is locked. The rest is for your team only.</p></div>
   <label class="sr" for="cf-file">Files</label><input id="cf-file" class="in" type="file" name="doc" accept="application/pdf,image/jpeg,image/png,image/webp" multiple required>
   <div class="grid2">
     <div><label class="lb" for="cf-to">What is it for</label><select id="cf-to" name="to" class="in" required><option value="">Choose a shipment or a watch</option>
@@ -95,7 +100,7 @@
 </section><% } %>
 <section class="tile table-tile">
   <% if (!ships.length) { %><div class="empty">Nothing charged yet.</div><% } else { %>
-  <div class="scroll"><table><thead><tr><th>Shipment</th><th>Their watches</th><th>They pay</th><th>It cost us</th><th>You made</th></tr></thead><tbody>
+  <div class="scroll"><table><thead><tr><th>Shipment</th><th>Their watches</th><th>They pay</th><th>Actual</th><th>You made</th></tr></thead><tbody>
     <% ships.forEach((s) => { %><tr><td class="b"><a href="<%= open(s.id) %>"><%= s.shipment_no %></a></td><td><%= s.part.mine.length %></td><td><%= s.part.cost === null ? 'No price yet' : money(s.part.cost, cur) %></td><td><a href="/admin/spend?client=<%= u.id %>#ship-<%= s.id %>"><%= money(s.spent, cur) %></a></td><td class="b"><%= s.part.cost === null ? '—' : money(s.part.cost - s.spent, cur) %></td></tr><% }) %>
   </tbody></table></div><% } %>
 </section>

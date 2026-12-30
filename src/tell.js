@@ -1,13 +1,12 @@
 // A message to a client, for WhatsApp and for email.
-// Written from what that client may see themselves (D.clientShipments), so it can never carry another client's watch, a price or a cost.
+// Written from what that client may see themselves (D.clientShipments), so it can never carry another client's watch, a price or a cost. Nor the route: no place, no courier, no tracking number.
 const F = require('./format');
 
 const watchName = (w) => [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' ');
 const canFollow = (u) => u.status === 'active' && !!u.last_login;
 function tellText(u, x, base) {
-  const one = x.part.mine.length === 1, on = F.isMoving(x.status) ? [x.courier, x.awb ? 'tracking number ' + x.awb : ''].filter(Boolean).join(', ') : '';
+  const one = x.part.mine.length === 1;
   const out = [`Hello ${u.name},`, '', F.clientLine(x) + '.'];
-  if (on) out.push('Sent with ' + on + '.');
   if (x.part.whole && x.status === F.AWAIT_CONF) out.push(canFollow(u) ? 'Please look at the pictures and tell us if everything is right.' : 'Is everything right for you? Then we pack ' + (one ? 'it.' : 'them.'));
   if (x.part.mine.length) out.push('', ...x.part.mine.slice(0, 12).map((w) => '- ' + watchName(w)), ...(x.part.mine.length > 12 ? ['- and ' + (x.part.mine.length - 12) + ' more'] : []));
   if (canFollow(u)) out.push('', 'See it here: ' + base + '/client/shipments/' + x.id);

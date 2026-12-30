@@ -6,7 +6,7 @@
 %>
 <section class="tile stack" id="spend" style="gap:18px">
   <div class="row between" style="align-items:flex-end">
-    <div><div class="t-label">This shipment cost us</div><div class="t-big"><%= money(costs.total, cur) %></div></div>
+    <div><div class="t-label">Actual, what we pay for this shipment</div><div class="t-big"><%= money(costs.total, cur) %></div></div>
     <div class="right-t"><div class="b"><%= costs.total && !costs.unpaid ? 'All paid' : money(costs.total - costs.paid, cur) + ' still to pay' %></div><div class="small muted"><%= money(costs.paid, cur) %> paid</div></div>
   </div>
   <div class="paybar" role="img" aria-label="<%= costs.total ? Math.round((costs.paid / costs.total) * 100) : 0 %>% paid"><i style="width:<%= costs.total ? Math.min(100, Math.round((costs.paid / costs.total) * 100)) : 0 %>%"></i></div>
@@ -23,10 +23,10 @@
   <% } else { %>
   <ul class="costs">
     <% costs.items.forEach((x) => { %>
-    <li class="cost" data-drop>
+    <li class="cost" data-drop data-hide="<%= ship.id %>/<%= x.item %>">
       <span class="ico <%= kindTone(x.kind) %>"><%- icon(kindIcon(x.kind), 20, 2) %></span>
       <div style="min-width:0"><div class="cost-t"><%= x.title %></div><div class="small muted"><%= [x.kind === x.title ? '' : x.kind, x.sub].filter(Boolean).join(', ') %></div></div>
-      <div class="cost-a"><%= money(x.amount, cur) %><% if (x.currency && x.currency !== cur && x.orig !== null) { %><small><%= money(x.orig, x.currency) %></small><% } %></div>
+      <div class="cost-a"><%= money(x.amount, cur) %><% if (x.currency && x.currency !== cur && x.orig !== null) { %><small><%= money(x.orig, x.currency) %></small><% } %><button type="button" class="linkish small cost-hide" data-hide-btn hidden aria-expanded="true">Hide<span class="sr"> <%= x.title %></span></button></div>
       <div class="cost-do">
         <form method="post" action="<%= act %>/cost-paid"><%- from %><input type="hidden" name="item" value="<%= x.item %>"><button class="btn btn-sm <%= x.paid ? 'btn-paid' : '' %>" title="<%= x.paid ? 'Paid. Press to undo' : 'Press when you have paid it' %>"><%- icon('tick', 14, 3) %><%= x.paid ? 'Paid' : 'Mark as paid' %></button></form>
         <% x.files.forEach((f) => { %><span class="filebox"><a class="filechip" href="<%= f.href %>" data-view="<%= f.name %>" data-kind="<%= f.mime === 'application/pdf' ? 'pdf' : 'image' %>" target="_blank" rel="noopener" title="<%= f.name %>"><%- icon('doc', 15, 2) %><span><%= f.name %></span></a><% if (f.id) { %><form method="post" action="/admin/cost-files/<%= f.id %>/delete" data-confirm="Remove the file <%= f.name %>?"><%- from %><button aria-label="Remove <%= f.name %>">&times;</button></form><% } %></span><% }) %>

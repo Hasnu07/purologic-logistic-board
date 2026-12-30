@@ -57,14 +57,14 @@ function today(clientId, requests, base, mine = null) {
 function todayItems(rows, requests, base, own) {
   const start = new Date(); start.setHours(0, 0, 0, 0);
   const end = new Date(start); end.setDate(end.getDate() + 1);
-  // On a shipment shared with other clients, a client gets the step and the time: not the place, and not another client's answer.
+  // A client gets the step and the time under their own number: not the place, and not another client's answer.
   const items = rows.filter((e) => !(own && own.get(e.sid).shared && e.status === F.DECLINED)).map((e) => {
     const row = own ? own.get(e.sid) : null;
     return {
       at: e.created_at, time: F.fmtTime(e.created_at), tone: F.toneClass(e.status),
       icon: F.stepOf(e.status) === 1 ? 'truck' : e.status === 'Delivered' ? 'check' : F.isMoving(e.status) ? 'briefcase' : 'pin',
       title: `${(!own ? F.say : row && row.shared ? F.sayShared : F.sayYou)(e.status)}: ${row ? row.watch_label : e.watch + (e.watch_count > 1 ? ' + ' + (e.watch_count - 1) + ' more' : '')}`,
-      sub: [e.shipment_no, row && row.shared ? '' : e.location].filter(Boolean).join(', '), href: `${base}/shipments/${e.sid}`
+      sub: [row ? row.shipment_no : e.shipment_no, row ? '' : e.location].filter(Boolean).join(', '), href: `${base}/shipments/${e.sid}`
     };
   });
   for (const r of requests) {

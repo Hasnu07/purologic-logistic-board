@@ -58,14 +58,14 @@ function journey(s) {
   const at = isMoving(s.status) ? Math.max(0, here) : 0;
   return { stops, at, moving: isMoving(s.status) && s.status !== 'Customs hold' && at < last, done: false };
 }
-// Where a client's watches are, in one plain sentence said to that client (wants a row of D.clientShipments).
+// Where a client's watches are, in one plain sentence said to that client (wants a row of D.clientShipments). Never the place: a client is not told the route.
 function clientLine(s) {
   const n = s.part && s.part.mine.length ? s.part.mine.length : s.watch_count || 1, one = n === 1, whole = !s.part || s.part.whole;
-  const w = one ? 'Your watch' : 'Your ' + n + ' watches', are = one ? 'is' : 'are', w2 = w.replace('Your', 'your'), to = s.goes || s.destination;
+  const w = one ? 'Your watch' : 'Your ' + n + ' watches', are = one ? 'is' : 'are', w2 = w.replace('Your', 'your');
   if (s.status === DELIVERED) return w + (one ? ' has' : ' have') + ' arrived';
   if (s.status === 'Returned to sender') return w + (one ? ' was' : ' were') + ' sent back';
   if (s.status === 'Customs hold') return w + ' ' + are + ' held at customs';
-  if (isMoving(s.status)) return w + ' ' + are + ' on the way' + (to ? ' to ' + to : '');
+  if (isMoving(s.status)) return w + ' ' + are + ' on the way';
   if (isAwaiting(s.status)) return 'We are waiting for ' + w2 + ' to reach us';
   if (s.status === AWAIT_CONF) return whole ? 'We have checked ' + w2 : w + ' ' + are + ' being confirmed';
   if (s.status === DECLINED) return whole ? 'We are looking into what you told us' : w + ' ' + are + ' being confirmed';
@@ -130,9 +130,12 @@ const quoteLabel = (q) => QUOTE_LABEL[q] || QUOTE_LABEL[QUOTE_NONE];
 const quoteChip = (q) => QUOTE_CHIP[q] || 'chip';
 // A shipment counts against the client's account once they have approved it, or when we entered
 // the cost straight away without a quote. A quote still out, or turned down, is not billed.
-// A price typed while we still check the watches is a draft: nobody but us sees it, and nobody owes it, until it is sent to
-// the client or the shipment is being packed.
-const priceHeld = (s) => (!s.quote_status || s.quote_status === QUOTE_NONE) && !!s.status && stepIndex(s.status) <= 3 && s.status !== PACKING && s.status !== 'Packed';
+// A price is a draft until an admin locks the shipment: nobody but us sees it and nobody owes it. Locked means the charges are final.
+const priceHeld = (s) => !s.locked;
+// A price nobody can type over: the client agreed to it, or the shipment is locked.
+const priceFixed = (s) => !!s.locked || s.quote_status === QUOTE_OK;
+// The rule before there was a lock. Only the one-time upgrade in db.js asks it, to lock what clients could already see.
+const heldBeforeLocks = (s) => (!s.quote_status || s.quote_status === QUOTE_NONE) && !!s.status && stepIndex(s.status) <= 3 && s.status !== PACKING && s.status !== 'Packed';
 // Notes the board writes about the price: a courier reads them without the amount, a client reads them as said to them.
 const PRICE_NOTE = /^(Approved by the client|Approved for the client by|Costs approved by the client)\b/;
 const NO_NOTE = /^The client did not approve the costs/;
@@ -147,6 +150,12 @@ const EXPENSE_KINDS_ALL = [...EXPENSE_KINDS, 'Courier invoice'];
 // The kinds of paper kept with a shipment.
 const DOC_TYPES = ['Air waybill', 'Transport document', 'Authority letter', 'Proforma invoice', 'Real invoice', 'Insurance', 'Customs paper', 'Proof of delivery', 'Other'];
 const PROOF = 'Proof of delivery';
+// The papers a client may open, and only once the shipment is locked. The others tell the route or what we paid.
+const CLIENT_DOCS = ['Insurance', PROOF, 'Other'];
+const docForClient = (d, s) => !!s.locked && !d.internal && CLIENT_DOCS.includes(d.doc_type || 'Other');
+// The three stages the owner counts: just started, delivery under way, delivered.
+const STAGES = { booked: 'Booked', moving: 'In progress', done: 'Done' };
+const stageOf = (status) => (isClosed(status) ? 'done' : isMoving(status) ? 'moving' : 'booked');
 // A shipment's journey, each stop once: Dubai, Belgium, Germany.
 const stops = (s) => [s.origin, s.via, s.destination].map((x) => (x || '').trim()).filter((x, i, a) => x && a.indexOf(x) === i);
 // The quotation a client is shown before we have inspected anything. The rates are ours to set
@@ -291,6 +300,7 @@ const ICONS = {
   clip: '<path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"/>',
   upload: '<path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>',
   gear: '<path d="M14 17H5"/><path d="M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
+  unlock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>',
   lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
   scissors: '<circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/>',
   moon: '<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/>',
@@ -358,7 +368,7 @@ module.exports = {
   CATALOGUE_TAG, APP_NAME, pct, hello,
   STATUSES, ALL_STATUSES, LEGACY_STATUSES, CLOSED, isClosed, chipClass, toneClass, stageTone, STEP_TONES, placeTone, placeIcon, areaTone, areaIcon, areaBadge, journey, clientLine, kindTone, kindIcon, isMoving, needsAttention, avClass, fmtDay, stepOf, NEXT_STATUS,
   ACCEPTED, RECEIVED, INSPECTING, PACKING, IN_ROUTE, DELIVERED, seesInspection, isAwaiting, fmtReceived, OLD_RECEIVED, INSPECTION_TAG, say, STEPS, stepIndex, AWAIT_CONF, CONFIRMED, DECLINED, accState,
-  STEP, needsApproval, QUOTE_NONE, QUOTE_SENT, QUOTE_OK, QUOTE_NO, QUOTE_LABEL, quoteLabel, quoteChip, isBillable, priceHeld, courierNote, clientNote, sayYou, sayShared, EXPENSE_KINDS, EXPENSE_KINDS_ALL, DOC_TYPES, PROOF, stops, PAY_METHODS,
+  STEP, needsApproval, QUOTE_NONE, QUOTE_SENT, QUOTE_OK, QUOTE_NO, QUOTE_LABEL, quoteLabel, quoteChip, isBillable, priceHeld, priceFixed, heldBeforeLocks, CLIENT_DOCS, docForClient, STAGES, stageOf, courierNote, clientNote, sayYou, sayShared, EXPENSE_KINDS, EXPENSE_KINDS_ALL, DOC_TYPES, PROOF, stops, PAY_METHODS,
   BROKER_LINE, brokerText, brokerWaiting, quoteRates, quoteFor, quotesOn,
   STD_ACCESSORIES, BRANDS, BRAND_ACCESSORIES, accessoriesFor, CONDITIONS, PAID_FROM, COURIERS, CURRENCIES, ROLE_LABEL, NO_LOGIN, noLogin, userState,
   money, fmtDate, fmtTime, fmtDT, toLocalInput, dur, fileSize, initials, route, icon, code39

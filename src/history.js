@@ -48,7 +48,7 @@ function forClient(ships, id) {
   return done(mine.filter((o) => same(me.w, o.w)).map(({ x, w }) => {
     const t = trip(x, w, { whole: x.part.whole, open: F.seesInspection(x.status) });
     // With several watches of theirs in one box, a paper of the whole box still belongs on each one's page.
-    return { ...t, docs: t.docs.filter((d) => !d.internal), watch: F.seesInspection(x.status) ? w : { ...w, condition: '', condition_note: '', check_note: '', accessories: [] } };
+    return { ...t, docs: t.docs.filter((d) => F.docForClient(d, x)), watch: F.seesInspection(x.status) ? w : { ...w, condition: '', condition_note: '', check_note: '', accessories: [] } };
   }), id);
 }
 
