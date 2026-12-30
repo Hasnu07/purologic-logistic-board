@@ -11,8 +11,24 @@ const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
 const UPLOADS = path.join(DATA_DIR, 'uploads');
 fs.mkdirSync(UPLOADS, { recursive: true });
 
+const isNew = !fs.existsSync(path.join(DATA_DIR, 'purologic.db'));
 const db = new DatabaseSync(path.join(DATA_DIR, 'purologic.db'));
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+
+// A new version of the board (RELEASE, set by the workflow) first makes a copy of everything typed so far, before it touches the tables.
+if (process.env.RELEASE && !isNew) {
+  const dir = path.join(DATA_DIR, 'backups'), file = path.join(dir, `before-${process.env.RELEASE.replace(/\W/g, '').slice(0, 12)}.db`);
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    if (!fs.existsSync(file)) {
+      fs.rmSync(file + '.part', { force: true });
+      db.exec(`VACUUM INTO '${(file + '.part').replace(/'/g, "''")}'`);
+      fs.renameSync(file + '.part', file);
+      const all = fs.readdirSync(dir).filter((f) => /^before-\w+\.db$/.test(f)).map((f) => ({ f, at: fs.statSync(path.join(dir, f)).mtimeMs })).sort((a, b) => b.at - a.at);
+      for (const old of all.slice(5)) fs.rmSync(path.join(dir, old.f), { force: true });
+    }
+  } catch (e) { console.error('No copy was made before this version:', e.message); }
+}
 
 db.exec(`
 CREATE TABLE IF NOT EXISTS users (
@@ -291,6 +307,30 @@ CREATE TABLE IF NOT EXISTS terms_log (
   client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   was TEXT NOT NULL DEFAULT '', became TEXT NOT NULL DEFAULT '', by_name TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
 );`);
+// When the work on a shipment was finalized and when it was opened again, with the reason. For admins; a client is never told why.
+db.exec(`CREATE TABLE IF NOT EXISTS finals_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  shipment_id INTEGER NOT NULL REFERENCES shipments(id) ON DELETE CASCADE,
+  what TEXT NOT NULL, amount REAL, reason TEXT NOT NULL DEFAULT '', by_name TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
+);`);
+// The other way round of both broker rates: a percentage for the cheaper watches, an amount for the dearer ones, and the limit between them (empty: C.BROKER_LINE).
+addColumn('shipments', 'commission_small_rate', 'REAL');
+addColumn('shipments', 'commission_big', 'REAL');
+addColumn('shipments', 'broker_line', 'REAL');
+// What is added to our cost with `markup`: a percentage of the value ('pct') or an amount for each watch ('fix').
+addColumn('shipments', 'markup_kind', "TEXT NOT NULL DEFAULT 'pct'");
+// A discount typed as a percentage keeps it here and follows the price; `amount` is then not used.
+addColumn('discounts', 'rate', 'REAL');
+// Who changed which rate, from what to what. Without a shipment it is the default in the settings.
+db.exec(`CREATE TABLE IF NOT EXISTS rate_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  shipment_id INTEGER REFERENCES shipments(id) ON DELETE CASCADE,
+  what TEXT NOT NULL, was TEXT NOT NULL DEFAULT '', became TEXT NOT NULL DEFAULT '', by_name TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS watch_discounts (
+  watch_id INTEGER PRIMARY KEY REFERENCES watches(id) ON DELETE CASCADE,
+  amount REAL NOT NULL, kind TEXT NOT NULL DEFAULT 'fix', note TEXT NOT NULL DEFAULT '', by_name TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
+);`);
 db.exec(`CREATE TABLE IF NOT EXISTS mails (
   id INTEGER PRIMARY KEY,
   user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -475,9 +515,16 @@ if (db.prepare('PRAGMA user_version').get().user_version < 2) {
   }
 }
 
+// An amount for the broker typed on a watch used to be ignored from the limit up. Now it always counts, so the ignored ones go: no cost changes.
+if (db.prepare('PRAGMA user_version').get().user_version < 3) {
+  db.exec(`BEGIN IMMEDIATE; UPDATE watches SET commission_fixed = NULL WHERE commission_fixed IS NOT NULL AND COALESCE(value, 0) >= ${C.BROKER_LINE}; PRAGMA user_version = 3; COMMIT;`);
+}
+
 const now = () => new Date().toISOString();
 // Changes whenever anything was written, so an answer worked out from the tables can be kept until then.
-const stamp = () => db.prepare('SELECT total_changes() n').get().n + '/' + db.prepare('PRAGMA data_version').get().data_version;
+// Work that was taken back again counts too: the count of changes does not go back with it.
+let undone = 0;
+const stamp = () => undone + '/' + db.prepare('SELECT total_changes() n').get().n + '/' + db.prepare('PRAGMA data_version').get().data_version;
 
 // One transaction at a time. A piece of work that is already inside one simply joins it, so the whole
 // thing is saved together or not at all.
@@ -491,7 +538,7 @@ function tx(fn) {
     db.exec('COMMIT');
     return out;
   } catch (e) {
-    db.exec('ROLLBACK');
+    db.exec('ROLLBACK'); undone++;
     throw e;
   } finally {
     txOpen = false;
@@ -516,6 +563,9 @@ const DEFAULTS = {
   fx_eur_to_usd: '1.07',
   commission_rate_default: '0.009',
   commission_small_default: '', // the fixed amount a new shipment starts with
+  commission_small_rate_default: '', commission_big_default: '', broker_line: '40000', // the same two the other way round, and the limit between them
+  big_limit_default: '', // from which value of their watches a client's rate for big shipments counts, when the client has no limit of their own
+  markup_kind_default: 'pct',
   markup_default: '', // the percentage of a watch's value a new shipment starts with; empty: prices are typed by hand
   // The client the company's own watches sit under (its id), once there is one.
   own_client: '',
@@ -672,9 +722,9 @@ function createShipment(d, byName, at) {
       d.origin || '', d.destination || '',
       d.addr_name || client.name, d.addr_lines || client.address, d.addr_phone || client.phone, d.addr_note || '',
       collectedAt, first, d.eta_note || '', now());
-    const id = Number(info.lastInsertRowid), small = getSettings().commission_small_default, markup = getSettings().markup_default;
-    if (small !== '') db.prepare('UPDATE shipments SET commission_small = ? WHERE id = ?').run(Number(small), id);
-    if (markup !== '') db.prepare('UPDATE shipments SET markup = ? WHERE id = ?').run(Number(markup), id);
+    const id = Number(info.lastInsertRowid), set = getSettings();
+    setBroker(id, brokerDefaults(set));
+    if (set.markup_default !== '') db.prepare('UPDATE shipments SET markup = ?, markup_kind = ? WHERE id = ?').run(Number(set.markup_default), set.markup_kind_default, id);
     watches.forEach((w, i) => insertWatch(id, w, i));
     syncShipmentWatches(id);
     db.prepare('INSERT INTO events(shipment_id, status, location, note, by_name, created_at) VALUES(?,?,?,?,?,?)')
@@ -909,7 +959,7 @@ function giveWatches(shipmentId, watchIds, clientId) {
 //   weight  the part of what the shipment cost us that falls on their watches: by value, or equally when values are missing.
 // `sh` needs client_id, cost and price_extra; each watch needs owner_id, price, value and admin_value.
 //   gross, discount   the price before a discount, and what was taken off it. `cost` is always what is left to charge.
-let discountCache = { at: '', by: new Map() }, termCache = { at: '', by: new Map() };
+let discountCache = { at: '', by: new Map() }, watchOffCache = { at: '', by: new Map() }, termCache = { at: '', by: new Map() };
 function termRows() {
   if (termCache.at !== stamp()) termCache = { at: stamp(), by: new Map(db.prepare('SELECT * FROM shipment_terms').all().map((t) => [t.client_id + ':' + t.shipment_id, t])) };
   return termCache.by;
@@ -917,6 +967,10 @@ function termRows() {
 function discounts() {
   if (discountCache.at !== stamp()) discountCache = { at: stamp(), by: new Map(db.prepare('SELECT * FROM discounts').all().map((d) => [d.client_id + ':' + d.shipment_id, d])) };
   return discountCache.by;
+}
+function watchOffs() {
+  if (watchOffCache.at !== stamp()) watchOffCache = { at: stamp(), by: new Map(db.prepare('SELECT * FROM watch_discounts').all().map((d) => [d.watch_id, d])) };
+  return watchOffCache.by;
 }
 function shares(sh, ws) {
   const out = new Map();
@@ -944,13 +998,18 @@ function shares(sh, ws) {
     if (p.holder) p.extra = extra;
     p.cost = p.whole ? cost : (p.price === null && p.extra === null ? null : (p.price || 0) + (p.extra || 0));
   }
-  return takeOff(sh, out);
+  return takeOff(sh, out, ws);
 }
 // The discount a client got on this shipment: the one given on it, otherwise the one from their terms. Never more than their price.
-function takeOff(sh, out) {
+function takeOff(sh, out, ws = []) {
+  const has = (v) => v !== null && v !== undefined;
   for (const [cid, p] of out) {
     const given = discounts().get(cid + ':' + sh.id), t = termRows().get(cid + ':' + sh.id), full = p.price === null && p.extra === null ? null : (p.price || 0) + (p.extra || 0);
-    const d = given || (t && t.off ? { amount: F.termAmount(t.off, t.off_kind, full || 0), note: '' } : null);
+    // Of the discounts on single watches and the one on the whole shipment only the larger counts.
+    const whole = given ? { amount: given.rate === null ? given.amount : F.termAmount(given.rate, 'pct', full || 0), note: given.note } : t && t.off ? { amount: F.termAmount(t.off, t.off_kind, full || 0), note: '' } : null;
+    const single = ws.filter((w) => w.owner_id === cid && has(w.price) && watchOffs().has(w.id)).map((w) => { const o = watchOffs().get(w.id); return { amount: Math.min(w.price, F.termAmount(o.amount, o.kind, w.price)), note: o.note }; });
+    const each = single.length ? { amount: C.round2(sumRows(single, (x) => x.amount)), note: [...new Set(single.map((x) => x.note).filter(Boolean))].join(', ') } : null;
+    const d = each && (!whole || each.amount > whole.amount) ? each : whole;
     p.gross = d ? full : p.cost; p.discount = d && full !== null ? Math.min(d.amount, full) : 0; p.discount_note = d ? d.note : '';
     if (p.discount) p.cost = C.round2(full - p.discount);
   }
@@ -960,15 +1019,24 @@ function takeOff(sh, out) {
 const priceLine = (shipmentId) => db.prepare(`UPDATE shipments SET price_extra = cost WHERE id = ? AND price_extra IS NULL AND cost IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM watches w WHERE w.shipment_id = shipments.id AND w.price IS NOT NULL)`).run(shipmentId);
 // Gives a client a discount on one shipment, or takes it away again (0). It also works on a locked or approved price: it only ever makes it lower.
-function setDiscount(clientId, shipmentId, amount, note, byName) {
+// `rate` makes it a percentage that follows the price.
+function setDiscount(clientId, shipmentId, amount, note, byName, rate = null) {
   return tx(() => {
     priceLine(shipmentId);
     // Taken back to nothing: also the discount from their terms stays off this shipment.
     const agreed = termRows().get(clientId + ':' + shipmentId);
-    if (amount > 0 || (agreed && agreed.off)) db.prepare(`INSERT INTO discounts(client_id, shipment_id, amount, note, by_name, created_at) VALUES(?,?,?,?,?,?)
-      ON CONFLICT(client_id, shipment_id) DO UPDATE SET amount = excluded.amount, note = excluded.note, by_name = excluded.by_name, created_at = excluded.created_at`).run(clientId, shipmentId, amount, note, byName, now());
+    if (amount > 0 || (agreed && agreed.off)) db.prepare(`INSERT INTO discounts(client_id, shipment_id, amount, note, by_name, created_at, rate) VALUES(?,?,?,?,?,?,?)
+      ON CONFLICT(client_id, shipment_id) DO UPDATE SET amount = excluded.amount, note = excluded.note, by_name = excluded.by_name, created_at = excluded.created_at, rate = excluded.rate`).run(clientId, shipmentId, amount, note, byName, now(), rate);
     else db.prepare('DELETE FROM discounts WHERE client_id = ? AND shipment_id = ?').run(clientId, shipmentId);
     syncShipmentCost(shipmentId);
+  });
+}
+// A discount on one watch, as an amount or a percentage of its price. 0 takes it away.
+function setWatchDiscount(watchId, amount, kind, note, byName) {
+  return tx(() => {
+    db.prepare('DELETE FROM watch_discounts WHERE watch_id = ?').run(watchId);
+    if (amount > 0) db.prepare('INSERT INTO watch_discounts(watch_id, amount, kind, note, by_name, created_at) VALUES(?,?,?,?,?,?)').run(watchId, amount, kind, note, byName, now());
+    syncShipmentCost(db.prepare('SELECT shipment_id sid FROM watches WHERE id = ?').get(watchId).sid);
   });
 }
 // One client's part of one shipment, with their watches. Null when nothing on it is theirs.
@@ -980,7 +1048,7 @@ function partOf(sh, clientId, watches = null) {
 // Every client's part in every shipment: Map(client id -> Map(shipment id -> part)), without the watches themselves.
 function partsByClient() {
   const byShip = new Map();
-  for (const w of db.prepare(`SELECT w.shipment_id AS sid, COALESCE(w.client_id, s.client_id) AS owner_id, w.price, w.value, w.admin_value
+  for (const w of db.prepare(`SELECT w.id, w.shipment_id AS sid, COALESCE(w.client_id, s.client_id) AS owner_id, w.price, w.value, w.admin_value
       FROM watches w JOIN shipments s ON s.id = w.shipment_id ORDER BY w.pos, w.id`).all()) {
     if (!byShip.has(w.sid)) byShip.set(w.sid, []);
     byShip.get(w.sid).push(w);
@@ -1009,7 +1077,7 @@ function partRow(sh, part, user) {
   const first = mine[0];
   const own = asOwn(sh, user);
   return {
-    id: sh.id, shipment_no: sh.shipment_no, locked: sh.locked, created_at: sh.created_at, collected_at: sh.collected_at, delivered_at: sh.delivered_at,
+    id: sh.id, shipment_no: sh.shipment_no, locked: sh.locked, locked_at: sh.locked_at, created_at: sh.created_at, collected_at: sh.collected_at, delivered_at: sh.delivered_at,
     // Another client saying no is not this client's news: to them the shipment is still being confirmed.
     status: sh.status === F.DECLINED ? F.AWAIT_CONF : sh.status,
     origin: sh.origin, via: sh.via, destination: first.dest, goes: [...new Set(mine.map((w) => (w.dest || '').trim()).filter(Boolean))].join(', '), courier: sh.courier, awb: sh.awb,
@@ -1055,7 +1123,7 @@ const NO_ROUTE = { origin: '', via: '', destination: '', goes: '', courier: '', 
 function asShown(row) {
   const held = F.priceHeld(row);
   const mine = row.part.mine.map((w) => ({ ...w, dest: '', destination: '', stock_no: '', admin_value: null, commission_rate: null, commission_fixed: null, price: held ? null : w.price }));
-  const out = { ...row, ...NO_ROUTE, commission_rate: null, commission_small: null, leg1_usd: null, markup: null, locked_by: '', part: { ...row.part, discount_note: '', mine } };
+  const out = { ...row, ...NO_ROUTE, commission_rate: null, commission_small: null, commission_small_rate: null, commission_big: null, broker_line: null, leg1_usd: null, markup: null, markup_kind: '', locked_by: '', part: { ...row.part, discount_note: '', mine } };
   if (!held) return out;
   return { ...out, cost: null, price_extra: null, price_extra_label: '', quote_status: F.QUOTE_NONE, quote_note: '', quote_by: '', quote_sent_at: null, quote_decided_at: null,
     paid_from: '', signed_by: '', eta_note: '', part: { ...out.part, cost: null, extra: null, gross: null, discount: 0 } };
@@ -1134,7 +1202,13 @@ function chargesOf(shipmentId) {
     LEFT JOIN watches w ON w.id = c.watch_id
     WHERE c.shipment_id = ? ORDER BY (c.watch_id IS NULL), w.pos, w.id, c.id`).all(shipmentId);
 }
-const expensesOf = (shipmentId) => db.prepare('SELECT * FROM expenses WHERE shipment_id = ? ORDER BY id').all(shipmentId);
+// A cost typed as a percentage of what the watches are worth (of one watch, when it is for one) follows that value; every other one is its amount.
+function expensesOf(shipmentId) {
+  const rows = db.prepare('SELECT * FROM expenses WHERE shipment_id = ? ORDER BY id').all(shipmentId);
+  if (!rows.some((e) => e.calc_type === 'percent')) return rows;
+  const ws = watchesOf(shipmentId);
+  return rows.map((e) => (e.calc_type === 'percent' ? { ...e, amount: C.round2((sumRows(e.watch_id ? ws.filter((w) => w.id === e.watch_id) : ws, (w) => w.value || 0) * e.rate_value) / 100) } : e));
+}
 
 function legsOf(shipmentId) {
   const rows = db.prepare('SELECT * FROM legs WHERE shipment_id = ? ORDER BY pos, id').all(shipmentId);
@@ -1152,7 +1226,7 @@ function saveLeg(shipmentId, d) {
   return tx(() => {
     const pos = Number(d.pos) || (db.prepare('SELECT COALESCE(MAX(pos), 0) m FROM legs WHERE shipment_id = ?').get(shipmentId).m + 1);
     const amt = d.amount_orig === '' || d.amount_orig === null || d.amount_orig === undefined ? null : Number(d.amount_orig);
-    const fx = d.fx_rate === '' || d.fx_rate === null || d.fx_rate === undefined ? null : Number(d.fx_rate);
+    const fx = orNull(d.fx_rate) ?? ((d.currency || 'USD') === 'USD' ? null : usdRate(d.currency));
     let id = d.id ? Number(d.id) : null;
     if (id) {
       db.prepare(`UPDATE legs SET pos=?, from_loc=?, to_loc=?, mode=?, carrier_or_person=?, awb=?, amount_orig=?, currency=?, fx_rate=?, note=?
@@ -1201,7 +1275,8 @@ function saveInvoice(shipmentId, d, lines = [], byName = '') {
     throw err;
   }
   return tx(() => {
-    const fx = d.fx_rate === '' || d.fx_rate === null || d.fx_rate === undefined ? null : Number(d.fx_rate);
+    // Without a rate of its own it keeps the one of today, so a later change of the rate leaves it alone.
+    const fx = orNull(d.fx_rate) ?? ((d.currency || 'EUR') === 'USD' ? null : usdRate(d.currency || 'EUR'));
     let id = d.id ? Number(d.id) : null;
     if (id && !db.prepare('SELECT 1 FROM invoices WHERE id = ? AND shipment_id = ?').get(id, shipmentId)) throw new Error('That invoice is no longer on this shipment.');
     if (id) {
@@ -1265,11 +1340,11 @@ function shipmentCalc(shipmentId, preloaded = {}) {
   const invoices = (preloaded.invoices || invoicesOf(shipmentId)).map((i) => ({ ...i, fx_rate: i.fx_used }));
   // A cost's `amount` is already its worth in the board's currency, the figure the Costs tab adds up.
   const board = usdRate(s.currency, s);
-  const expenses = (preloaded.expenses || expensesOf(shipmentId)).map((e) => ({ ...e, amount_orig: e.amount, currency: 'USD', fx_rate: board }));
+  const expenses = (preloaded.expenses || expensesOf(shipmentId)).map((e) => ({ ...e, calc_type: 'fixed', amount_orig: e.amount, currency: 'USD', fx_rate: board }));
   // A commission written down as a cost of its own is the commission: the automatic one is not added on top of it.
   const typed = sh.commission_rate === null && expenses.some((e) => e.kind === 'Commission' && e.category !== 'ignored');
   return C.calculateShipment({
-    shipment: typed ? { ...sh, commission_rate: 0, commission_small: 0, commission_small_usd: 0 } : { ...sh, commission_small_usd: sh.commission_small === null ? null : sh.commission_small * board },
+    shipment: typed ? { ...sh, commission_rate: 0, commission_small: 0, commission_small_usd: 0, commission_small_rate: null, commission_big: null, commission_big_usd: null } : { ...sh, commission_small_usd: sh.commission_small === null ? null : sh.commission_small * board, commission_big_usd: sh.commission_big === null ? null : sh.commission_big * board },
     watches,
     invoices,
     expenses,
@@ -1281,6 +1356,22 @@ function shipmentCalc(shipmentId, preloaded = {}) {
   });
 }
 
+// ---- the rates: what the broker gets, and the euro ----
+// { rate, small, small_rate, big, line }: percentages as a fraction, amounts in the board's currency, null is not set.
+const orNull = (v) => (v === '' || v === null || v === undefined ? null : Number(v));
+const brokerDefaults = (set = getSettings()) => ({ rate: null, small: orNull(set.commission_small_default), small_rate: orNull(set.commission_small_rate_default), big: orNull(set.commission_big_default), line: orNull(set.broker_line) });
+const setBroker = (id, b) => db.prepare('UPDATE shipments SET commission_rate = ?, commission_small = ?, commission_small_rate = ?, commission_big = ?, broker_line = ? WHERE id = ?').run(b.rate, b.small, b.small_rate, b.big, b.line, id);
+const logRate = (shipmentId, what, was, became, byName) => { if (was !== became) db.prepare('INSERT INTO rate_log(shipment_id, what, was, became, by_name, created_at) VALUES(?,?,?,?,?,?)').run(shipmentId, what, was, became, byName, now()); };
+const draftShips = () => db.prepare("SELECT * FROM shipments WHERE locked = 0 AND quote_status <> 'accepted'").all();
+const discountOn = (clientId, shipmentId) => { const p = partOf(db.prepare('SELECT * FROM shipments WHERE id = ?').get(shipmentId), clientId); return p ? p.discount : 0; };
+const rateLog = (shipmentId = null) => db.prepare('SELECT * FROM rate_log WHERE shipment_id IS ? ORDER BY id DESC LIMIT 30').all(shipmentId);
+// Invoices and trips keep the exchange rate they were counted with. Run before a rate changes; `then` moves the drafts that used it to the new one.
+function pinRates() {
+  const set = getSettings();
+  for (const t of ['invoices', 'legs']) for (const { c } of db.prepare(`SELECT DISTINCT currency c FROM ${t} WHERE fx_rate IS NULL`).all()) if (c && c !== 'USD') db.prepare(`UPDATE ${t} SET fx_rate = ? WHERE fx_rate IS NULL AND currency = ?`).run(usdRate(c, set), c);
+  const was = new Map(['invoices', 'legs'].flatMap((t) => db.prepare(`SELECT DISTINCT currency c FROM ${t}`).all()).map(({ c }) => [c, usdRate(c, set)]));
+  return () => { for (const t of ['invoices', 'legs']) for (const [c, old] of was) if (c !== 'USD') db.prepare(`UPDATE ${t} SET fx_rate = ? WHERE currency = ? AND fx_rate = ? AND shipment_id IN (SELECT id FROM shipments WHERE locked = 0 AND quote_status <> 'accepted')`).run(usdRate(c), c, old); };
+}
 // ---- what a shipment costs us: one answer, used by every screen ----
 // The costs of one shipment as a list a person can read: the first leg, every invoice, further legs, anything added by
 // hand, and the commission. They add up to `total`, which is the figure of the calculation (src/calc.js), and `clients`
@@ -1324,7 +1415,7 @@ function shipmentCosts(shipmentId) {
       amount: own(C.convertAmount(l.amount_orig, l.fx_rate ?? usdRate(l.currency, s))), orig: l.amount_orig, currency: l.currency, paid: marks.get('leg:' + l.id) || false, files: filesOf('leg:' + l.id) });
   }
   for (const e of extra) {
-    items.push({ item: 'expense:' + e.id, id: e.id, kind: e.kind || 'Other', title: e.label, sub: [e.payee ? 'Paid to ' + e.payee : '', e.invoice_no ? 'Invoice ' + e.invoice_no : '', e.note].filter(Boolean).join(', '),
+    items.push({ item: 'expense:' + e.id, id: e.id, kind: e.kind || 'Other', title: e.label, sub: [e.calc_type === 'percent' ? F.sayRate(e.rate_value, 'pct', s.currency) : '', e.payee ? 'Paid to ' + e.payee : '', e.invoice_no ? 'Invoice ' + e.invoice_no : '', e.note].filter(Boolean).join(', '),
       amount: C.round2(e.amount), orig: e.currency ? e.amount_orig : null, currency: e.currency, paid: !!e.paid, files: filesOf('expense:' + e.id, e), row: e });
   }
   if (calc.total_commission) {
@@ -1340,8 +1431,10 @@ function shipmentCosts(shipmentId) {
   const typedFee = items.filter((x) => x.kind === 'Commission' && x.item !== 'commission').reduce((a, x) => a + x.amount, 0), worth = clients.reduce((a, c) => a + c.value, 0);
   for (const c of clients) c.broker = C.round2(c.commission + typedFee * (worth > 0 ? c.value / worth : 1 / clients.length));
   for (const c of clients) for (const w of c.watches) byWatch.set(w.id, (c.total - c.commission) * (c.value > 0 ? w.price_usd / c.value : 1 / c.watches.length) + own(w.commission_usd));
-  const out = { shipment_id: id, calc, items, old, total, paid: C.round2(sumRows(items.filter((x) => x.paid), (x) => x.amount)), unpaid: items.filter((x) => !x.paid).length,
-    noFile: items.filter((x) => !x.files.length && x.item !== 'commission').length, leg1Pending: calc.leg1_pending, clients, byWatch };
+  // While the price follows the costs, a higher cost is a higher price and the profit stays.
+  const follows = !F.priceFixed(sh) && (sh.markup !== null || [...termRows().values()].some((t) => t.shipment_id === id && hasRate(t)));
+  const out = { shipment_id: id, follows, calc, items, old, total, value: C.round2(worth), paid: C.round2(sumRows(items.filter((x) => x.paid), (x) => x.amount)), unpaid: items.filter((x) => !x.paid).length,
+    noFile: noInvoice({ items }).length, leg1Pending: calc.leg1_pending, clients, byWatch };
   costCache.by.set(id, out);
   return out;
 }
@@ -1360,9 +1453,13 @@ function syncShipmentCost(shipmentId) {
   return any ? total : null;
 }
 
-// ---- cost plus a percentage, and the lock ----
+// ---- cost plus a percentage, and work finalized ----
 // The terms of the client himself, and those on a shipment that has a copy.
-const termsOf = (u) => Object.fromEntries(TERM_COLS.map((c) => [c, u['t_' + c]]));
+// A rate for big shipments without a limit of its own starts from the limit in the settings (`lim_usual` says so).
+function termsOf(u) {
+  const t = Object.fromEntries(TERM_COLS.map((c) => [c, u['t_' + c]])), usual = orNull(getSettings().big_limit_default);
+  return t.high !== null && t.lim === null && usual !== null ? { ...t, lim: usual, lim_usual: true } : t;
+}
 const hasRate = (t) => t.low !== null || t.high !== null;
 const priceOpen = (sh) => !!sh && !F.priceFixed(sh);
 // Puts the clients' terms as they are now on a shipment whose price is still open: of all its clients, or of `only` one. `rates` false takes the
@@ -1376,7 +1473,7 @@ function applyTerms(shipmentId, { only = null, rates = true } = {}) {
     const rows = own && sh.markup !== null ? people : theirs;
     for (const { id, t } of rows) {
       const mine = theirs.some((p) => p.id === id), old = termRows().get(id + ':' + sh.id), row = mine ? { ...t } : old ? { ...old } : { ...t, off: null, low: null, high: null, lim: null };
-      if (!own || !hasRate(t) || !mine) Object.assign(row, { low: own && sh.markup !== null ? sh.markup : null, low_kind: 'pct', high: null, lim: null });
+      if (!own || !hasRate(t) || !mine) Object.assign(row, { low: own && sh.markup !== null ? sh.markup : null, low_kind: sh.markup_kind, high: null, lim: null });
       if (!hasRate(row) && !row.off) { if (mine) db.prepare('DELETE FROM shipment_terms WHERE shipment_id = ? AND client_id = ?').run(sh.id, id); continue; }
       db.prepare(`INSERT OR REPLACE INTO shipment_terms(shipment_id, client_id, ${TERM_COLS.join(', ')}) VALUES(?,?,${TERM_COLS.map(() => '?').join(',')})`).run(sh.id, id, ...TERM_COLS.map((c) => row[c]));
     }
@@ -1417,11 +1514,11 @@ const termsLog = (clientId) => db.prepare('SELECT * FROM terms_log WHERE client_
 // Where a shipment has a percentage, or its clients have terms, each client price is what the watch costs us plus that share of its value. It follows the costs until
 // the shipment is locked or the client has agreed to the price; after that it stands still. Never run at a start of the server.
 function reprice(shipmentId = null) {
-  const rows = db.prepare(`SELECT id, markup FROM shipments WHERE (markup IS NOT NULL OR id IN (SELECT shipment_id FROM shipment_terms WHERE low IS NOT NULL OR high IS NOT NULL)) AND locked = 0 AND quote_status <> 'accepted' ${shipmentId ? 'AND id = ?' : ''}`).all(...(shipmentId ? [shipmentId] : []));
+  const rows = db.prepare(`SELECT id, markup, markup_kind FROM shipments WHERE (markup IS NOT NULL OR id IN (SELECT shipment_id FROM shipment_terms WHERE low IS NOT NULL OR high IS NOT NULL)) AND locked = 0 AND quote_status <> 'accepted' ${shipmentId ? 'AND id = ?' : ''}`).all(...(shipmentId ? [shipmentId] : []));
   for (const sh of rows) {
     const costs = shipmentCosts(sh.id), next = [];
     for (const c of costs.clients) {
-      const t = termRows().get(c.id + ':' + sh.id), rate = sh.markup !== null ? { rate: sh.markup, kind: 'pct' } : t ? F.termRate(t, c.watches.reduce((a, w) => a + (w.value || 0), 0)) : null;
+      const t = termRows().get(c.id + ':' + sh.id), rate = sh.markup !== null ? { rate: sh.markup, kind: sh.markup_kind } : t ? F.termRate(t, c.watches.reduce((a, w) => a + (w.value || 0), 0)) : null;
       if (!rate) continue;
       for (const w of c.watches) {
         const price = C.round2((costs.byWatch.get(w.id) || 0) + (rate.kind === 'fix' ? rate.rate : ((w.value || 0) * rate.rate) / 100));
@@ -1432,12 +1529,28 @@ function reprice(shipmentId = null) {
     tx(() => { for (const x of next) db.prepare('UPDATE watches SET price = ? WHERE id = ?').run(...x); syncShipmentCost(sh.id); });
   }
 }
-function lock(shipmentId, byName) {
+// "Work finalized" on the pages: `locked` is the name in the tables. `reason` is wanted when the price is below what it cost us.
+const logFinal = (id, what, reason, byName) => db.prepare('INSERT INTO finals_log(shipment_id, what, amount, reason, by_name, created_at) SELECT id, ?, cost, ?, ?, ? FROM shipments WHERE id = ?').run(what, reason, byName, now(), id);
+const finalsLog = (shipmentId) => db.prepare('SELECT * FROM finals_log WHERE shipment_id = ? ORDER BY id DESC').all(shipmentId);
+function lock(shipmentId, byName, reason = '') {
   reprice(shipmentId);
   db.prepare('UPDATE shipments SET locked = 1, locked_at = ?, locked_by = ? WHERE id = ?').run(now(), byName, shipmentId);
+  logFinal(shipmentId, 'finalized', reason, byName);
 }
+// What an admin should know before the charges are final. Empty: nothing stands out.
+function finalChecks(shipmentId) {
+  const m = shipmentMoney(shipmentId, { expenses: true }), c = shipmentCosts(shipmentId), out = [], bare = noInvoice(c), wait = F.brokerWaiting(c), n = m.unpriced.length;
+  if (n && m.extra === null) out.push(n === 1 ? '1 watch has no price' : n + ' watches have no price');
+  if (c.leg1Pending) out.push('The first trip has no amount yet');
+  if (wait) out.push(`The broker\u2019s fee is an estimate for ${wait === 1 ? '1 watch' : wait + ' watches'}`);
+  if (bare.length) out.push('No invoice attached for: ' + bare.map((x) => x.title).join('; '));
+  return out;
+}
+// The costs of a shipment that have no invoice attached. The commission worked out by the board needs none.
+const noInvoice = (costs) => costs.items.filter((x) => !x.files.length && x.item !== 'commission');
 // Open again: the client no longer sees a price, so one that waits for their answer comes back too.
-function unlock(shipmentId) {
+function unlock(shipmentId, byName, reason) {
+  if (db.prepare('SELECT locked FROM shipments WHERE id = ?').get(shipmentId).locked) logFinal(shipmentId, 'reopened', reason, byName);
   db.prepare(`UPDATE shipments SET locked = 0, locked_at = NULL, locked_by = '',
     quote_sent_at = CASE WHEN quote_status = 'accepted' THEN quote_sent_at END, quote_status = CASE WHEN quote_status = 'accepted' THEN 'accepted' ELSE 'none' END WHERE id = ?`).run(shipmentId);
   reprice(shipmentId);
@@ -1446,7 +1559,7 @@ function unlock(shipmentId) {
 const whoseWatches = (shipmentId) => watchesOf(shipmentId).map((w) => w.id + ':' + w.owner_id).sort().join();
 
 // What a client has paid on each of their shipments: Map(shipment id -> amount). A payment made for one shipment counts there; the rest
-// of their money goes to the oldest shipments they owe for, then to those with a price that is not locked yet. Together never more than they paid.
+// of their money goes to the oldest shipments they owe for, then to those with a price that is a draft. Together never more than they paid.
 function paidByShipment(clientId, parts = null) {
   const mine = (parts || partsByClient()).get(clientId) || new Map(), out = new Map();
   const ships = db.prepare('SELECT id, status, quote_status, locked FROM shipments ORDER BY collected_at, id').all().filter((s) => mine.has(s.id));
@@ -1616,19 +1729,25 @@ function paidIn(yearMonth) {
 }
 
 // Totals per client for the admin money screen: charged, spent, paid, and what is left.
+// `charged` is what they owe for (final), `draft` the prices that are not final yet, `price` both together. `made` is `price` less what those
+// same shipments cost us; `spent` is the cost of all of them, also the ones without a price.
 function clientTotals() {
-  const charged = new Map(), spent = new Map(), paid = new Map();
+  const charged = new Map(), spent = new Map(), paid = new Map(), draft = new Map(), price = new Map(), made = new Map();
   const add = (m, k, v) => m.set(k, (m.get(k) || 0) + v);
   // A shipment shared by several clients is split between them: each is charged their own part, and carries the part
   // of what it cost us that falls on their watches. The parts always add up to the shipment.
   const quote = new Map(db.prepare('SELECT id, quote_status, status, locked FROM shipments').all().map((s) => [s.id, s]));
   for (const [cid, parts] of partsByClient()) {
-    for (const [sid, p] of parts) if (F.isBillable({ ...quote.get(sid), cost: p.cost })) add(charged, cid, p.cost);
+    for (const [sid, p] of parts) {
+      if (p.cost === null) continue;
+      add(F.isBillable({ ...quote.get(sid), cost: p.cost }) ? charged : draft, cid, p.cost); add(price, cid, p.cost);
+      add(made, cid, p.cost - (shipmentCosts(sid).clients.find((c) => c.id === cid) || { total: 0 }).total);
+    }
   }
   for (const sid of quote.keys()) for (const c of shipmentCosts(sid).clients) if (c.total) add(spent, c.id, c.total);
   for (const r of db.prepare('SELECT client_id cid, SUM(amount) t FROM payments GROUP BY client_id').all()) add(paid, r.cid, r.t);
   for (const r of db.prepare('SELECT client_id cid, SUM(amount) t FROM topups GROUP BY client_id').all()) add(paid, r.cid, r.t);
-  return { charged, spent, paid };
+  return { charged, draft, price, made, spent, paid };
 }
 
 // What a watch usually cost us on each way a shipment goes, and what clients usually paid for it, worked out from the other
@@ -1666,9 +1785,36 @@ function moneyBoard() {
     return {
       ...s, charged: s.cost, billable: F.isBillable(s), ourCost: ours.get(s.id) || 0,
       spent: c.total, expenseCount: c.items.length,
-      profit: (s.cost || 0) - c.total
+      profit: (s.cost || 0) - c.total, priced: s.cost !== null, draft: s.cost !== null && !F.isBillable(s)
     };
   });
+}
+// The totals of some rows of the money board, for every page that shows one. A price counts from the moment it is typed; `draft` is the part of
+// it that is not final yet. What we made is worked out on the shipments with a price only.
+function moneyTotals(rows) {
+  const priced = rows.filter((x) => x.priced), draft = priced.filter((x) => x.draft), add = (list, k) => C.round2(sumRows(list, (x) => x[k]));
+  const price = add(priced, 'cost'), made = add(priced, 'profit');
+  return { ships: rows.length, priced: priced.length, drafts: draft.length, price, draft: add(draft, 'cost'), final: C.round2(price - add(draft, 'cost')),
+    spent: add(rows, 'spent'), made, madeDraft: add(draft, 'profit'), avg: priced.length ? price / priced.length : null, margin: price > 0 ? made / price : null };
+}
+
+// Whether every page would say the same: the parts of a shipment add up to it, and the clients' totals to the board's. Only reads.
+// Returns the shipments and totals that do not agree, without a figure. Empty: all is well.
+let agreeCache = { at: '', bad: [] };
+function disagreements() {
+  if (agreeCache.at === stamp()) return agreeCache.bad;
+  const bad = [], near = (a, b) => Math.abs(a - b) < 0.011, board = moneyBoard(), parts = partsByClient(), sum = (m) => [...m.values()].reduce((a, v) => a + v, 0);
+  for (const s of board) {
+    const c = shipmentCosts(s.id), m = shipmentMoney(s.id, { expenses: true }), theirs = [...parts.values()].map((x) => x.get(s.id)).filter(Boolean);
+    if (!near(sumRows(c.items, (x) => x.amount), c.total) || (c.clients.length && !near(sumRows(c.clients, (x) => x.total), c.total))) bad.push(s.shipment_no + ' cost');
+    if (s.cost !== null && (!near(sumRows(theirs, (p) => p.cost || 0), s.cost) || !near(m.charged, s.cost) || !near(m.profit, s.cost - c.total))) bad.push(s.shipment_no + ' price');
+  }
+  const t = moneyTotals(board), k = clientTotals();
+  if (!near(sum(k.charged), t.final)) bad.push('finalized');
+  if (!near(sum(k.draft), t.draft)) bad.push('drafts');
+  if (!near(sum(k.price), t.price)) bad.push('prices');
+  agreeCache = { at: stamp(), bad };
+  return bad;
 }
 
 // ---- wallet: top-ups minus shipping costs marked "Wallet". Costs on shipments still moving count as pending. ----
@@ -1692,7 +1838,7 @@ function wallet(clientId, everyPart = null) {
 module.exports = {
   db, tx, now, DATA_DIR, UPLOADS,
   getSettings, setSetting, DEFAULTS, nextNumber, numbering,
-  createUser, getUser, userCount, addClientByName, clientsNamed, ownClient, settleOwners, giveWatches, partsByClient, shares, partOf, partRow, asShown, clientShipments, realNumbers, clientNo, clientNumbers, reprice, lock, unlock, whoseWatches, paidByShipment, setDiscount, termsOf, applyTerms, typePrices, termsOn, openPrices, saveTerms, termsLog, clientMoney, payStates, clientsOn, withClientPictures, asOwn,
+  createUser, getUser, userCount, addClientByName, clientsNamed, ownClient, settleOwners, giveWatches, partsByClient, shares, partOf, partRow, asShown, clientShipments, realNumbers, clientNo, clientNumbers, reprice, lock, unlock, whoseWatches, paidByShipment, setDiscount, termsOf, applyTerms, typePrices, termsOn, openPrices, saveTerms, termsLog, clientMoney, payStates, clientsOn, setWatchDiscount, watchOffs, brokerDefaults, setBroker, logRate, rateLog, draftShips, discountOn, pinRates, finalsLog, finalChecks, noInvoice, moneyTotals, disagreements, withClientPictures, asOwn,
   createShipment, addEvent, undoLastEvent, listShipments, listWatches, openRequests, requestsFor, getRequest, shipmentDetail, wallet,
   saveShipmentWatches, syncShipmentWatches, watchesOf, parseAcc, label, EMPTY_WATCH,
   clientSees, chargesOf, expensesOf, legsOf, saveLeg, deleteLeg, invoicesOf, saveInvoice, deleteInvoice, shipmentCalc, shipmentCosts, syncShipmentCost, shipmentMoney, accountFor, breakdownFor, clientTotals, moneyBoard, usualFor, paidByMonth, paidIn

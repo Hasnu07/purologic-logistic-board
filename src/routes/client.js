@@ -156,7 +156,7 @@ function validateRequest(v) {
   for (const w of v.watches) {
     if (!w.watch) return 'Every watch needs its model.';
     if (!w.reference) return `Watch ${w.pos + 1} needs its reference.`;
-    if (w.value === null || Number.isNaN(w.value)) return `Watch ${w.pos + 1} needs a declared value.`;
+    if (w.value === null || Number.isNaN(w.value)) return `Watch ${w.pos + 1} needs a value.`;
   }
   return null;
 }
@@ -185,7 +185,7 @@ r.post('/shipments/new', photoUpload, (req, res) => {
     }
     return rid;
   });
-  res.flash(`Shipment request sent: ${v.watches.length} watch${v.watches.length === 1 ? '' : 'es'}, ${F.money(total, res.locals.cur)} declared. We will confirm it shortly.`);
+  res.flash(`Shipment request sent: ${v.watches.length} watch${v.watches.length === 1 ? '' : 'es'}, ${F.money(total, res.locals.cur)} in all. We will confirm it shortly.`);
   res.redirect('/client/shipments?tab=requests#r' + id);
 });
 
@@ -247,7 +247,7 @@ r.post('/shipments/:id/decline', (req, res, next) => {
     return res.redirect(`/client/shipments/${sh.id}#confirm`);
   }
   // A price that went out with it comes back too: it is sent again together with the next question.
-  if (sh.quote_status === F.QUOTE_SENT) D.unlock(sh.id);
+  if (sh.quote_status === F.QUOTE_SENT) D.unlock(sh.id, req.user.name, 'The client said something is wrong with the watches');
   D.addEvent(sh.id, { status: F.DECLINED, note: reason }, req.user.name);
   res.flash('We have your reason and will look into it. You will be asked to confirm again.');
   res.redirect(`/client/shipments/${sh.id}`);
@@ -287,7 +287,7 @@ r.get('/shipments/:id', (req, res, next) => {
   }
   // What the shipment costs us, and the value we declare for it, are ours alone. The client's
   // copy is rebuilt without the cost lines and without our declared value.
-  // Until it is locked they get the steps with their times. Then the notes and the papers meant for them as well, never the place.
+  // Until the work is finalized they get the steps with their times. Then the notes and the papers meant for them as well, never the place.
   const docs = d.docs.filter((x) => F.docForClient(x, d.sh)), ok = new Set(docs.map((x) => x.id));
   res.render('shipment', { title: d.sh.watch_label, nav: 'shipments', ...d, calc: null, costs: null, legs: [], invoices: [], docs, staffView: false, part,
     events: d.events.map((e) => ({ ...e, location: '', by_name: '', note: d.sh.locked || e.status === F.DECLINED ? F.clientNote(e.note) : '', files: e.files.filter((x) => ok.has(x.id)) })), sh: shown, adminValue: null, watches: mine, bill: billFor(d.sh, part) });

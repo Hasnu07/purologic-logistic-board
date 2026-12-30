@@ -38,24 +38,24 @@
 <% const add = (k) => ships.reduce((a, s) => a + (k === 'cost' ? s.part.cost || 0 : s[k]), 0); %>
 <section class="tile table-tile" id="ships">
   <table class="two rows pay pay-s pics">
-    <thead><tr><th>Shipment</th><th>Watches worth</th><th>They pay</th><th>They paid</th><th>Our cost</th><th>We make</th></tr></thead>
+    <thead><tr><th>Shipment</th><th>Value</th><th>They pay</th><th>They paid</th><th>Our cost</th><th>We make</th></tr></thead>
     <tbody><% ships.forEach((s) => { const made = s.part.cost === null ? null : Math.round((s.part.cost - s.spent) * 100) / 100, pay = payOf(s.part.cost, s.paid); %>
     <tr data-row>
       <td><span class="withpic"><%- include('../partials/picrow', { pics: s.pics, max: 1 }) %><span class="grow"><a class="l1 b" href="<%= open(s.id) %>"><%= s.shipment_no %></a><span class="l2"><span class="b"><%= s.client_said %> for them</span><%= s.part.mine.length %> watch<%= s.part.mine.length === 1 ? '' : 'es' %><%= s.part.whole ? '' : ', shared box' %></span><span class="l2"><span class="<%= chipPaid(s.status, pay) %>"><%= sayPaid(s.status, pay) %></span></span></span></span></td>
-      <td data-l="Watches worth"><%= s.worth ? money(s.worth, cur) : 'No value yet' %></td>
-      <td data-l="They pay"><span><b><%= s.part.cost === null ? 'No price yet' : money(s.part.cost, cur) %></b><% if (s.part.discount) { %><span class="l2"><%= money(s.part.discount, cur) %> discount</span><% } %><% if (s.part.cost !== null && !s.locked) { %><span class="l2">Not locked yet</span><% } %></span></td>
+      <td data-l="Value"><%= s.worth ? money(s.worth, cur) : 'No value yet' %></td>
+      <td data-l="They pay"><span><b><%= s.part.cost === null ? 'No price yet' : money(s.part.cost, cur) %></b><% if (s.part.discount) { %><span class="l2"><%= money(s.part.discount, cur) %> discount</span><% } %><% if (s.part.cost !== null && !s.locked) { %><span class="l2"><%- draftTag(true) %></span><% } %></span></td>
       <td data-l="They paid"><span><%= money(s.paid, cur) %><% if (s.left > 0) { %><span class="l2 care"><%= money(s.left, cur) %> left</span><% } %></span></td>
       <td data-l="Our cost"><%= money(s.spent, cur) %></td>
       <td data-l="We make" class="b <%= made === null ? '' : made < 0 ? 'made-lost' : 'made-won' %>"><%= made === null ? '—' : (made < 0 ? '\u2212' : '') + money(Math.abs(made), cur) %></td>
     </tr><% }) %>
-    <tr class="tot"><td><b>Total, <%= ships.length %> shipment<%= ships.length === 1 ? '' : 's' %></b></td><td data-l="Watches worth" class="b"><%= money(add('worth'), cur) %></td><td data-l="They pay" class="b"><%= money(add('cost'), cur) %></td><td data-l="They paid" class="b"><%= money(add('paid'), cur) %></td><td data-l="Our cost" class="b"><%= money(add('spent'), cur) %></td><td data-l="We make" class="b <%= cash.made < 0 ? 'made-lost' : 'made-won' %>"><%= cash.priced ? (cash.made < 0 ? '\u2212' : '') + money(Math.abs(cash.made), cur) : '—' %></td></tr>
+    <tr class="tot"><td><b>Total, <%= ships.length %> shipment<%= ships.length === 1 ? '' : 's' %></b></td><td data-l="Value" class="b"><%= money(add('worth'), cur) %></td><td data-l="They pay" class="b"><%= money(add('cost'), cur) %></td><td data-l="They paid" class="b"><%= money(add('paid'), cur) %></td><td data-l="Our cost" class="b"><%= money(add('spent'), cur) %></td><td data-l="We make" class="b <%= cash.made < 0 ? 'made-lost' : 'made-won' %>"><%= cash.priced ? (cash.made < 0 ? '\u2212' : '') + money(Math.abs(cash.made), cur) : '—' %></td></tr>
     </tbody>
   </table>
 </section>
-<p class="hint">Watches worth is what the watches are worth, as typed on each one. Money they sent without naming a shipment counts for the oldest shipment first.</p>
+<p class="hint">Value is what the client says the watches are worth. Money they sent without naming a shipment counts for the oldest shipment first.</p>
 <% } else if (tab === 'watches') { %>
 <div class="wcards">
-  <% watches.forEach((w) => { const facts = [['Reference', w.reference], ['Serial', w.serial], ['Watch no.', w.watch_no], ['Value', w.admin_value ?? w.value ? money(w.admin_value ?? w.value, cur) : '']].filter((x) => x[1]); %>
+  <% watches.forEach((w) => { const facts = [['Reference', w.reference], ['Serial', w.serial], ['Watch no.', w.watch_no], ['Value', w.value ? money(w.value, cur) : '']].filter((x) => x[1]); %>
   <a class="tile wcard" href="<%= open(w.sid, w.id) %>">
     <span class="wcard-pic"><% if (w.thumb) { %><img src="/files/photo/<%= w.thumb.id %>?w=640" alt="" loading="lazy"><% } else { %><span class="wcard-nopic"><%- icon('watch', 30, 1.5) %>No picture yet</span><% } %><span class="<%= chipClass(w.status) %> wcard-status"><%= say(w.status) %></span></span>
     <span class="wcard-body"><span class="b" style="font-size:16px"><%= [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' ') %></span>
@@ -72,7 +72,7 @@
 
 <% } else if (tab === 'files') { %>
 <form class="tile stack" method="post" action="/admin/clients/<%= u.id %>/files" enctype="multipart/form-data">
-  <div><h2>Add files</h2><p class="hint"><%= first %> sees papers of the kind Insurance, Proof of delivery or Other, once the shipment is locked. The rest is for your team only.</p></div>
+  <div><h2>Add files</h2><p class="hint"><%= first %> sees papers of the kind Insurance, Proof of delivery or Other, once the work is finalized. The rest is for your team only.</p></div>
   <label class="sr" for="cf-file">Files</label><input id="cf-file" class="in" type="file" name="doc" accept="application/pdf,image/jpeg,image/png,image/webp" multiple required>
   <div class="grid2">
     <div><label class="lb" for="cf-to">What is it for</label><select id="cf-to" name="to" class="in" required><option value="">Choose a shipment or a watch</option>

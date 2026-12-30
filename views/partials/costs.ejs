@@ -1,12 +1,14 @@
 <%
   // Everything a shipment costs us, on the Costs tab and on the shipment. Wants ship {id, shipment_no}, costs (D.shipmentCosts), back ('costs' on the Costs tab), labels.
   const act = '/admin/shipments/' + ship.id;
+  // A cost as a part of what the watches are worth together.
+  const ofValue = (n) => (costs.value ? ((n / costs.value) * 100).toFixed(2) + '%' : ''), guess = brokerWaiting(costs), profit = !costs.follows && locals.bill && bill.hasPrice ? Math.round((bill.charged - costs.total) * 100) / 100 : null;
   const from = back ? `<input type="hidden" name="back" value="${back}">` : '';
   const attach = (item, title, label) => `<form method="post" action="${act}/cost-files" enctype="multipart/form-data">${from}<input type="hidden" name="item" value="${item}"><label class="drop drop-sm" title="Attach a PDF or a picture">${icon('clip', 16, 2)}<span>${label}</span><input type="file" name="files" accept="application/pdf,image/jpeg,image/png,image/webp" multiple data-autosubmit aria-label="Attach files to this cost"></label><noscript><button class="btn btn-sm">Upload</button></noscript></form>`;
 %>
 <section class="tile stack" id="spend" style="gap:18px">
   <div class="row between" style="align-items:flex-end">
-    <div><div class="t-label">Actual, what we pay for this shipment</div><div class="t-big"><%= money(costs.total, cur) %></div></div>
+    <div><div class="t-label">Actual cost of this shipment</div><div class="t-big"><%= money(costs.total, cur) %></div><% if (costs.value) { %><div class="small muted"><%= ofValue(costs.total) %> of the value, <%= money(costs.value, cur) %></div><% } %></div>
     <div class="right-t"><div class="b"><%= costs.total && !costs.unpaid ? 'All paid' : money(costs.total - costs.paid, cur) + ' still to pay' %></div><div class="small muted"><%= money(costs.paid, cur) %> paid</div></div>
   </div>
   <div class="paybar" role="img" aria-label="<%= costs.total ? Math.round((costs.paid / costs.total) * 100) : 0 %>% paid"><i style="width:<%= costs.total ? Math.min(100, Math.round((costs.paid / costs.total) * 100)) : 0 %>%"></i></div>
@@ -25,15 +27,15 @@
     <% costs.items.forEach((x) => { %>
     <li class="cost" data-drop data-hide="<%= ship.id %>/<%= x.item %>">
       <span class="ico <%= kindTone(x.kind) %>"><%- icon(kindIcon(x.kind), 20, 2) %></span>
-      <div style="min-width:0"><div class="cost-t"><%= x.title %></div><div class="small muted"><%= [x.kind === x.title ? '' : x.kind, x.sub].filter(Boolean).join(', ') %></div></div>
-      <div class="cost-a"><%= money(x.amount, cur) %><% if (x.currency && x.currency !== cur && x.orig !== null) { %><small><%= money(x.orig, x.currency) %></small><% } %><button type="button" class="linkish small cost-hide" data-hide-btn hidden aria-expanded="true">Hide<span class="sr"> <%= x.title %></span></button></div>
+      <div style="min-width:0"><div class="cost-t"><%= x.title %><% if (x.item === 'commission' && guess) { %> <span class="chip chip-amber dr">Estimate</span><% } %></div><div class="small muted"><%= [x.kind === x.title ? '' : x.kind, x.sub].filter(Boolean).join(', ') %></div></div>
+      <div class="cost-a"><%= money(x.amount, cur) %><% if (costs.value) { %><small><%= ofValue(x.amount) %></small><% } %><% if (x.currency && x.currency !== cur && x.orig !== null) { %><small><%= money(x.orig, x.currency) %></small><% } %><button type="button" class="linkish small cost-hide" data-hide-btn hidden aria-expanded="true">Hide<span class="sr"> <%= x.title %></span></button></div>
       <div class="cost-do">
         <form method="post" action="<%= act %>/cost-paid"><%- from %><input type="hidden" name="item" value="<%= x.item %>"><button class="btn btn-sm <%= x.paid ? 'btn-paid' : '' %>" title="<%= x.paid ? 'Paid. Press to undo' : 'Press when you have paid it' %>"><%- icon('tick', 14, 3) %><%= x.paid ? 'Paid' : 'Mark as paid' %></button></form>
         <% x.files.forEach((f) => { %><span class="filebox"><a class="filechip" href="<%= f.href %>" data-view="<%= f.name %>" data-kind="<%= f.mime === 'application/pdf' ? 'pdf' : 'image' %>" target="_blank" rel="noopener" title="<%= f.name %>"><%- icon('doc', 15, 2) %><span><%= f.name %></span></a><% if (f.id) { %><form method="post" action="/admin/cost-files/<%= f.id %>/delete" data-confirm="Remove the file <%= f.name %>?"><%- from %><button aria-label="Remove <%= f.name %>">&times;</button></form><% } %></span><% }) %>
         <%- attach(x.item, x.title, x.files.length ? 'Add another' : 'Attach the invoice') %>
         <span class="row end" style="gap:12px">
           <% if (x.row) { %>
-          <form method="post" action="/admin/expenses/<%= x.id %>/currency"><%- from %><label class="sr" for="cur-<%= x.id %>">Currency of <%= x.title %></label><select id="cur-<%= x.id %>" name="currency" class="in cursel" data-go title="The currency this amount was typed in"><% CURRENCIES.forEach((c) => { %><option <%= c === (x.currency || cur) ? 'selected' : '' %>><%= c %></option><% }) %></select><noscript><button class="btn btn-sm">Set</button></noscript></form>
+          <% if (x.row.calc_type !== 'percent') { %><form method="post" action="/admin/expenses/<%= x.id %>/currency"><%- from %><label class="sr" for="cur-<%= x.id %>">Currency of <%= x.title %></label><select id="cur-<%= x.id %>" name="currency" class="in cursel" data-go title="The currency this amount was typed in"><% CURRENCIES.forEach((c) => { %><option <%= c === (x.currency || cur) ? 'selected' : '' %>><%= c %></option><% }) %></select><noscript><button class="btn btn-sm">Set</button></noscript></form><% } %>
           <form method="post" action="/admin/expenses/<%= x.id %>/delete" data-confirm="Remove <%= x.title %>, <%= money(x.amount, cur) %>?"><%- from %><button class="linkish small">Remove</button></form>
           <% } else if (x.lines) { %><a class="linkish small" href="<%= act %>#inv-<%= x.id %>">Edit the invoice</a>
           <% } else { %><a class="linkish small" href="<%= x.item === 'commission' ? '#broker' : act + '#calc' %>">Change</a><% } %>
@@ -50,11 +52,11 @@
 
   <details class="addcost" data-fold-new>
     <summary><span class="btn btn-primary btn-wide"><%- icon('plus', 18, 2.4) %>Add a cost</span></summary>
-    <form class="stack" method="post" action="<%= act %>/expenses" enctype="multipart/form-data" style="margin-top:16px"><%- from %>
+    <form class="stack" method="post" action="<%= act %>/expenses" enctype="multipart/form-data" style="margin-top:16px" data-cost="<%= cur %>" data-value="<%= costs.value %>" data-total="<%= costs.total %>" data-profit="<%= profit === null ? '' : profit %>" data-pays="<%= profit === null ? '' : bill.charged %>"><%- from %>
       <div class="grid2">
         <div><label class="lb" for="a-<%= ship.id %>">How much</label>
           <div class="row" style="flex-wrap:nowrap;gap:8px"><input id="a-<%= ship.id %>" name="amount" class="in" type="number" min="0" step="0.01" placeholder="0.00" required inputmode="decimal">
-            <label class="sr" for="ac-<%= ship.id %>">Currency</label><select id="ac-<%= ship.id %>" name="currency" class="in" style="width:100px;flex:none"><% CURRENCIES.forEach((c) => { %><option <%= c === cur ? 'selected' : '' %>><%= c %></option><% }) %></select></div></div>
+            <label class="sr" for="ac-<%= ship.id %>">Currency</label><select id="ac-<%= ship.id %>" name="currency" class="in" style="width:100px;flex:none"><% CURRENCIES.forEach((c) => { %><option <%= c === cur ? 'selected' : '' %>><%= c %></option><% }) %><% if (costs.value) { %><option value="%">%</option><% } %></select></div></div>
         <div><label class="lb" for="l-<%= ship.id %>">What for</label><input id="l-<%= ship.id %>" name="label" class="in" list="cost-names" maxlength="140" required autocomplete="off" placeholder="Courier, Dubai to Belgium"></div>
       </div>
       <div><label class="lb" for="f-<%= ship.id %>">Invoice or receipt</label><input id="f-<%= ship.id %>" name="invoice" class="in" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple></div>
@@ -64,6 +66,7 @@
         <div><label class="lb" for="i-<%= ship.id %>">Invoice number, optional</label><input id="i-<%= ship.id %>" name="invoice_no" class="in" maxlength="60"></div>
         <div><label class="lb" for="n-<%= ship.id %>">Note, optional</label><input id="n-<%= ship.id %>" name="note" class="in" maxlength="300"></div>
       </div>
+      <p class="note note-plain" data-cost-show aria-live="polite" hidden style="margin:0;display:block"></p>
       <label class="check"><input type="checkbox" name="paid" value="1">Already paid</label>
       <div class="row between"><button class="btn btn-primary">Save this cost</button><a class="small b" href="<%= act %>#add-invoice">It is an invoice with several lines</a></div>
     </form>

@@ -11,11 +11,17 @@ if (process.env.TRUST_PROXY) app.set('trust proxy', 1); // set when running behi
 app.disable('x-powered-by');
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
-Object.assign(app.locals, F, { qr });
+Object.assign(app.locals, F, { qr, rateLog: (id) => D.rateLog(id) });
 
 app.use((req, res, next) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'same-origin' });
   next();
+});
+// Asked after a new version went live: which version it is, and whether the totals of all pages agree. It only reads, and never says a figure.
+app.get('/healthz/totals', (req, res) => {
+  const bad = D.disagreements();
+  if (bad.length) console.error('Totals do not agree:', bad.join(', '));
+  res.set('Cache-Control', 'no-store').status(bad.length ? 500 : 200).type('text').send(`${bad.length ? 'totals differ' : 'totals agree'} ${(process.env.RELEASE || 'local').slice(0, 12)}`);
 });
 app.get('/healthz', (req, res) => res.type('text').send('ok')); // used by the host to check the app is up
 // Styles and scripts are asked for with ?v= and a mark of what is in them, so a browser can keep them for good: a new

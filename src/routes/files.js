@@ -17,7 +17,7 @@ function send(table) {
   return async (req, res, next) => {
     const row = db.prepare(`SELECT f.*, s.client_id, s.locked FROM ${table} f JOIN shipments s ON s.id = f.shipment_id WHERE f.id = ?`).get(req.params.id);
     // A picture or paper of one watch is for that watch's owner. A paper or picture of the whole shipment is for a client who owns all of it.
-    // A paper marked as ours alone, or one that tells the route, is not there at all for a client; the others only once the shipment is locked.
+    // A paper marked as ours alone, or one that tells the route, is not there at all for a client; the others only once the work is finalized.
     if (!row || (req.user.role === 'client' && (row.internal || (table === 'docs' && !F.docForClient(row, row)) || !D.clientSees(req.user.id, row.shipment_id, row.watch_id || null)))) return next();
     const headers = { 'Content-Type': row.mime, 'Cache-Control': 'private, no-cache' };
     if (table === 'docs') {

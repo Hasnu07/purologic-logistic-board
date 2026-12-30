@@ -6,10 +6,10 @@
 <%- include('../partials/moneytabs') %>
 
 <div class="tiles">
-  <div class="tile t1"><div class="t-label">Charged to clients</div><div class="t-num"><%= money(kpi.charged, cur) %></div><div class="t-note"><%= money(kpi.monthBilled, cur) %> of it in <%= month %></div></div>
+  <div class="tile t1"><div class="t-label">Clients pay<%- draftTag(kpi.drafts) %></div><div class="t-num"><%= kpi.priced ? money(kpi.price, cur) : 'No prices yet' %></div><div class="t-note"><%= kpi.priced ? 'finalized ' + money(kpi.final, cur) + ', draft ' + money(kpi.draft, cur) + '. ' + money(kpi.monthBilled, cur) + ' in ' + month : 'type what clients pay to see it' %></div></div>
   <div class="tile t1"><div class="t-label">What it cost us</div><div class="t-num"><%= money(kpi.spent, cur) %></div><div class="t-note">trips, invoices and commission</div></div>
-  <div class="tile <%= kpi.charged && kpi.profit < 0 ? 'tile-coral' : kpi.charged ? 'tile-green' : '' %> t1"><div class="t-label"><%= kpi.charged && kpi.profit < 0 ? 'You lost' : 'You made' %></div><div class="t-num"><%= kpi.charged ? money(Math.abs(kpi.profit), cur) : 'No prices yet' %></div><div class="t-note"><%= kpi.margin === null ? 'type what clients pay to see it' : Math.round(kpi.margin * 100) + '% margin' + (kpi.priced < kpi.ships ? ', on ' + kpi.priced + ' of ' + kpi.ships + ' shipments, the ones with a price' : '') %></div></div>
-  <div class="tile t1"><div class="t-label">Owed by clients</div><div class="t-num"><%= money(kpi.owed, cur) %></div><div class="t-note"><%= money(kpi.paid, cur) %> received so far</div></div>
+  <div class="tile <%= kpi.priced && kpi.made < 0 ? 'tile-coral' : kpi.priced ? 'tile-green' : '' %> t1"><div class="t-label"><%= kpi.priced && kpi.made < 0 ? 'You lost' : 'You made' %><%- draftTag(kpi.drafts) %></div><div class="t-num"><%= kpi.priced ? money(Math.abs(kpi.made), cur) : 'No prices yet' %></div><div class="t-note"><%= kpi.margin === null ? 'type what clients pay to see it' : Math.round(kpi.margin * 100) + '% margin' + (kpi.priced < kpi.ships ? ', on ' + kpi.priced + ' of ' + kpi.ships + ' shipments, the ones with a price' : '') %></div></div>
+  <div class="tile t1"><div class="t-label">Owed by clients<%- draftTag(kpi.drafts) %></div><div class="t-num"><%= money(kpi.owed, cur) %></div><div class="t-note"><%= money(kpi.paid, cur) %> received so far</div></div>
 </div>
 
 <% if (pendingQuotes.length) { %>
@@ -47,9 +47,9 @@
     <tr>
       <td class="b"><a href="/admin/shipments/<%= x.id %>#money"><%= x.shipment_no %></a><div class="tiny muted"><%= fmtReceived(x, fmtDay) %></div></td>
       <td><span class="l1"><%= x.client_name %></span><span class="l2"><%= x.watch_count %> watch<%= x.watch_count === 1 ? '' : 'es' %></span></td>
-      <td data-l="Client pays"><span><% if (x.cost === null) { %><a class="b lnk" href="/admin/spend?open=<%= x.id %>#made">Set the price</a><% } else { %><b><%= money(x.cost, cur) %></b><span class="l2"><%= quoteLabel(x.quote_status) %></span><% } %></span></td>
+      <td data-l="Client pays"><span><% if (x.cost === null) { %><a class="b lnk" href="/admin/spend?open=<%= x.id %>#made">Set the price</a><% } else { %><b><%= money(x.cost, cur) %></b><%- draftTag(x.draft) %><span class="l2"><%= x.quote_status && x.quote_status !== 'none' ? quoteLabel(x.quote_status) : x.locked ? 'Work finalized' : '' %></span><% } %></span></td>
       <td data-l="It cost us"><span><a href="/admin/spend?open=<%= x.id %>"><%= x.spent ? money(x.spent, cur) : 'Add a cost' %></a></span></td>
-      <td data-l="You made"><span class="<%= x.billable ? 'b' : 'muted' %> <%= x.billable && x.profit < 0 ? 'made-lost' : '' %>"><%= x.billable ? money(x.profit, cur) : x.cost === null ? '—' : x.locked ? 'Not approved yet' : 'Not locked yet' %></span></td>
+      <td data-l="You made"><span class="<%= x.priced ? 'b' : 'muted' %> <%= x.priced && x.profit < 0 ? 'made-lost' : '' %>"><%= x.priced ? money(x.profit, cur) : '—' %></span></td>
     </tr>
     <% }) %>
     </tbody>
@@ -66,11 +66,11 @@
     <% clients.forEach((u) => { %>
     <tr id="client-<%= u.id %>">
       <td class="b"><a href="/admin/clients/<%= u.id %>?tab=money"><%= u.name %></a><span class="l2"><%= u.number %>, <%= u.shipments %> shipment<%= u.shipments === 1 ? '' : 's' %></span></td>
-      <td data-l="They pay"><span class="<%= u.charged ? 'b' : 'muted' %>"><%= u.charged ? money(u.charged, cur) : 'No price yet' %></span></td>
+      <td data-l="They pay"><span class="<%= u.charged ? 'b' : 'muted' %>"><%= u.charged ? money(u.charged, cur) : 'No price yet' %></span><%- draftTag(u.draft) %></td>
       <td data-l="It cost us"><span><% if (u.shipments) { %><a href="/admin/spend?client=<%= u.id %>"><%= money(u.spent, cur) %></a><% } else { %>—<% } %></span></td>
       <td data-l="You made"><span class="<%= u.charged ? 'b' : 'muted' %> <%= u.charged && u.profit < 0 ? 'made-lost' : '' %>"><%= u.charged ? money(u.profit, cur) : '—' %></span></td>
       <td data-l="Paid so far"><span><%= money(u.paid, cur) %></span></td>
-      <td data-l="Still open"><span><% if (u.balance > 0) { %><span class="chip chip-amber"><%= money(u.balance, cur) %> owing</span><% } else if (u.balance < 0) { %><span class="chip chip-teal"><%= money(-u.balance, cur) %> in credit</span><% } else { %><span class="muted">Nothing</span><% } %><a class="l2 b" href="#pay" onclick="var c=document.getElementById('pay-client');c.value='<%= u.id %>';c.dispatchEvent(new Event('change'))">They paid me</a></span></td>
+      <td data-l="Still open"><span><% if (u.balance > 0) { %><span class="chip chip-amber"><%= money(u.balance, cur) %> owing<%= u.draft ? ', draft' : '' %></span><% } else if (u.balance < 0) { %><span class="chip chip-teal"><%= money(-u.balance, cur) %> in credit</span><% } else { %><span class="muted">Nothing</span><% } %><a class="l2 b" href="#pay" onclick="var c=document.getElementById('pay-client');c.value='<%= u.id %>';c.dispatchEvent(new Event('change'))">They paid me</a></span></td>
     </tr>
     <% }) %>
     </tbody>

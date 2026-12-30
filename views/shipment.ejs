@@ -48,7 +48,7 @@
 <% if (isAdmin) { const cost = focus ? focus.spent : costs.total, price = focus ? focus.price : sh.cost, made = price === null ? null : price - cost, got = focus ? focus.paid : people.reduce((a, c) => a + (c.paid || 0), 0), off = focus ? focus.discount : bill.discount; %>
 <section class="tile figs" aria-label="Money on this shipment">
   <<%- focus ? 'div' : 'a href="#spend"' %>><span class="t-label">Total cost</span><b><%= money(cost, cur) %></b></<%= focus ? 'div' : 'a' %>>
-  <<%- focus ? 'div' : 'a href="#price"' %>><span class="t-label"><%= focus ? 'They pay' : people.length > 1 ? 'Clients pay' : 'Client pays' %></span><b><%= price === null ? 'No price yet' : money(price, cur) %></b><% if (off) { %><small class="muted">after <%= money(off, cur) %> discount</small><% } %></<%= focus ? 'div' : 'a' %>>
+  <<%- focus ? 'div' : 'a href="#price"' %>><span class="t-label"><%= focus ? 'They pay' : people.length > 1 ? 'Clients pay' : 'Client pays' %></span><b><%= price === null ? 'No price yet' : money(price, cur) %><%- draftTag(price !== null && !isBillable(sh)) %></b><% if (off) { %><small class="muted">after <%= money(off, cur) %> discount</small><% } %></<%= focus ? 'div' : 'a' %>>
   <<%- focus ? 'a href="/admin/clients/' + focus.id + '"' : 'div' %>><span class="t-label"><%= focus ? 'They paid' : 'Paid so far' %></span><b><%= money(got, cur) %></b><% if (price !== null) { %><small class="<%= price - got > 0.004 ? 'care' : 'muted' %>"><%= price - got > 0.004 ? money(Math.round((price - got) * 100) / 100, cur) + ' left to pay' : 'all paid' %></small><% } %></<%= focus ? 'a' : 'div' %>>
   <div><span class="t-label">We <%= made !== null && made < 0 ? 'lose' : 'make' %></span><b class="<%= made === null ? '' : made < 0 ? 'made-lost' : 'made-won' %>"><%= made === null ? '—' : money(Math.abs(made), cur) %></b></div>
 </section>
@@ -57,7 +57,7 @@
 
 <%- include('partials/steps', { status: sh.status }) %>
 <% if (!focus) { %><%- include('partials/guide', { sh, watches, events, staffView, canEdit }) %><% } %>
-<% if (isAdmin && !focus) { %><%- include('partials/lock', { sh, bill }) %><% } %>
+<% if (isAdmin && !focus) { %><%- include('partials/final', { sh, bill, checks, finals }) %><% } %>
 <% if (canEdit && locals.tells && tells.length) { %><%- include('partials/tell', { tells: focus ? tells.filter((t) => t.id === focus.id) : tells }) %><% } %>
 
 <nav class="tabs sectabs" data-tabs aria-label="Parts of this shipment">
@@ -68,11 +68,11 @@
 <% if (staffView && !focus && people.length) { %><%- include('partials/people', { sh, people, costs, isAdmin }) %><% } %>
 <div class="tiles">
   <section class="tile t1">
-    <div class="t-label"><%= staffView ? 'Client says it is worth' : 'Declared value' %></div>
+    <div class="t-label">Value</div>
     <div class="t-num"><%= money(totalValue, cur) %></div>
     <div class="t-note"><%= many ? (locals.partOwner || focus ? 'for these ' + watches.length + ' watches' : 'for all ' + watches.length + ' watches') : (sh.insurance || (staffView ? 'Insurance not recorded' : '')) %></div>
   </section>
-  <% if (isAdmin) { %><section class="tile t1"><div class="t-label">Value we declare</div><div class="t-num"><%= adminValue === null ? 'Not set' : money(adminValue, cur) %></div></section><% } %>
+  <% if (isAdmin) { %><section class="tile t1"><div class="t-label">Declared</div><div class="t-num"><%= adminValue === null ? 'Not set' : money(adminValue, cur) %></div></section><% } %>
   <% if (showCost && !isAdmin) { const price = focus ? focus.price : sh.cost; %><section class="tile t1"><div class="t-label"><%= staffView ? (focus ? 'They pay' : 'The clients pay') : locals.partOwner ? 'Your part of the cost' : 'Shipment cost' %></div><div class="t-num"><%= price === null ? (staffView ? 'No price yet' : 'To be confirmed') : money(price, cur) %></div></section><% } %>
 </div>
 <section class="tile">
@@ -80,6 +80,7 @@
     <div><dt>Shipment</dt><dd class="no"><%= sh.shipment_no %></dd></div>
     <div><dt>Received</dt><dd><%= fmtReceived(sh) %></dd></div>
     <div><dt><%= isClosed(sh.status) ? 'Received to ' + sh.status.toLowerCase() : isAwaiting(sh.status) ? 'Waiting for the watches' : 'Time since received' %></dt><dd><%= elapsed %></dd></div>
+    <% if (!staffView) { %><div><dt>Work finalized</dt><dd><%= sh.locked ? (sh.locked_at ? fmtDate(sh.locked_at) : 'Yes') : 'Not yet' %></dd></div><% } %>
     <%# The courier, the way and the address are the route: a client never gets them. %>
     <% if (staffView) { %><div><dt>Courier</dt><dd><%= sh.courier || 'Not booked' %></dd></div>
     <div><dt>Tracking number</dt><dd><%= sh.awb || 'None yet' %></dd></div><% } %>
@@ -127,6 +128,13 @@
       <span class="watch-sum-meta"><b>Client</b><%= w.owner_name %> (<%= w.owner_no %>)</span>
       <span class="watch-sum-meta"><b>To</b><%= w.dest || 'Not set' %></span>
     <% } %>
+    <% const showFigs = !staffView || canEdit, off = isAdmin && (!w.value || !w.admin_value || w.value !== w.admin_value); if (showFigs) { %>
+    <span class="wfigs <%= off ? 'wdiff' : '' %>">
+      <span><small>Value</small><b><%= w.value ? money(w.value, cur) : 'Not set' %></b></span>
+      <% if (isAdmin) { %><span class="wf-d"><small>Declared</small><b><%= w.admin_value ? money(w.admin_value, cur) : 'Not set' %></b></span>
+      <span><small>Actual cost</small><b><%= money(costs.byWatch.get(w.id) || 0, cur) %></b></span><% } %>
+      <% if (showCost) { %><span><small><%= staffView ? 'Client pays' : 'You pay' %></small><b><%= w.price === null || w.price === undefined ? 'No price yet' : money(w.price, cur) %></b></span><% } %>
+    </span><% } %>
   </summary>
   <div class="fold-body">
   <div class="tiles">
@@ -141,8 +149,8 @@
       <div><dt>Reference</dt><dd><%= w.reference || '—' %></dd></div>
       <div><dt>Serial</dt><dd><%= w.serial || '—' %></dd></div>
       <div><dt>Watch date</dt><dd><%= w.watch_date || '—' %></dd></div>
-      <div><dt><%= staffView ? 'Client says it is worth' : 'Declared value' %></dt><dd><%= money(w.value, cur) %></dd></div>
-      <% if (isAdmin) { %><div><dt>We declare</dt><dd><%= w.admin_value === null || w.admin_value === undefined ? 'Not set' : money(w.admin_value, cur) %></dd></div><% } %>
+      <div><dt>Value</dt><dd><%= money(w.value, cur) %></dd></div>
+      <% if (isAdmin) { %><div><dt>Declared</dt><dd><%= w.admin_value === null || w.admin_value === undefined ? 'Not set' : money(w.admin_value, cur) %></dd></div><% } %>
       <div><dt>Insurance</dt><dd><%= w.insurance || '—' %></dd></div>
       <div><dt>Watch no.</dt><dd class="no" style="font-size:17px"><%= w.watch_no %></dd></div>
       <% if (staffView && w.stock_no) { %><div><dt>Stock no.</dt><dd><%= w.stock_no %></dd></div><% } %>
@@ -172,6 +180,13 @@
   </div>
 </details>
 <% }) %>
+<% if (many && (!staffView || canEdit)) { const all = (f) => watches.reduce((a, w) => a + (f(w) || 0), 0); %>
+<div class="tile wtot"><b>Total, <%= watches.length %> watches</b><span class="wfigs">
+  <span><small>Value</small><b><%= money(all((w) => w.value), cur) %></b></span>
+  <% if (isAdmin) { %><span><small>Declared</small><b><%= money(all((w) => w.admin_value), cur) %></b></span>
+  <span><small>Actual cost</small><b><%= money(Math.round(all((w) => costs.byWatch.get(w.id)) * 100) / 100, cur) %></b></span><% } %>
+  <% if (showCost) { %><span><small><%= staffView ? 'Client pays' : 'You pay' %></small><b><%= watches.some((w) => w.price !== null && w.price !== undefined) ? money(all((w) => w.price), cur) : 'No price yet' %></b></span><% } %>
+</span></div><% } %>
 </div>
 
 <% if (moneyTab) { %>
@@ -182,7 +197,7 @@
   const num = (v) => (v === null || v === undefined ? '' : v);
 %>
 <% if (isAdmin) { %>
-<% const wrow = (w) => ({ name: [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' '), sub: [w.watch_no, people.length > 1 ? w.owner_name : ''].filter(Boolean).join(', '), href: '#watch-' + w.id, worth: w.value ?? w.admin_value, ours: costs.byWatch.get(w.id) || 0, theirs: w.price }); %>
+<% const wrow = (w) => ({ name: [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' '), sub: [w.watch_no, people.length > 1 ? w.owner_name : ''].filter(Boolean).join(', '), href: '#watch-' + w.id, worth: w.value, ours: costs.byWatch.get(w.id) || 0, theirs: w.price }); %>
 <%- include('partials/bothcosts', { title: 'Our cost and their cost', lines: watches.map(wrow), extra: focus ? focus.extra : bill.extra, extraLabel: bill.extraLabel, discount: focus ? focus.discount : bill.discount, ours: focus ? focus.spent : costs.total, theirs: focus ? focus.price : bill.hasPrice ? bill.charged : null }) %>
 <% terms.filter((x) => x.rate || (x.t && x.t.off) || x.waiting).forEach((x) => { %><div class="note note-plain"><div class="grow"><span class="t"><a href="/admin/clients/<%= x.id %>#terms"><%= x.name %></a><%= x.rate ? ': our cost + ' + sayRate(x.rate.rate, x.rate.kind, cur) : '' %></span><div class="s"><%= [x.rate ? 'Value ' + money(x.value, cur) + (x.t.lim !== null && x.t.high !== null ? (x.rate.above ? ', from ' : ', under ') + money(x.t.lim, cur) + (x.rate.above ? ' up' : '') : '') : '', x.t && x.t.off ? 'Discount ' + sayRate(x.t.off, x.t.off_kind, cur, ['', '']) : '', x.waiting ? 'Has terms, but the prices here are typed' : '', x.rate && x.rate.kind === 'pct' && x.noValue ? x.noValue + (x.noValue === 1 ? ' watch has' : ' watches have') + ' no value, so nothing is added for ' + (x.noValue === 1 ? 'it' : 'them') : ''].filter(Boolean).join('. ') %>.</div></div></div><% }) %>
 <div class="row"><% (focus ? [focus] : people).forEach((c) => { %><a class="btn btn-sm" href="/admin/clients/<%= c.id %>#discount"><%- icon('tag', 14, 2.2) %>Give <%= c.name %> a discount</a><% }) %><% if (focus) { %><a class="btn btn-sm" href="/admin/shipments/<%= sh.id %>#price">Change the price</a><a class="btn btn-sm" href="/admin/spend?open=<%= sh.id %>">All costs of <%= sh.shipment_no %></a><% } %></div>
@@ -192,8 +207,8 @@
 <section id="price" class="tile stack">
   <div class="row between" style="align-items:baseline">
     <div><h2>What the client pays</h2>
-      <p class="hint" style="margin-top:4px"><%= locked ? (sh.locked ? 'Final. Unlock the shipment to change it.' : 'The client agreed to this price.') : 'The cost plus a percentage, or a price you type. The client sees it once the shipment is locked.' %></p></div>
-    <span class="<%= quoteChip(q) %>"><%= q === 'none' ? (sh.locked ? 'Final' : 'Draft') : quoteLabel(q) %></span>
+      <p class="hint" style="margin-top:4px"><%= locked ? (sh.locked ? 'Final. Reopen the shipment to change it.' : 'The client agreed to this price.') : 'The cost plus a percentage, or a price you type. The client sees it once the work is finalized.' %></p></div>
+    <span class="<%= quoteChip(q) %>"><%= q === 'none' ? (sh.locked ? 'Work finalized' : 'Draft') : quoteLabel(q) %></span>
   </div>
 
   <% if (locked) { %>
@@ -213,24 +228,26 @@
   <% if (q === 'accepted') { %><div class="note note-plain row between" style="gap:12px">
     <div><span class="t">Approved by <%= sh.quote_by || sh.client_name %></span>
       <div class="s"><%= money(bill.charged, cur) %><%= sh.quote_decided_at ? ', ' + fmtDT(sh.quote_decided_at) : '' %>. The shipment can move on.</div></div>
-    <form method="post" action="/admin/shipments/<%= sh.id %>/quote/reopen" data-confirm="Reopen this price? The client will have to approve it again." data-yes="Yes, reopen"><button class="btn btn-sm">Reopen the price</button></form>
+    <% if (sh.locked) { %><a class="btn btn-sm" href="#final">Reopen</a><% } else { %><form class="row" method="post" action="/admin/shipments/<%= sh.id %>/reopen" style="gap:8px"><input name="reason" class="in" aria-label="Why do you open the price again?" placeholder="Why open it again?" maxlength="200" required style="width:200px"><button class="btn">Reopen the price</button></form><% } %>
   </div><% } %>
   <% } else { %>
-  <form class="note note-plain markup" method="post" action="/admin/shipments/<%= sh.id %>/markup">
-    <div class="grow" style="flex:1 1 240px"><label class="t" for="mk"><%= sh.markup === null ? 'Work the price out for me' : 'Cost plus ' + sh.markup + '% of the value' %></label>
-      <div class="s"><%= sh.markup === null ? 'Each watch then pays its share of the cost plus this percentage of what it is worth.' : 'The prices below follow the costs until you lock the shipment. Type over one to set the prices yourself.' %></div></div>
-    <span class="row" style="flex-wrap:nowrap;gap:8px"><input id="mk" name="markup" class="in" type="number" min="0" max="100" step="any" inputmode="decimal" value="<%= num(sh.markup ?? (settings.markup_default === '' ? null : settings.markup_default)) %>" placeholder="1.5" required style="width:96px"><b>%</b><button class="btn"><%= sh.markup === null ? 'Use it' : 'Change' %></button></span>
+  <form class="note note-plain markup" method="post" action="/admin/shipments/<%= sh.id %>/markup" data-markup="<%= cur %>" data-value="<%= costs.value %>" data-cost="<%= costs.total %>" data-count="<%= watches.length %>">
+    <div class="grow" style="flex:1 1 240px"><label class="t" for="mk"><%= sh.markup === null ? 'Work the price out for me' : 'Our cost + ' + sayRate(sh.markup, sh.markup_kind, cur) %></label>
+      <div class="s"><%= sh.markup === null ? 'Each watch then pays its share of the cost plus this percentage of its value, or plus this amount.' : 'The prices below follow the costs until the work is finalized. Type over one to set the prices yourself.' %></div></div>
+    <span class="row" style="flex-wrap:nowrap;gap:8px"><span class="unit"><input id="mk" name="markup" class="in" type="number" min="0" step="any" inputmode="decimal" value="<%= num(sh.markup ?? (settings.markup_default === '' ? null : settings.markup_default)) %>" placeholder="1.5" required><select name="unit" class="in" aria-label="Percent or amount"><option value="pct">%</option><option value="fix" <%= (sh.markup === null ? settings.markup_kind_default : sh.markup_kind) === 'fix' ? 'selected' : '' %>><%= cur %></option></select></span><button class="btn"><%= sh.markup === null ? 'Use it' : 'Change' %></button></span>
     <% if (sh.markup !== null) { %><button class="linkish small" name="off" value="1" formnovalidate>Type the prices myself</button><% } %>
+    <p class="small b" data-markup-say aria-live="polite" hidden style="flex:1 1 100%;margin:0"></p>
   </form>
 
   <% if (terms.some((x) => x.waiting)) { %><form class="note note-plain row between" method="post" action="/admin/shipments/<%= sh.id %>/terms" data-confirm="Work the prices out from each client&rsquo;s own terms? Prices you typed for them are replaced." data-yes="Yes, use their terms"><div class="grow" style="flex:1 1 220px"><span class="t">Use each client&rsquo;s own terms</span><div class="s">For <%= terms.filter((x) => x.waiting).map((x) => x.name).join(', ') %>.</div></div><button class="btn">Use them</button></form><% } %>
+  <% if (quotesOn(settings)) { %><form class="note note-plain row between" method="post" action="/admin/shipments/<%= sh.id %>/pricelist" data-confirm="Set the prices from your price list? The prices on this shipment now are replaced." data-yes="Yes, use the price list"><div class="grow" style="flex:1 1 220px"><span class="t">Use the price list</span><div class="s">Each client then pays what your <a class="b" href="/admin/quotation">price list</a> says for their watches.</div></div><button class="btn">Use it</button></form><% } %>
   <%- include('partials/usual', { usual }) %>
   <form class="stack" method="post" action="/admin/shipments/<%= sh.id %>/price" style="gap:14px" data-sum="<%= cur %>" data-off="<%= bill.discount %>">
     <% watches.forEach((w) => { %>
     <div class="price-row">
       <div class="grow" style="min-width:0">
         <label class="lb" for="pr-<%= w.id %>"><span class="no"><%= w.watch_no %></span> <%= [w.brand, w.watch].filter(Boolean).join(' ') %></label>
-        <div class="small muted"><%= w.value === null ? 'No declared value' : 'Client declared ' + money(w.value, cur) %><%= w.admin_value === null || w.admin_value === undefined ? '' : ' · we declare ' + money(w.admin_value, cur) %><br>Actual <%= money(costs.byWatch.get(w.id) || 0, cur) %></div>
+        <div class="small muted"><%= w.value === null ? 'No value yet' : 'Value ' + money(w.value, cur) %><%= w.admin_value === null || w.admin_value === undefined ? '' : ' · Declared ' + money(w.admin_value, cur) %><br>Actual cost <%= money(costs.byWatch.get(w.id) || 0, cur) %></div>
       </div>
       <div style="flex:0 0 150px"><input id="pr-<%= w.id %>" name="price_<%= w.id %>" class="in" type="number" min="0" step="0.01" value="<%= num(w.price) %>" placeholder="0.00"></div>
     </div>
@@ -251,11 +268,11 @@
   </form>
   <% } %>
 
-  <% if (bill.hasPrice && q !== 'accepted' && (!needsApproval(sh.status) || q !== 'none')) { %>
+  <% if (bill.hasPrice && q !== 'accepted' && !(sh.locked && q === 'none') && (!needsApproval(sh.status) || q !== 'none')) { %>
   <form class="row between" method="post" action="/admin/shipments/<%= sh.id %>/quote/send" style="gap:14px;align-items:flex-end;flex-wrap:wrap">
     <div class="grow" style="min-width:220px"><label class="lb" for="q-note">Note for the client, optional</label>
-      <input id="q-note" name="note" class="in" value="<%= sh.quote_note %>" placeholder="Insurance at 0.4% of the declared value" maxlength="300"></div>
-    <button class="btn btn-primary"><%= waitingOnClient ? 'Send it again' : 'Lock and send ' + money(bill.charged, cur) + ' for approval' %></button>
+      <input id="q-note" name="note" class="in" value="<%= sh.quote_note %>" placeholder="Insurance at 0.4% of the value" maxlength="300"></div>
+    <button class="btn btn-primary"><%= waitingOnClient ? 'Send it again' : 'Finalize and send ' + money(bill.charged, cur) + ' for approval' %></button>
   </form>
   <% if (!bill.allPriced && bill.unpriced.length) { %>
   <p class="hint" style="margin:0"><%= bill.unpriced.length %> watch<%= bill.unpriced.length === 1 ? '' : 'es' %> with no price: <%= bill.unpriced.map((w) => w.watch_no).join(', ') %>.</p>
@@ -294,7 +311,7 @@
 <section id="money" class="tile stack">
   <div class="row between" style="align-items:baseline">
     <div><h2>Shipment costs</h2><p class="hint" style="margin-top:4px"><%= locals.partOwner ? 'What your watches on this shipment cost.' : 'What this shipment costs, watch by watch.' %></p></div>
-    <span class="<%= quoteChip(q) %>"><%= q === 'none' ? 'Final' : locals.partOwner ? (q === 'sent' ? 'To be confirmed with you' : q === 'accepted' ? 'Approved' : quoteLabel(q)) : q === 'sent' ? 'Waiting for your approval' : q === 'accepted' ? 'Approved by you' : quoteLabel(q) %></span>
+    <span class="<%= quoteChip(q) %>"><%= q === 'none' ? 'Work finalized' : locals.partOwner ? (q === 'sent' ? 'To be confirmed with you' : q === 'accepted' ? 'Approved' : quoteLabel(q)) : q === 'sent' ? 'Waiting for your approval' : q === 'accepted' ? 'Approved by you' : quoteLabel(q) %></span>
   </div>
 
   <div class="stack" style="gap:12px">
@@ -503,7 +520,7 @@
 <section id="docs" class="stack" style="gap:18px">
   <% if (canEdit) { %>
   <form class="tile stack" method="post" action="/admin/shipments/<%= sh.id %>/docs" enctype="multipart/form-data">
-    <div><h2>Add files</h2><p class="hint">Once the shipment is locked, the client can open papers of the kind Insurance, Proof of delivery or Other. The rest tell the route or what we paid, so only your team sees them.</p></div>
+    <div><h2>Add files</h2><p class="hint">Once the work is finalized, the client can open papers of the kind Insurance, Proof of delivery or Other. The rest tell the route or what we paid, so only your team sees them.</p></div>
     <label class="sr" for="d-file">Files</label><input id="d-file" class="in" type="file" name="doc" accept="application/pdf,image/jpeg,image/png,image/webp" multiple required>
     <div class="grid2">
       <div><label class="lb" for="d-type">Kind of paper</label><select id="d-type" class="in" name="doc_type"><% DOC_TYPES.forEach((t) => { %><option <%= t === 'Other' ? 'selected' : '' %>><%= t %></option><% }) %></select></div>
@@ -576,14 +593,14 @@
   <summary><span class="fold-arrow"><%- icon('down', 20, 2.4) %></span><span class="grow">Post a different update</span></summary>
   <div class="fold-body">
 <form class="panel" method="post" action="/admin/shipments/<%= sh.id %>/events" enctype="multipart/form-data">
-  <div><p class="hint">For a note, a location or a file, or to move to a step other than the next one. The client sees the step right away, the note once the shipment is locked, and never the location.</p></div>
+  <div><p class="hint">For a note, a location or a file, or to move to a step other than the next one. The client sees the step right away, the note once the work is finalized, and never the location.</p></div>
   <div><label class="lb" for="u-status">New status</label>
     <select id="u-status" name="status" class="in"><% STATUSES.forEach((st) => { %><option value="<%= st %>" <%= st === NEXT_STATUS[sh.status] ? 'selected' : '' %>><%= say(st) %></option><% }) %></select></div>
   <div><label class="lb" for="u-where">Location</label><input id="u-where" name="location" class="in" placeholder="Lisbon, courier van 3"></div>
   <div><label class="lb" for="u-note">Note for the client, optional</label><textarea id="u-note" name="note" class="in" rows="2" placeholder="Signature required at delivery"></textarea></div>
   <div><label class="lb" for="u-sign">Signed by, when delivered</label><input id="u-sign" name="signed_by" class="in" placeholder="Name of the person who signed"></div>
   <div><label class="lb" for="u-files">Attach images or PDFs, optional</label><input id="u-files" name="files" class="in" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple>
-    <p class="hint" style="margin-top:6px">Shown on this update and in the shipment documents. The client can open them once the shipment is locked.</p></div>
+    <p class="hint" style="margin-top:6px">Shown on this update and in the shipment documents. The client can open them once the work is finalized.</p></div>
   <div class="row"><button class="btn btn-dark">Post update</button><span class="small muted">Last update <%= fmtDT(events[0].created_at) %></span></div>
 </form>
   </div>

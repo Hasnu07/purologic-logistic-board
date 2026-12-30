@@ -38,6 +38,10 @@
   <% if (bare) { %><p class="hint">This client is on the board by name only. Change the name here whenever you like. When they should follow their own watches, type their email above and save: you are shown a temporary password to pass on.</p><% } %>
 </form>
 
+<% if (terms) { %><form class="tile stack" id="terms" method="post" action="/admin/clients/<%= u.id %>/terms" data-terms style="padding:28px"><input type="hidden" name="back" value="user">
+  <div><h2>Their terms</h2><p class="hint">For their new shipments. Empty means the usual rate in the settings.</p></div>
+  <%- include('../partials/terms', { t: terms, id: 'ue', last: null }) %>
+  <div><button class="btn btn-dark">Save their terms</button></div></form><% } %>
 <%- include('../partials/mid') %>
 <% if (u.role === 'client') { %>
 <div id="wallet"><h2>Shipment wallet</h2></div>

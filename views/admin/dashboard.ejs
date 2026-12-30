@@ -41,14 +41,14 @@
     <div class="paybar" role="img" aria-label="<%= costly.total ? Math.round((costly.paid / costly.total) * 100) : 0 %>% paid"><i style="width:<%= costly.total ? Math.min(100, Math.round((costly.paid / costly.total) * 100)) : 0 %>%"></i></div>
   </a>
   <a class="tile <%= purse.owed ? 'tile-amber' : '' %> t1 stack" href="/admin/costs#clients">
-    <div class="t-label">Clients owe you</div>
+    <div class="t-label">Clients owe you<%- draftTag(purse.drafts) %></div>
     <div class="t-num"><%= purse.priced ? money(purse.owed, cur) : 'No prices yet' %></div>
     <div class="t-note"><%= purse.priced ? (purse.owing ? 'from ' + many(purse.owing, 'client') : 'everyone has paid') : 'type what clients pay to see it' %><%= purse.paidMonth ? '. You received ' + money(purse.paidMonth, cur) + ' in ' + month : '' %></div>
   </a>
   <a class="tile <%= purse.priced && purse.profit >= 0 ? 'tile-green' : purse.priced ? 'tile-coral' : '' %> t1 stack" href="/admin/money">
-    <div class="t-label">You <%= purse.priced && purse.profit < 0 ? 'lost' : 'made' %></div>
+    <div class="t-label">You <%= purse.priced && purse.profit < 0 ? 'lost' : 'made' %><%- draftTag(purse.drafts) %></div>
     <div class="t-num"><%= purse.priced ? money(Math.abs(purse.profit), cur) : 'No prices yet' %></div>
-    <div class="t-note"><%= purse.priced ? 'on ' + (purse.priced === purse.ships ? many(purse.ships, 'shipment') : purse.priced + ' of ' + purse.ships + ' shipments, the ones with a price') : 'type what clients pay to see it' %></div>
+    <div class="t-note"><%= purse.priced ? 'on ' + (purse.priced === purse.ships ? many(purse.ships, 'shipment') : purse.priced + ' of ' + purse.ships + ' shipments, the ones with a price') + (purse.drafts ? '. ' + (purse.madeDraft < 0 ? '−' : '') + money(Math.abs(purse.madeDraft), cur) + ' of it is on drafts' : '') : 'type what clients pay to see it' %></div>
   </a>
 </div>
 </section>
@@ -73,7 +73,7 @@
 <% } %>
 <% if (canEdit) { %>
 <%
-  const TODO = { inbox: 'c-violet', watch: 'c-amber', briefcase: 'c-cyan', clock: 'c-pink', tag: 'c-green', lock: 'c-green', broker: 'c-pink', wallet: 'c-amber', clip: 'c-violet' };
+  const TODO = { inbox: 'c-violet', watch: 'c-amber', briefcase: 'c-cyan', clock: 'c-pink', tag: 'c-green', check: 'c-green', lock: 'c-green', broker: 'c-pink', wallet: 'c-amber', clip: 'c-violet' };
   const item = (t) => `<li><span class="todo-dot ${t.tone === 'bad' ? 'c-coral' : TODO[t.icon] || 'c-amber'}">${icon(t.icon, 20, 2)}</span><span class="grow"><span class="b todo-t">${esc(t.title)}</span><span class="small muted">${esc(t.sub)}</span></span><a class="btn btn-sm" href="${t.link}">${t.action}</a></li>`;
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 %>

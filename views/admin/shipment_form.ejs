@@ -50,7 +50,8 @@
         <div class="grid3">
           <div><label class="lb" for="f-ref_<%= i %>">Reference</label><input id="f-ref_<%= i %>" name="reference_<%= i %>" class="in" value="<%= wval(w, 'reference') %>" placeholder="126610LN"></div>
           <div><label class="lb" for="f-serial_<%= i %>">Serial</label><input id="f-serial_<%= i %>" name="serial_<%= i %>" class="in" value="<%= wval(w, 'serial') %>" placeholder="Serial number"></div>
-          <div><label class="lb" for="f-value_<%= i %>">What it is worth, <%= cur %></label><input id="f-value_<%= i %>" name="value_<%= i %>" class="in" type="number" min="0" step="0.01" value="<%= wval(w, 'value') %>" placeholder="0.00"></div>
+          <div><label class="lb" for="f-value_<%= i %>">Value, <%= cur %></label><input id="f-value_<%= i %>" name="value_<%= i %>" class="in" type="number" min="0" step="0.01" value="<%= wval(w, 'value') %>" placeholder="0.00"><p class="hint" style="margin-top:6px">What the client says it is worth.</p></div>
+          <% if (isAdmin) { %><div><label class="lb" for="f-adminvalue_<%= i %>">Declared, <%= cur %></label><input id="f-adminvalue_<%= i %>" name="admin_value_<%= i %>" class="in" type="number" min="0" step="0.01" value="<%= wval(w, 'admin_value') %>" placeholder="0.00"><p class="hint" style="margin-top:6px">What we declare. Only admins see it.</p></div><% } %>
         </div>
         <div><span class="lb">What came with this watch<span class="hint" style="font-weight:400">, tick what you have</span></span>
           <div class="checks" data-acc><% listFor(w).forEach((a) => { %><label><input type="checkbox" name="acc_<%= i %>" value="<%= a %>" <%= hasAcc(w, a) ? 'checked' : '' %>><%= a %></label><% }) %></div>
@@ -67,7 +68,6 @@
             <select id="f-owner_<%= i %>" name="owner_<%= i %>" class="in"><option value="">Same as the shipment</option><% clients.forEach((c) => { %><option value="<%= c.id %>" <%= Number(w.client_id) === c.id ? 'selected' : '' %>><%= c.number %>, <%= c.name %></option><% }) %></select></div>
           <div><label class="lb" for="f-wdest_<%= i %>">Goes to, if different</label><input id="f-wdest_<%= i %>" name="dest_<%= i %>" class="in" maxlength="80" value="<%= wval(w, 'destination') %>" placeholder="Same as the shipment"></div>
           <div><label class="lb" for="f-date_<%= i %>">Watch date</label><input id="f-date_<%= i %>" name="watch_date_<%= i %>" class="in" value="<%= wval(w, 'watch_date') %>" placeholder="Year or card date"></div>
-          <div><label class="lb" for="f-adminvalue_<%= i %>">Value we declare, <%= cur %></label><input id="f-adminvalue_<%= i %>" name="admin_value_<%= i %>" class="in" type="number" min="0" step="0.01" value="<%= wval(w, 'admin_value') %>" placeholder="0.00"><p class="hint" style="margin-top:6px">Only your team sees it. Empty means the same as above.</p></div>
           <div><label class="lb" for="f-ins_<%= i %>">Insurance</label><input id="f-ins_<%= i %>" name="insurance_<%= i %>" class="in" value="<%= wval(w, 'insurance') %>" placeholder="Insured to 15,000"></div>
         </div>
         <div><label class="lb" for="f-other_<%= i %>">Anything else, separated by commas</label><input id="f-other_<%= i %>" name="acc_other_<%= i %>" class="in" value="<%= otherAcc(w) %>" placeholder="Bezel protector, service papers"></div>
@@ -122,7 +122,7 @@
       <div><label class="lb" for="f-cost">The client pays, <%= cur %>, optional</label><input id="f-cost" name="cost" class="in" type="number" min="0" step="0.01" value="<%= val('cost') %>" placeholder="0.00"></div>
       <div><label class="lb" for="f-paid">Paid from</label><select id="f-paid" name="paid_from" class="in"><option value="">Not from the wallet</option><% PAID_FROM.forEach((p) => { %><option <%= p === v.paid_from ? 'selected' : '' %>><%= p %></option><% }) %></select></div>
     </div>
-    <div class="stack" style="gap:10px"><div><h3>What we pay the broker</h3><p class="hint">The client never sees it.</p></div><%- include('../partials/brokerset', { id: 'f-bk', rateName: 'commission_pct', smallName: 'commission_small', rate: settings.commission_rate_default, small: settings.commission_small_default === '' ? null : settings.commission_small_default }) %>    </div>
+    <div class="stack" style="gap:10px"><div><h3>What we pay the broker</h3><p class="hint">The client never sees it.</p></div><%- include('../partials/brokerset', { id: 'f-bk', box: brokerBox(brokerUsual(settings)) }) %>    </div>
     <% } %>
   <% } %>
   </div></details>

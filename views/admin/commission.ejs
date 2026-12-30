@@ -16,7 +16,7 @@
   <div class="fold-body stack">
     <% x.clients.forEach((c) => { %>
     <div><% if (x.clients.length > 1) { %><div class="row between b"><a class="lnk" href="/admin/clients/<%= c.id %>"><%= c.name %></a><span><%= money(c.broker, cur) %></span></div><% } %>
-      <% c.watches.forEach((w) => { %><div class="costline"><span class="grow" style="flex:1 1 180px"><span class="b"><%= [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' ') %></span><span class="small muted" style="display:block"><%= w.watch_no %>, worth <%= w.price_usd ? money(w.price_usd, cur) : 'not typed yet' %></span></span><% if (x.each) { %><span class="b nowrap"><%= money(w.gets, cur) %></span><% } %></div><% }) %></div><% }) %>
+      <% c.watches.forEach((w) => { %><div class="costline"><span class="grow" style="flex:1 1 180px"><span class="b"><%= [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' ') %></span><span class="small muted" style="display:block"><%= w.watch_no %>, value <%= w.price_usd ? money(w.price_usd, cur) : 'not typed yet' %></span></span><% if (x.each) { %><span class="b nowrap"><%= money(w.gets, cur) %></span><% } %></div><% }) %></div><% }) %>
     <% x.typed.forEach((t) => { %><div class="costline"><span class="grow b"><%= t.title %></span><span class="b nowrap"><%= money(t.amount, cur) %></span></div><% }) %>
     <div class="row">
       <% x.items.forEach((t) => { %><form method="post" action="/admin/shipments/<%= x.id %>/cost-paid"><input type="hidden" name="back" value="commission"><input type="hidden" name="item" value="<%= t.item %>"><button class="btn btn-sm <%= t.paid ? 'btn-paid' : 'btn-dark' %>" title="<%= t.paid ? 'Paid. Press to undo' : 'Press when you have paid it' %>"><%- icon('tick', 14, 3) %><%= t.paid ? 'Paid' : 'Mark as paid' %><%= x.items.length > 1 ? ', ' + t.title : '' %></button></form><% }) %>
@@ -28,5 +28,5 @@
 <%- include('../partials/mid') %>
 <% if (byClient.length) { %><div class="panel"><h3>By client</h3>
 <% byClient.forEach((c) => { %><a href="/admin/clients/<%= c.id %>" style="color:var(--ink)"><span class="row between b" style="flex-wrap:nowrap"><span><%= c.name %></span><span class="nowrap"><%= money(c.total, cur) %></span></span><span class="bar c-pink" style="display:block"><i style="width:<%= Math.round((c.total / byClient[0].total) * 100) %>%"></i></span></a><% }) %></div><% } %>
-<p class="hint">A watch worth less than <%= money(BROKER_LINE, cur) %> pays the broker a fixed amount. From there up it is a percentage of what the watch is worth.</p>
+<p class="hint">For new shipments the broker gets: <%= brokerText(brokerUsual(settings), cur) %>. Each shipment can have its own.</p>
 <%- include('../partials/bottom') %>

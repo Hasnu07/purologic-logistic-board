@@ -14,11 +14,35 @@ permissions:
   contents: read
 
 jobs:
+  # A test that fails stops the publishing. It runs on made-up shipments, never on live data.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
   deploy:
+    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: superfly/flyctl-actions/setup-flyctl@master
-      - run: flyctl deploy --remote-only --ha=false
+      # RELEASE makes the board copy its data before a new version touches it.
+      - run: flyctl deploy --remote-only --ha=false --env RELEASE=${GITHUB_SHA::12}
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      # Only reads: the new version has to answer, and the totals of all pages have to agree.
+      - name: Check the live totals
+        run: |
+          for i in $(seq 1 20); do
+            out=$(curl -s --max-time 20 https://purologic-board.fly.dev/healthz/totals || true)
+            echo "$out"
+            [ "$out" = "totals agree ${GITHUB_SHA::12}" ] && exit 0
+            sleep 6
+          done
+          exit 1

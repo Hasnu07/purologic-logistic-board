@@ -33,7 +33,7 @@
       <% if (c) { %><dl class="facts"><% [['First trip', c.leg1], ['Import', c.import], ['Export', c.export], ['Other costs', c.other], ['Broker commission', c.commission]].filter((x) => x[1]).forEach(([k, v]) => { %><div><dt><%= k %></dt><dd><%= money(v, cur) %></dd></div><% }) %></dl><% } %>
       <div><% o.watches.forEach((w) => { %>
         <div class="costline"><% if (w.pic) { %><img class="mini" src="/files/photo/<%= w.pic.id %>?w=200" alt="" loading="lazy"><% } %>
-          <span class="grow" style="flex:1 1 200px"><span class="b"><%= [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' ') %></span><span class="small muted" style="display:block"><%= [w.stock_no ? 'Stock ' + w.stock_no : w.watch_no, w.reference, w.serial ? 'serial ' + w.serial : '', 'worth ' + money(w.admin_value ?? w.value, cur)].filter(Boolean).join(', ') %></span></span>
+          <span class="grow" style="flex:1 1 200px"><span class="b"><%= [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' ') %></span><span class="small muted" style="display:block"><%= [w.stock_no ? 'Stock ' + w.stock_no : w.watch_no, w.reference, w.serial ? 'serial ' + w.serial : '', w.value ? 'value ' + money(w.value, cur) : 'no value yet'].filter(Boolean).join(', ') %></span></span>
           <span class="b nowrap"><%= money(w.share, cur) %></span>
           <% if (others.length) { %><details class="movewho moveone"><summary title="Give this watch to another client">Move</summary>
             <form method="post" action="/admin/shipments/<%= s.id %>/owner"><input type="hidden" name="watch" value="<%= w.id %>"><label class="sr" for="ow-<%= w.id %>">Give <%= w.watch_no %> to another client</label>
@@ -123,11 +123,12 @@
   <% kinds.forEach((k) => { %><div><div class="row between b" style="flex-wrap:nowrap"><span><%= k.kind %></span><span class="nowrap"><%= money(k.total, cur) %></span></div><div class="bar <%= kindTone(k.kind) %>"><i style="width:<%= k.pct %>%"></i></div></div><% }) %>
 </div>
 <details class="fold" data-fold="cost-help"><summary><span class="fold-arrow"><%- icon('down', 18, 2.4) %></span><span class="grow">How it is counted</span></summary>
-  <div class="fold-body stack"><p class="hint">The total is the first trip, every invoice, any cost you add and the broker commission. The broker gets a fixed amount for a watch under <%= money(BROKER_LINE, cur) %> and a percentage of its worth from there up: change it on the shipment, for all watches or for one. An invoice in another currency is counted at your rate below.</p><p class="hint">This is the same total as on the shipment, on Home and on each client's page.</p></div></details>
+  <div class="fold-body stack"><p class="hint">The total is the first trip, every invoice, any cost you add and the broker commission. What the broker gets is set on the shipment, for all watches or for one: an amount or a percentage of the value, under and from the limit. An invoice in another currency keeps the rate of the day you saved it.</p><p class="hint">This is the same total as on the shipment, on Home and on each client's page.</p></div></details>
 <details class="fold" data-fold="cost-rates"><summary><span class="fold-arrow"><%- icon('down', 18, 2.4) %></span><span class="grow">Currency rates</span></summary>
   <div class="fold-body"><form class="stack" method="post" action="/admin/spend/rates">
     <p class="hint">What one unit is worth in <%= cur %>.</p>
     <% CURRENCIES.filter((c) => c !== cur).forEach((c) => { %><div class="row" style="flex-wrap:nowrap"><label class="b" for="rate-<%= c %>" style="width:48px">1 <%= c %></label><input id="rate-<%= c %>" name="rate_<%= c %>" class="in" type="number" min="0" step="0.000001" value="<%= Math.round((rates[c] / (rates[cur] || 1)) * 1e6) / 1e6 %>"><span class="small muted"><%= cur %></span></div><% }) %>
+    <label class="check"><input type="checkbox" name="now" value="1">Use the new rates also on shipments that are still a draft</label>
     <button class="btn">Save rates</button></form></div></details>
 <details class="fold" id="labels" data-fold="cost-names"><summary><span class="fold-arrow"><%- icon('down', 18, 2.4) %></span><span class="grow">Cost names</span></summary><div class="fold-body stack">
   <div><p class="hint">The names offered when you put a cost on a shipment. Anything you type there is added here on its own.</p></div>

@@ -1,0 +1,27 @@
+<%
+  // Work finalized or not, with the one button for it (wants sh, bill, checks, finals). Admins only. Final means each client sees what they pay and it is on their account.
+  const lost = bill.hasPrice && bill.profit < 0, last = finals.find((x) => x.what === 'reopened');
+%>
+<section class="tile final <%= sh.locked ? 'c-green' : 'c-amber' %>" id="final">
+  <div class="final-top"><span class="ico"><%- icon(sh.locked ? 'check' : 'clock', 20, 2) %></span>
+  <div class="grow" style="flex:1 1 240px"><div class="b"><%= sh.locked ? 'Work finalized' + (sh.locked_at ? ', ' + fmtDT(sh.locked_at) : '') : 'Draft: the work is not finalized yet' %></div>
+    <div class="small muted"><%= sh.locked ? 'Each client sees what they pay' + (bill.hasPrice ? ', ' + money(bill.charged, cur) + ' in all' : '') + ', and it is on their account.' + (sh.locked_by ? ' By ' + sh.locked_by + '.' : '') : 'Clients see only their own watches and the status. ' + (bill.hasPrice ? 'Look at the figures one last time, then press Work finalized.' : 'Set what they pay first.') %></div></div>
+  <% if (!sh.locked && !bill.hasPrice) { %><a class="btn" href="#price">Set the price</a><% } %></div>
+  <% if (!sh.locked && bill.hasPrice) { %>
+  <dl class="final-sum">
+    <% if (bill.discount) { %><div><dt>Price before discount</dt><dd><%= money(bill.gross, cur) %></dd></div>
+    <div><dt>Discount</dt><dd>&minus;<%= money(bill.discount, cur) %></dd></div><% } %>
+    <div><dt>Client pays</dt><dd><%= money(bill.charged, cur) %></dd></div>
+    <div><dt>Actual cost</dt><dd><%= money(bill.spent, cur) %></dd></div>
+    <div><dt><%= lost ? 'Loss' : 'Profit' %></dt><dd class="<%= lost ? 'made-lost' : 'made-won' %>"><%= money(Math.abs(bill.profit), cur) %></dd></div>
+  </dl>
+  <% if (checks.length) { %><ul class="final-warn"><% checks.forEach((c) => { %><li><%= c %></li><% }) %></ul><% } %>
+  <form class="row" method="post" action="/admin/shipments/<%= sh.id %>/final" data-confirm="Finalize <%= sh.shipment_no %> at <%= money(bill.charged, cur) %>? Each client then sees what they pay, and it goes on their account." data-yes="Yes, work finalized">
+    <% if (lost) { %><div class="grow" style="flex:1 1 260px"><label class="lb" for="fin-why">This price is below what it cost you. Why?</label><input id="fin-why" name="reason" class="in" maxlength="200" required placeholder="Agreed with the client"></div><% } %>
+    <button class="btn btn-dark"><%- icon('check', 16, 2.2) %>Work finalized</button></form>
+  <% } %>
+  <% if (sh.locked) { %><details class="movewho"><summary><span class="fold-arrow"><%- icon('down', 16, 2.4) %></span>Reopen to change something</summary>
+    <form class="row" method="post" action="/admin/shipments/<%= sh.id %>/reopen" style="align-items:flex-end;margin-top:10px"><div class="grow" style="flex:1 1 260px"><label class="lb" for="fin-re">Why do you open it again?</label><input id="fin-re" name="reason" class="in" maxlength="200" required placeholder="The invoice was corrected"></div><button class="btn">Reopen</button></form>
+    <p class="hint" style="margin:8px 0 0">Clients stop seeing the price, and it comes off their account until the work is finalized again.</p></details><% } %>
+  <% if (last || finals.some((x) => x.reason)) { %><details class="movewho"><summary><span class="fold-arrow"><%- icon('down', 16, 2.4) %></span>History</summary><% finals.forEach((x) => { %><div class="costline"><span class="grow"><b><%= x.what === 'reopened' ? 'Reopened' : 'Work finalized' %></b><% if (x.reason) { %>: <%= x.reason %><% } %><span class="small muted" style="display:block"><%= fmtDT(x.created_at) %><%= x.by_name ? ', ' + x.by_name : '' %></span></span><% if (x.amount !== null) { %><span class="b nowrap"><%= money(x.amount, cur) %></span><% } %></div><% }) %></details><% } %>
+</section>

@@ -234,7 +234,7 @@ async function buildPdf(shipmentIds) {
 
     draw(`${sh.shipment_no} — Shipment Cost & Watch Summary`, 36, 16, bold);
     y -= 18;
-    draw(`Date: ${(sh.collected_at || '').slice(0, 10)}   Route: ${sh.origin || 'Dubai'} -> ${sh.destination || '-'}   FX EUR->USD: ${calc.fx_eur_to_usd}   Commission: ${calc.watch_commissions || calc.commission_small !== null ? 'per watch' : (calc.commission_rate * 100).toFixed(2).replace(/\.?0+$/, '') + '%'}`, 36, 10, font, rgb(0.35, 0.35, 0.35));
+    draw(`Date: ${(sh.collected_at || '').slice(0, 10)}   Route: ${sh.origin || 'Dubai'} -> ${sh.destination || '-'}   FX EUR->USD: ${calc.fx_eur_to_usd}   Commission: ${calc.watch_commissions || calc.commission_small !== null || calc.commission_small_rate !== null || calc.commission_big !== null ? 'per watch' : (calc.commission_rate * 100).toFixed(2).replace(/\.?0+$/, '') + '%'}`, 36, 10, font, rgb(0.35, 0.35, 0.35));
     if (calc.leg1_pending) {
       y -= 14;
       draw('WARNING: Leg 1 pending (excluded from totals)', 36, 10, bold, rgb(0.75, 0.35, 0.05));

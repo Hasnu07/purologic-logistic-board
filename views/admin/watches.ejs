@@ -69,7 +69,7 @@
         <div><h3><%= full(r) %></h3>
           <div class="small muted" style="margin-top:4px"><%= [r.watch_no, r.stock_no ? 'stock ' + r.stock_no : ''].filter(Boolean).join(', ') %></div></div>
         <dl class="wcard-facts">
-          <% [['Reference', r.reference], ['Serial', r.serial], ['Owner', r.client_name, user.role === 'admin' ? '/admin/clients/' + r.client_id : ''], ['Worth', r.value ? money(r.value, cur) : ''], ['Date', r.watch_date]].filter((x) => x[1]).forEach(([k, v, to]) => { %><div><dt><%= k %></dt><dd><% if (to) { %><a href="<%= to %>"><%= v %></a><% } else { %><%= v %><% } %></dd></div><% }) %>
+          <% [['Reference', r.reference], ['Serial', r.serial], ['Owner', r.client_name, user.role === 'admin' ? '/admin/clients/' + r.client_id : ''], ['Value', r.value ? money(r.value, cur) : ''], ['Date', r.watch_date]].filter((x) => x[1]).forEach(([k, v, to]) => { %><div><dt><%= k %></dt><dd><% if (to) { %><a href="<%= to %>"><%= v %></a><% } else { %><%= v %><% } %></dd></div><% }) %>
         </dl>
         <div class="wcard-route"><%- icon('pin', 17, 2) %><span class="wcard-stops"><% stops.forEach((x, i) => { %><%- i ? '<span class="wcard-arrow" aria-label="to">&rarr;</span>' : '' %><span class="<%= i === stops.length - 1 ? 'b' : '' %>"><%= x %></span><% }) %><% if (r.last_location) { %><small>Now at <%= r.last_location %></small><% } %></span></div>
         <div class="row between" style="flex-wrap:nowrap;margin-top:auto">
@@ -126,7 +126,7 @@
     <div><dt>Condition</dt><dd><%= watch.condition || 'Not inspected' %></dd></div>
     <div><dt>Serial</dt><dd><%= watch.serial || '—' %></dd></div>
     <div><dt>Watch date</dt><dd><%= watch.watch_date || '—' %></dd></div>
-    <div><dt>Declared value</dt><dd><%= money(watch.value, cur) %></dd></div>
+    <div><dt>Value</dt><dd><%= money(watch.value, cur) %></dd></div>
     <% if (canEdit) { %><div><dt>Client pays</dt><dd><%= money(watch.cost, cur) %></dd></div><% } %>
     <div><dt>Client</dt><dd><%= watch.client_no %></dd></div>
     <div><dt>Accessories</dt><dd><%= detail.accOk %> of <%= detail.accAll %></dd></div>

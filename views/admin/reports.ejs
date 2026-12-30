@@ -16,7 +16,8 @@
 </div>
 <div class="tiles">
   <div class="tile t1"><div class="t-label">Shipments</div><div class="t-num"><%= kpi.total %></div><div class="t-note">collected in this period</div></div>
-  <div class="tile t1"><div class="t-label">Shipping billed</div><div class="t-num"><%= money(kpi.billed, cur) %></div><div class="t-note">costs entered so far</div></div>
+  <div class="tile t1"><div class="t-label">Clients pay<%- draftTag(kpi.money.drafts) %></div><div class="t-num"><%= kpi.money.priced ? money(kpi.money.price, cur) : 'No prices yet' %></div><div class="t-note"><%= kpi.money.priced ? 'finalized ' + money(kpi.money.final, cur) + ', draft ' + money(kpi.money.draft, cur) : 'no shipment has a price yet' %></div></div>
+  <div class="tile t1"><div class="t-label">Average price</div><div class="t-num"><%= kpi.money.avg === null ? '—' : money(kpi.money.avg, cur) %></div><div class="t-note">on <%= kpi.money.priced %> of <%= kpi.total %> shipments, the ones with a price</div></div>
   <div class="tile t1" hidden><div class="t-label">Held</div><div class="t-num"><%= kpi.holds %></div><div class="t-note">shipments held at least once</div></div>
 </div>
 
@@ -33,7 +34,7 @@
   <table class="two rows">
     <thead><tr><th>Courier</th><th>Shipments</th><th>Average time</th><th>Holds</th><th>Average price</th></tr></thead>
     <tbody><% couriers.forEach((c) => { %>
-    <tr><td class="b"><%= c.name %></td><td data-l="Shipments"><%= c.n %></td><td data-l="Average time"><%= c.avg === null ? '—' : dur(c.avg) %></td><td data-l="Holds"><%= c.holds %></td><td data-l="Average price" class="b"><%= money(c.cost, cur) %></td></tr>
+    <tr><td class="b"><%= c.name %></td><td data-l="Shipments"><%= c.n %></td><td data-l="Average time"><%= c.avg === null ? '—' : dur(c.avg) %></td><td data-l="Holds"><%= c.holds %></td><td data-l="Average price" class="b"><span><%= c.priced ? money(c.cost, cur) : '—' %><span class="l2"><%= c.priced ? 'on ' + c.priced + ' with a price' : 'no price yet' %></span></span></td></tr>
     <% }) %></tbody>
   </table>
   <% } %>

@@ -12,7 +12,8 @@
   <fieldset class="tm-card"><legend>We add to our cost</legend>
     <% rate('low', 'We add', t.low_kind, t.low, 'of what each watch is worth', 'for each watch', 5) %>
     <details class="movewho tm-big" <%= t.lim !== null && t.lim !== undefined ? 'open' : '' %>><summary><span class="fold-arrow"><%- icon('down', 16, 2.4) %></span>Another rate for big shipments</summary>
-      <div class="stack" style="gap:10px;margin-top:10px"><label class="lb" for="<%= id %>-lim" style="margin:0">When their watches on it are worth this much or more, <%= cur %></label><input id="<%= id %>-lim" class="in" name="t_lim" type="number" min="0" step="any" inputmode="decimal" value="<%= box(t.lim) %>" placeholder="100000">
+      <div class="stack" style="gap:10px;margin-top:10px"><label class="lb" for="<%= id %>-lim" style="margin:0">When their watches on it are worth this much or more, <%= cur %></label><input id="<%= id %>-lim" class="in" name="t_lim" type="number" min="0" step="any" inputmode="decimal" value="<%= t.lim_usual ? '' : box(t.lim) %>" placeholder="<%= settings.big_limit_default ? 'As in the settings: ' + settings.big_limit_default : '100000' %>">
+      <p class="hint" style="margin:0">Empty: <%= settings.big_limit_default ? money(settings.big_limit_default, cur) + ', the usual one in the settings' : 'the usual one in the settings, once you set it there' %>.</p>
       <% rate('high', 'We then add', t.high_kind, t.high, 'of what each watch is worth', 'for each watch', 5) %></div></details>
   </fieldset>
   <fieldset class="tm-card"><legend>Their discount</legend>

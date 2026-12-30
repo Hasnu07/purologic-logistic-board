@@ -135,9 +135,12 @@ const quoteLabel = (q) => QUOTE_LABEL[q] || QUOTE_LABEL[QUOTE_NONE];
 const quoteChip = (q) => QUOTE_CHIP[q] || 'chip';
 // A shipment counts against the client's account once they have approved it, or when we entered
 // the cost straight away without a quote. A quote still out, or turned down, is not billed.
-// A price is a draft until an admin locks the shipment: nobody but us sees it and nobody owes it. Locked means the charges are final.
+// A price is a draft until an admin presses Work finalized (`locked` in the tables): nobody but us sees it and nobody owes it.
 const priceHeld = (s) => !s.locked;
-// A price nobody can type over: the client agreed to it, or the shipment is locked.
+// A price nobody can type over: the client agreed to it, or the work is finalized.
+const FIXED = (s) => (s.locked ? 'The work on this shipment is finalized. Reopen it first if the charges have to change.' : 'The client has approved this price. Reopen it first if it has to change.');
+// The word beside an amount that is not final yet, for the team.
+const draftTag = (on) => (on ? ' <span class="chip chip-amber dr">Draft</span>' : '');
 const priceFixed = (s) => !!s.locked || s.quote_status === QUOTE_OK;
 // The rule before there was a lock. Only the one-time upgrade in db.js asks it, to lock what clients could already see.
 const heldBeforeLocks = (s) => (!s.quote_status || s.quote_status === QUOTE_NONE) && !!s.status && stepIndex(s.status) <= 3 && s.status !== PACKING && s.status !== 'Packed';
@@ -155,7 +158,7 @@ const EXPENSE_KINDS_ALL = [...EXPENSE_KINDS, 'Courier invoice'];
 // The kinds of paper kept with a shipment.
 const DOC_TYPES = ['Air waybill', 'Transport document', 'Authority letter', 'Proforma invoice', 'Real invoice', 'Insurance', 'Customs paper', 'Proof of delivery', 'Other'];
 const PROOF = 'Proof of delivery';
-// The papers a client may open, and only once the shipment is locked. The others tell the route or what we paid.
+// The papers a client may open, and only once the work is finalized. The others tell the route or what we paid.
 const CLIENT_DOCS = ['Insurance', PROOF, 'Other'];
 const docForClient = (d, s) => !!s.locked && !d.internal && CLIENT_DOCS.includes(d.doc_type || 'Other');
 // The three stages the owner counts: just started, delivery under way, delivered.
@@ -347,8 +350,8 @@ const APP_NAME = 'PuroLogic';
 // A rate as people write it: 0.009 is "0.9".
 const { BROKER_LINE } = require('./calc');
 // How many watches still wait for the fixed amount we pay the broker (wants what D.shipmentCosts returns).
-const brokerWaiting = ({ calc, clients }) => (calc.commission_small !== null || (!calc.commission_rate && !calc.watch_commissions) ? 0
-  : clients.flatMap((c) => c.watches).filter((w) => w.price_usd < BROKER_LINE && w.commission_fixed === null).length);
+const brokerWaiting = ({ calc, clients }) => (calc.commission_small !== null || calc.commission_small_rate !== null || (!calc.commission_rate && !calc.watch_commissions) ? 0
+  : clients.flatMap((c) => c.watches).filter((w) => w.price_usd < calc.broker_line && w.commission_fixed === null && w.commission_rate === null).length);
 // ---- a client's terms (see TERM_COLS in db.js) ----
 const plainNum = (v) => String(Math.round(v * 1e4) / 1e4);
 // What a rate comes to: a percentage of `of`, or the amount itself.
@@ -365,10 +368,16 @@ function termsText(t, cur) {
 }
 // The broker's pay on a shipment in a few words (wants the calculation and the currency).
 const brokerText = (calc, cur) => {
-  const p = pct(calc.commission_rate) + '% of ', line = money(BROKER_LINE, cur);
   if (calc.watch_commissions) return 'Set watch by watch';
-  return calc.commission_small === null ? p + 'what the watches are worth' : money(calc.commission_small, cur) + ' for a watch under ' + line + ', ' + p + 'the others';
+  const say = (fix, rate) => (fix !== null ? money(fix, cur) + ' a watch' : pct(rate) + '% of the value'), small = calc.commission_small !== null || calc.commission_small_rate !== null;
+  const big = say(calc.commission_big, calc.commission_rate);
+  return !small ? big : say(calc.commission_small, calc.commission_small_rate) + ' under ' + money(calc.broker_line, cur) + ', ' + big + ' from there up';
 };
+// The defaults in the settings, in the shape of a calculation.
+const brokerUsual = (set) => { const n = (v) => (v === '' || v === undefined || v === null ? null : Number(v)); return { watch_commissions: 0, commission_rate: Number(set.commission_rate_default), commission_small: n(set.commission_small_default), commission_small_rate: n(set.commission_small_rate_default), commission_big: n(set.commission_big_default), broker_line: n(set.broker_line) ?? BROKER_LINE }; };
+// The same as fields of a form (wants a calculation, or the defaults turned into one). A shipment without a broker shows empty boxes.
+const brokerBox = (c) => ({ small: c.commission_small !== null ? c.commission_small : c.commission_small_rate !== null ? pct(c.commission_small_rate) : '', smallUnit: c.commission_small_rate !== null && c.commission_small === null ? 'pct' : 'fix',
+  big: c.commission_big !== null ? c.commission_big : c.commission_rate ? pct(c.commission_rate) : '', bigUnit: c.commission_big !== null ? 'fix' : 'pct', line: c.broker_line });
 const pct = (rate) => String(Math.round(Number(rate || 0) * 1e5) / 1e3);
 // The name to greet someone by. "M. Alvarez" has no first name to use, so all of it is said.
 const hello = (name) => { const first = String(name || '').trim().split(/\s+/)[0]; return /^.\.?$/.test(first) ? String(name).trim() : first; };
@@ -388,8 +397,8 @@ module.exports = {
   CATALOGUE_TAG, APP_NAME, pct, hello,
   STATUSES, ALL_STATUSES, LEGACY_STATUSES, CLOSED, isClosed, chipClass, toneClass, stageTone, STEP_TONES, placeTone, placeIcon, areaTone, areaIcon, areaBadge, journey, clientLine, kindTone, kindIcon, isMoving, needsAttention, avClass, fmtDay, stepOf, NEXT_STATUS,
   ACCEPTED, RECEIVED, INSPECTING, PACKING, IN_ROUTE, DELIVERED, seesInspection, isAwaiting, fmtReceived, OLD_RECEIVED, INSPECTION_TAG, say, STEPS, stepIndex, AWAIT_CONF, CONFIRMED, DECLINED, accState,
-  STEP, needsApproval, QUOTE_NONE, QUOTE_SENT, QUOTE_OK, QUOTE_NO, QUOTE_LABEL, quoteLabel, quoteChip, isBillable, PAY, payOf, sayPaid, chipPaid, priceHeld, priceFixed, heldBeforeLocks, CLIENT_DOCS, docForClient, STAGES, stageOf, courierNote, clientNote, sayYou, sayShared, EXPENSE_KINDS, EXPENSE_KINDS_ALL, DOC_TYPES, PROOF, stops, PAY_METHODS,
-  termAmount, termRate, sayRate, termsText, BROKER_LINE, brokerText, brokerWaiting, quoteRates, quoteFor, quotesOn,
+  STEP, needsApproval, QUOTE_NONE, QUOTE_SENT, QUOTE_OK, QUOTE_NO, QUOTE_LABEL, quoteLabel, quoteChip, isBillable, PAY, payOf, sayPaid, chipPaid, priceHeld, priceFixed, FIXED, draftTag, heldBeforeLocks, CLIENT_DOCS, docForClient, STAGES, stageOf, courierNote, clientNote, sayYou, sayShared, EXPENSE_KINDS, EXPENSE_KINDS_ALL, DOC_TYPES, PROOF, stops, PAY_METHODS,
+  termAmount, termRate, sayRate, termsText, BROKER_LINE, brokerText, brokerBox, brokerUsual, brokerWaiting, quoteRates, quoteFor, quotesOn,
   STD_ACCESSORIES, BRANDS, BRAND_ACCESSORIES, accessoriesFor, CONDITIONS, PAID_FROM, COURIERS, CURRENCIES, ROLE_LABEL, NO_LOGIN, noLogin, userState,
   money, fmtDate, fmtTime, fmtDT, toLocalInput, dur, fileSize, initials, route, icon, code39
 };

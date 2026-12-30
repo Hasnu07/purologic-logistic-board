@@ -5,13 +5,13 @@
 %>
 <section class="tile stack" id="made">
   <div class="row between" style="align-items:flex-start;flex-wrap:nowrap">
-    <div><h2 data-made-title><%= lost ? 'You lost on this shipment' : 'You made on this shipment' %></h2><p class="hint" style="margin-top:4px">What the client pays you, less what it cost you. Only admins see it.</p></div>
+    <div><h2 data-made-title><%= lost ? 'You lost on this shipment' : 'You made on this shipment' %><%- draftTag(bill.hasPrice && !isBillable(ship)) %></h2><p class="hint" style="margin-top:4px">What the client pays you, less what it cost you. Only admins see it.</p></div>
     <div class="t-big nowrap <%= !bill.hasPrice ? 'made-none' : lost ? 'made-lost' : 'made-won' %>" data-made><%= bill.hasPrice ? money(Math.abs(bill.profit), cur) : 'No price yet' %></div>
   </div>
   <div class="made-sum"><div><span>Client pays<%= bill.discount ? ', less ' + money(bill.discount, cur) + ' discount' : '' %></span><b data-made-pays><%= bill.hasPrice ? money(bill.charged, cur) : '—' %></b></div><i aria-label="less">&minus;</i><div><span>It cost you</span><b><%= money(bill.spent, cur) %></b></div><i aria-label="is">=</i><div><span data-made-word><%= lost ? 'You lost' : 'You made' %></span><b data-made-eq><%= bill.hasPrice ? money(Math.abs(bill.profit), cur) : '—' %></b></div></div>
   <% if (bill.hasPrice && bill.unpriced.length) { %><div class="note note-amber"><div><span class="t"><%= bill.unpriced.length %> watch<%= bill.unpriced.length === 1 ? ' has' : 'es have' %> no price yet</span><div class="s">Their cost is counted, but nothing is coming in for them.</div></div></div><% } %>
   <% if (costs.leg1Pending) { %><div class="note note-amber"><div><span class="t">The first trip has no amount yet</span><div class="s">What you made will be less once you type it above.</div></div></div><% } %>
-  <% if (fixed) { %><p class="small muted" style="margin:0"><% if (ship.locked) { %>The shipment is locked. <a class="b" href="/admin/shipments/<%= ship.id %>#lock">Unlock it</a> to change the price.<% } else { %>The client approved this price. <a class="b" href="/admin/shipments/<%= ship.id %>#price">Reopen it</a> to change it.<% } %></p><% } %>
+  <% if (fixed) { %><p class="small muted" style="margin:0"><% if (ship.locked) { %>The work is finalized. <a class="b" href="/admin/shipments/<%= ship.id %>#final">Reopen it</a> to change the price.<% } else { %>The client approved this price. <a class="b" href="/admin/shipments/<%= ship.id %>#price">Reopen it</a> to change it.<% } %></p><% } %>
   <%- include('usual', { usual: locals.usual, fixed }) %>
   <form class="stack" method="post" action="/admin/shipments/<%= ship.id %>/price" data-made-form="<%= cur %>" data-spent="<%= bill.spent %>" data-off="<%= bill.discount %>" style="gap:14px">
     <input type="hidden" name="back" value="costs">
@@ -31,7 +31,7 @@
         <span class="made-c b"><span class="broker-l">You made</span><span data-made-row><%= bill.extra === null ? '—' : money(bill.extra, cur) %></span></span>
       </div>
     </div>
-    <% if (!fixed) { %><div class="row"><button class="btn btn-dark">Save what the client pays</button><span class="small muted" data-made-note aria-live="polite"><%= ship.markup !== null ? 'These are the cost plus ' + ship.markup + '%. Type over one to set the prices yourself.' : 'The client sees it once the shipment is locked.' %></span></div><% } %>
+    <% if (!fixed) { %><div class="row"><button class="btn btn-dark">Save what the client pays</button><span class="small muted" data-made-note aria-live="polite"><%= ship.markup !== null ? 'These are our cost + ' + sayRate(ship.markup, ship.markup_kind, cur) + '. Type over one to set the prices yourself.' : 'The client sees it once the work is finalized.' %></span></div><% } %>
   </form>
   <%- include('bills', { bills: locals.bills || [], billShip: ship.id, back: '/admin/spend?open=' + ship.id + '#made' }) %>
 </section>

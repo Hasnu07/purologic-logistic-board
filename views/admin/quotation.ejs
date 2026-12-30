@@ -8,7 +8,7 @@
 <% if (on) { %><div class="tiles">
   <div class="tile t1"><div class="t-label">Base, every shipment</div><div class="t-num"><%= money(rates.base, cur) %></div><div class="t-note">charged once per shipment</div></div>
   <div class="tile t1"><div class="t-label">For each watch</div><div class="t-num"><%= money(rates.per, cur) %></div><div class="t-note">times the number of watches</div></div>
-  <div class="tile t1"><div class="t-label">Of the declared value</div><div class="t-num"><%= rates.pct %>%</div><div class="t-note">on the total the client declares</div></div>
+  <div class="tile t1"><div class="t-label">Of the value</div><div class="t-num"><%= rates.pct %>%</div><div class="t-note">on the total value the client gives</div></div>
   <div class="tile t1"><div class="t-label">Never less than</div><div class="t-num"><%= money(rates.min, cur) %></div><div class="t-note">the smallest estimate</div></div>
 </div><% } else { %><div class="note note-plain"><div><span class="t">Clients see no estimate</span><div class="s">Type at least one price below and they see one as soon as they ask for a shipment.</div></div></div><% } %>
 
@@ -21,7 +21,7 @@
       <input id="q-per" name="quote_per_watch" class="in" type="number" min="0" step="0.01" value="<%= rates.per %>"></div>
   </div>
   <div class="grid2">
-    <div><label class="lb" for="q-pct">Percentage of the declared value</label>
+    <div><label class="lb" for="q-pct">Percentage of the value</label>
       <input id="q-pct" name="quote_pct" class="in" type="number" min="0" step="0.01" value="<%= rates.pct %>">
       <p class="hint" style="margin-top:6px">0.4 means 0.4% &mdash; <%= money(400, cur) %> on a <%= money(100000, cur) %> shipment.</p></div>
     <div><label class="lb" for="q-min">Minimum quotation, <%= cur %></label>
@@ -36,7 +36,7 @@
 <% if (on) { %><section class="tile stack" style="padding:28px 24px">
   <div><h2>Examples</h2><p class="hint">What a client would see with the prices above.</p></div>
   <div class="scroll"><table>
-    <thead><tr><th>Watches</th><th>Declared value</th><th>Base</th><th>Watches</th><th>Of the value</th><th>Quoted</th></tr></thead>
+    <thead><tr><th>Watches</th><th>Value</th><th>Base</th><th>Watches</th><th>Of the value</th><th>Quoted</th></tr></thead>
     <tbody>
     <% examples.forEach((e) => { %>
     <tr>
@@ -56,7 +56,7 @@
   <div class="row between"><h2>Requests waiting, at these rates</h2><span class="small muted b"><%= waiting.length %></span></div>
   <% if (!waiting.length) { %><p class="small muted">No requests are waiting. When one comes in, what the client was quoted shows here.</p><% } else { %>
   <div class="scroll"><table>
-    <thead><tr><th>Client</th><th>Watches</th><th>They declared</th><th>They were quoted</th><th></th></tr></thead>
+    <thead><tr><th>Client</th><th>Watches</th><th>Value</th><th>They were quoted</th><th></th></tr></thead>
     <tbody>
     <% waiting.forEach((q) => { %>
     <tr>

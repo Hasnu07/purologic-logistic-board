@@ -46,7 +46,7 @@
           <tr><th>Reference</th><td><%= w.reference || '—' %></td></tr>
           <tr><th>Serial</th><td><%= w.serial || '—' %></td></tr>
           <tr><th>Watch date</th><td><%= w.watch_date || '—' %></td></tr>
-          <tr><th>Declared value</th><td class="b"><%= w.value === null ? '—' : cur + ' ' + w.value.toLocaleString('en-US', { minimumFractionDigits: 2 }) %></td></tr>
+          <tr><th>Value</th><td class="b"><%= w.value === null ? '—' : cur + ' ' + w.value.toLocaleString('en-US', { minimumFractionDigits: 2 }) %></td></tr>
           <tr><th>Condition</th><td><%= [w.condition, w.condition_note].filter(Boolean).join(' · ') || 'Not inspected' %></td></tr>
           <tr><th>Accessories</th><td>
             <%= accessories.filter((a) => a.ok).map((a) => a.label).join(' · ') || 'None recorded' %>

@@ -27,7 +27,7 @@
 <% } else { %>
 <div class="tiles">
   <% [[month, 'in ' + month.name], [year, 'in ' + year.name], [all, 'in total']].forEach(([x, when]) => { %>
-  <div class="tile <%= !x.priced ? '' : x.made < 0 ? 'tile-coral' : 'tile-green' %> t1"><div class="t-label"><%= word(x) %> <%= when %></div><div class="t-num"><%= x.priced ? abs(x.made) : 'Nothing yet' %></div><div class="t-note"><%= x.ships ? (x.priced === x.ships ? 'on ' + many(x.ships, 'shipment') : 'on ' + x.priced + ' of ' + many(x.ships, 'shipment')) : 'no shipments' %></div></div>
+  <div class="tile <%= !x.priced ? '' : x.made < 0 ? 'tile-coral' : 'tile-green' %> t1"><div class="t-label"><%= word(x) %> <%= when %><%- draftTag(x.drafts) %></div><div class="t-num"><%= x.priced ? abs(x.made) : 'Nothing yet' %></div><div class="t-note"><%= x.ships ? (x.priced === x.ships ? 'on ' + many(x.ships, 'shipment') : 'on ' + x.priced + ' of ' + many(x.ships, 'shipment')) + (x.drafts ? '. ' + (x.madeDraft < 0 ? '\u2212' : '') + abs(x.madeDraft) + ' of it is on drafts' : '') : 'no shipments' %></div></div>
   <% }) %>
 </div>
 <% if (unpriced) { %><a class="note note-amber" href="/admin/costs"><span class="grow"><span class="t" style="display:block"><%= many(unpriced, 'shipment has', 'shipments have') %> no price yet</span><span class="s" style="display:block">What you made on <%= unpriced === 1 ? 'it' : 'them' %> is not counted here until you type what the client pays.</span></span><span class="btn btn-sm">Type the prices</span></a><% } %>
@@ -50,7 +50,7 @@
     </div>
   </div>
   <details class="movewho"><summary><span class="fold-arrow"><%- icon('down', 16, 2.4) %></span>See it as a list</summary>
-    <table class="lines mlist"><thead><tr><th>Month</th><th>Cost you</th><th>Clients pay</th><th>You made</th></tr></thead><tbody><% months.slice().reverse().forEach((m) => { %><tr><td><%= m.name %></td><td><%= m.ships ? abs(m.spent) : '—' %></td><td><%= m.priced ? abs(m.charged) : '—' %></td><td class="b"><%= m.priced ? signed(m.made) : '—' %></td></tr><% }) %></tbody></table></details>
+    <table class="lines mlist"><thead><tr><th>Month</th><th>Cost you</th><th>Clients pay</th><th>You made</th></tr></thead><tbody><% months.slice().reverse().forEach((m) => { %><tr><td><%= m.name %></td><td><%= m.ships ? abs(m.spent) : '—' %></td><td><%= m.priced ? abs(m.charged) : '—' %></td><td class="b"><%= m.priced ? signed(m.made) : '—' %><%- draftTag(m.drafts) %></td></tr><% }) %></tbody></table></details>
   <% } %>
 </section>
 

@@ -1,7 +1,7 @@
 // Pure calculation engine for multi-leg, multi-currency, multi-client watch shipments.
 // Handles proportional value allocation, per-line FX conversion, invoice validation, and rounding.
 
-// What a watch is worth where the broker’s pay goes from a fixed amount to a percentage. A watch of exactly this gets the percentage.
+// The limit between a cheaper and a dearer watch for the broker's pay, where a shipment has none of its own. A watch of exactly this is a dearer one.
 const BROKER_LINE = 40000;
 
 function round2(n) {
@@ -75,7 +75,7 @@ function calculateShipment({
     ? Number(shipment.commission_rate)
     : rateDefault;
 
-  const commSmall = shipment.commission_small_usd ?? null;
+  const commSmall = shipment.commission_small_usd ?? null, commBig = shipment.commission_big_usd ?? null, smallRate = shipment.commission_small_rate ?? null, line = shipment.broker_line ?? BROKER_LINE;
   let ownCommissions = 0;
 
   const warnings = [];
@@ -107,11 +107,11 @@ function calculateShipment({
     }
     const c = clientMap.get(cid);
     const price = round2(w.price_usd ?? w.value ?? 0);
-    // The broker gets a fixed amount for a watch under BROKER_LINE and a percentage of its worth from there up, each set for
-    // the shipment or for the one watch. While no amount was typed for the cheaper ones they are counted by percentage.
-    const big = price >= BROKER_LINE, fixedOwn = big ? null : w.commission_fixed_usd ?? null, rateOwn = w.commission_rate ?? null;
-    const fixed = big ? null : fixedOwn ?? (rateOwn === null ? commSmall : null);
-    const wComm = round2(fixed ?? price * (rateOwn ?? commRate));
+    // What the broker gets: what is typed for this watch, otherwise what the shipment says for a watch under or from the limit, each an
+    // amount or a percentage of the value. Nothing typed for the cheaper ones: they are estimated with the percentage of the others.
+    const big = price >= line, fixedOwn = w.commission_fixed_usd ?? null, rateOwn = w.commission_rate ?? null;
+    const fixed = fixedOwn ?? (rateOwn === null ? (big ? commBig : commSmall) : null);
+    const wComm = round2(fixed ?? price * (rateOwn ?? (big ? commRate : smallRate ?? commRate)));
     if (fixedOwn !== null || rateOwn !== null) ownCommissions++;
     c.watches.push({ ...w, price_usd: price, commission_usd: wComm });
     c.watch_value = round2(c.watch_value + price);
@@ -284,7 +284,7 @@ function calculateShipment({
 
   return {
     commission_rate: commRate,
-    commission_small: shipment.commission_small ?? null,
+    commission_small: shipment.commission_small ?? null, commission_small_rate: smallRate, commission_big: shipment.commission_big ?? null, broker_line: line,
     watch_commissions: ownCommissions,
     fx_eur_to_usd: fxDefault,
     leg1_pending: leg1Pending,

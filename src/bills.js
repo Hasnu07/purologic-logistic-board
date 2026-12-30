@@ -40,7 +40,7 @@ function forShipment(shipmentId) {
     .filter((o) => o.u && (ready(o.x) || o.bill))
     .map((o) => ({ client: { id: o.u.id, name: o.u.name }, total: o.x ? o.x.part.cost : null, ready: ready(o.x), bill: o.bill, old: !!o.bill && (!ready(o.x) || Math.abs(o.bill.total - o.x.part.cost) > 0.004) }));
 }
-// Theirs to see only while the shipment is locked, like the price itself.
+// Theirs to see only while the work is finalized, like the price itself.
 const open = (b) => !!(db.prepare('SELECT locked FROM shipments WHERE id = ?').get(b.shipment_id) || {}).locked;
 const forClient = (clientId) => db.prepare('SELECT b.* FROM bills b JOIN shipments s ON s.id = b.shipment_id WHERE b.client_id = ? AND b.void = 0 AND s.locked = 1 ORDER BY b.id DESC').all(clientId).map(read);
 

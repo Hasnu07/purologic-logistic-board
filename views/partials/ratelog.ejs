@@ -1,0 +1,2 @@
+<%# Who changed which rate, when, from what to what (wants log from D.rateLog). Admins only. %>
+<% if (log.length) { %><details class="movewho"><summary><span class="fold-arrow"><%- icon('down', 16, 2.4) %></span>Changes to the rates</summary><% log.forEach((x) => { %><div class="costline"><span class="grow"><b><%= x.what %></b>: <%= x.became %><span class="small muted" style="display:block">Was <%= x.was %>. <%= fmtDT(x.created_at) %><%= x.by_name ? ', ' + x.by_name : '' %></span></span></div><% }) %></details><% } %>

@@ -76,7 +76,7 @@
       <% if (!boss) { %><td><span class="l1"><%= r.way %></span><span class="l2"><%= r.courier || 'No courier yet' %></span></td><% } %>
       <td><span class="<%= chipPaid(r.status, r.pay) %>"><%= sayPaid(r.status, r.pay) %></span></td>
       <% if (boss) { %><td data-l="Total cost" class="nowrap"><%= money(r.actual, cur) %></td><% } %>
-      <% if (showCost) { %><td data-l="Client pays" class="b nowrap"><span><%= r.cost === null ? 'No price yet' : money(r.cost, cur) %><% if (r.locked) { %> <span class="lk" title="Locked"><%- icon('lock', 14, 2.2) %><span class="sr">Locked</span></span><% } %></span></td><% } %>
+      <% if (showCost) { %><td data-l="Client pays" class="b nowrap"><span><%= r.cost === null ? 'No price yet' : money(r.cost, cur) %><% if (r.locked && r.cost !== null) { %> <span class="lk" title="Work finalized"><%- icon('tick', 14, 2.6) %><span class="sr">Work finalized</span></span><% } else { %><%- draftTag(r.cost !== null) %><% } %></span></td><% } %>
       <% if (boss) { %><td data-l="We make" class="b nowrap <%= r.made === null ? '' : r.made < 0 ? 'made-lost' : 'made-won' %>"><%= r.made === null ? '—' : (r.made < 0 ? '−' : '') + money(Math.abs(r.made), cur) %></td><% } %>
     </tr>
     <% }) %>

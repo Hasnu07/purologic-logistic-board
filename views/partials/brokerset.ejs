@@ -1,7 +1,10 @@
-<%# The two broker settings (wants id, rateName, smallName, rate as a fraction, small as an amount or null). %>
-<div class="grid2">
-  <div><label class="lb" for="<%= id %>-small">Watch under <%= money(BROKER_LINE, cur) %>: amount for each, <%= cur %></label>
-    <input id="<%= id %>-small" name="<%= smallName %>" class="in" type="number" min="0" step="any" inputmode="decimal" placeholder="Type the amount" value="<%= small === null || small === undefined ? '' : small %>" data-bk-small></div>
-  <div><label class="lb" for="<%= id %>-rate">Watch of <%= money(BROKER_LINE, cur) %> or more: part of its worth</label>
-    <span class="slide"><input id="<%= id %>-rate" name="<%= rateName %>" type="range" min="0.1" max="1" step="0.05" value="<%= pct(rate) %>" data-bk-rate><output for="<%= id %>-rate"><%= pct(rate) %>%</output></span></div>
+<%# What the broker gets, for a whole shipment or as the default (wants id and box from F.brokerBox). Each side is an amount or a percentage of the value. Field names are bk_*. %>
+<div class="grid3 bks">
+  <div><label class="lb" for="<%= id %>-small">For each watch under the limit</label>
+    <span class="unit"><input id="<%= id %>-small" name="bk_small" class="in" type="number" min="0" step="any" inputmode="decimal" placeholder="Not set" value="<%= box.small %>" data-bk="small"><select name="bk_small_unit" class="in" aria-label="Under the limit: amount or percent" data-bk="smallUnit"><option value="fix"><%= cur %></option><option value="pct" <%= box.smallUnit === 'pct' ? 'selected' : '' %>>%</option></select></span></div>
+  <div><label class="lb" for="<%= id %>-big">For each watch from the limit up</label>
+    <span class="unit"><input id="<%= id %>-big" name="bk_big" class="in" type="number" min="0" step="any" inputmode="decimal" placeholder="0.9" value="<%= box.big %>" data-bk="big"><select name="bk_big_unit" class="in" aria-label="From the limit up: amount or percent" data-bk="bigUnit"><option value="pct">%</option><option value="fix" <%= box.bigUnit === 'fix' ? 'selected' : '' %>><%= cur %></option></select></span></div>
+  <div><label class="lb" for="<%= id %>-line">The limit, value of one watch, <%= cur %></label>
+    <input id="<%= id %>-line" name="bk_line" class="in" type="number" min="0" step="any" inputmode="decimal" value="<%= box.line %>" data-bk="line"></div>
 </div>
+<p class="hint" style="margin:0">A percentage is of the value of each watch, from 0.01 to 1000. A watch worth exactly the limit counts as from the limit up.</p>

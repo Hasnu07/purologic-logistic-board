@@ -192,25 +192,26 @@ function todoList(open, all, requests, boss) {
   for (const x of is('Customs hold')) add('bad', 'lock', `${x.shipment_no} is held at customs`, `${to(x)}, for ${many(x.days, 'day')}. Post an update when it moves.`, page(x), 'Open');
   for (const x of open.filter((x) => x.status === F.DECLINED || x.quote_status === F.QUOTE_NO)) add('bad', 'cross', `${x.shipment_no}: the client said no`, 'Read their reason, put it right and ask again.', page(x), 'See why');
   for (const x of open.filter((x) => x.late)) add('bad', 'truck', `${x.shipment_no}: did it arrive?`, `${to(x)}, on the way for ${x.days} days. If it arrived, press Delivered.`, page(x), 'Check it');
+  // Delivered and nothing charged: money we have not asked for. Our own watches are nobody's bill, so a shipment with only those needs no price.
+  const ours = Number(D.getSettings().own_client) || 0, free = boss ? all.filter((x) => x.cost === null && !F.isAwaiting(x.status) && D.watchesOf(x.id).some((w) => w.owner_id !== ours)) : [];
+  for (const x of free.filter((x) => x.status === F.DELIVERED)) add('bad', 'tag', `${x.shipment_no} is delivered and has no price`, `It cost you ${F.money(D.shipmentCosts(x.id).total, D.getSettings().currency)}. Type what the client pays.`, `/admin/spend?open=${x.id}#made`, 'Set the price');
   if (requests.length) add('wait', 'inbox', requests.length === 1 ? `${requests[0].client_name} asks for a shipment` : requests.length + ' clients ask for a shipment', 'Open the request and turn it into a shipment.', '/admin/requests', 'See requests');
   for (const x of is(F.RECEIVED, F.OLD_RECEIVED, 'Collected', F.INSPECTING)) add('wait', 'watch', `${x.shipment_no}: check the watches`, `${many(x.watch_count, 'watch', 'watches')}. Tick what came with them, note the condition, add pictures.`, page(x), 'Check them');
   for (const x of open.filter((x) => placeOf(x) === 'ready')) add('wait', 'briefcase', `${x.shipment_no}: pack it and send it`, `${to(x)}. The client approved.`, page(x), 'Open');
   for (const x of open.filter((x) => (x.status === F.AWAIT_CONF || x.quote_status === F.QUOTE_SENT) && x.days >= 2)) add('wait', 'clock', `${x.shipment_no}: no answer from the client yet`, `Asked ${x.days} days ago. Call or message them.`, page(x), 'Open');
   for (const x of open.filter((x) => F.isAwaiting(x.status) && x.days >= 2)) add('wait', 'clock', `${x.shipment_no}: are the watches here?`, `Accepted ${x.days} days ago, not received yet.`, page(x), 'Open');
   if (!boss) return out;
-  // Our own watches are nobody's bill, so a shipment with only those needs no price.
-  const ours = Number(D.getSettings().own_client) || 0;
-  const free = all.filter((x) => x.cost === null && !F.isAwaiting(x.status) && D.watchesOf(x.id).some((w) => w.owner_id !== ours));
-  if (free.length === 1) add('', 'tag', `${free[0].shipment_no} has no price yet`, 'Type what the client pays, then you see what you made.', `/admin/spend?open=${free[0].id}#made`, 'Set the price');
-  if (free.length > 1) add('', 'tag', free.length + ' shipments have no price yet', `Type what the clients pay, then you see what you made: ${free.slice(0, 3).map((x) => x.shipment_no).join(', ')}${free.length > 3 ? ' and ' + (free.length - 3) + ' more' : ''}.`, '/admin/costs#prices', 'Set the prices');
+  const bare0 = free.filter((x) => x.status !== F.DELIVERED);
+  if (bare0.length === 1) add('', 'tag', `${bare0[0].shipment_no} has no price yet`, 'Type what the client pays, then you see what you made.', `/admin/spend?open=${bare0[0].id}#made`, 'Set the price');
+  if (bare0.length > 1) add('', 'tag', bare0.length + ' shipments have no price yet', `Type what the clients pay, then you see what you made: ${bare0.slice(0, 3).map((x) => x.shipment_no).join(', ')}${bare0.length > 3 ? ' and ' + (bare0.length - 3) + ' more' : ''}.`, '/admin/costs#prices', 'Set the prices');
   const costs = all.map((x) => ({ x, c: D.shipmentCosts(x.id) }));
   const bk = costs.filter((o) => F.brokerWaiting(o.c));
-  if (bk.length) add('', 'broker', `Type what the broker gets for ${many(sum(bk, (o) => F.brokerWaiting(o.c)), 'watch', 'watches')}`, `The ones under ${F.money(F.BROKER_LINE, D.getSettings().currency)}, on ${bk.map((o) => o.x.shipment_no).slice(0, 4).join(', ')}${bk.length > 4 ? ' and ' + (bk.length - 4) + ' more' : ''}.`, `/admin/spend?open=${bk[0].x.id}#broker`, 'Type it');
-  for (const x of all.filter((x) => x.cost !== null && !x.locked && (x.quote_status === F.QUOTE_OK || F.needsApproval(x.status))).slice(0, 4)) add('', 'lock', `${x.shipment_no}: lock it when the charges are final`, 'Until then the client does not see what they pay, and it is not on their account.', `/admin/shipments/${x.id}#lock`, 'Open');
+  if (bk.length) add('', 'broker', `Type what the broker gets for ${many(sum(bk, (o) => F.brokerWaiting(o.c)), 'watch', 'watches')}`, `Until then it is an estimate. On ${bk.map((o) => o.x.shipment_no).slice(0, 4).join(', ')}${bk.length > 4 ? ' and ' + (bk.length - 4) + ' more' : ''}.`, `/admin/spend?open=${bk[0].x.id}#broker`, 'Type it');
+  for (const x of all.filter((x) => x.cost !== null && !x.locked && (x.quote_status === F.QUOTE_OK || F.needsApproval(x.status))).slice(0, 4)) add('', 'check', `${x.shipment_no}: press Work finalized when the charges are final`, 'Until then it is a draft: the client does not see what they pay, and it is not on their account.', `/admin/shipments/${x.id}#final`, 'Open');
   const unpaid = costs.filter((o) => o.c.unpaid);
   if (unpaid.length) add('', 'wallet', `${F.money(sum(unpaid, (o) => o.c.total - o.c.paid), D.getSettings().currency)} of costs not marked as paid`, `On ${many(unpaid.length, 'shipment')}. Press Mark as paid on each one you paid.`, '/admin/spend?show=topay', 'Open costs');
-  const bare = costs.filter((o) => o.c.noFile);
-  if (bare.length) add('', 'clip', many(bare.length, 'shipment is', 'shipments are') + ' missing an invoice', 'Attach the PDF or a picture of it.', '/admin/spend?show=nofile', 'Attach');
+  const bare = costs.map((o) => ({ ...o, miss: D.noInvoice(o.c) })).filter((o) => o.miss.length);
+  if (bare.length) add('', 'clip', `${many(sum(bare, (o) => o.miss.length), 'cost')} without an invoice`, bare.slice(0, 3).map((o) => o.x.shipment_no + ': ' + o.miss.map((m) => m.title).join(', ')).join('. ') + (bare.length > 3 ? `. And ${bare.length - 3} more shipments` : '') + '.', '/admin/spend?show=nofile', 'Attach');
   return out;
 }
 
@@ -246,11 +247,11 @@ r.get('/', (req, res) => {
   // What the shipments cost us, and what is left of what we charged. Admins only.
   let purse = null;
   if (boss) {
-    const board = D.moneyBoard(), totals = D.clientTotals(), priced = board.filter((x) => x.billable);
-    const owing = [...totals.charged].map(([id, c]) => c - (totals.paid.get(id) || 0)).filter((x) => x > 0);
+    const board = D.moneyBoard(), totals = D.clientTotals(), t = D.moneyTotals(board);
+    const owing = [...totals.price].map(([id, c]) => c - (totals.paid.get(id) || 0)).filter((x) => x > 0.004);
     purse = { spent: sum(board, (x) => x.spent), spentMonth: sum(board.filter((x) => new Date(x.collected_at) >= month), (x) => x.spent),
       toPay: sum(board, (x) => { const c = D.shipmentCosts(x.id); return c.total - c.paid; }), owed: sum(owing, (x) => x), owing: owing.length,
-      priced: priced.length, ships: board.length, profit: sum(priced, (x) => x.profit), paidMonth: D.paidIn(new Date().toISOString().slice(0, 7)) };
+      priced: t.priced, ships: t.ships, profit: t.made, drafts: t.drafts, draft: t.draft, final: t.final, madeDraft: t.madeDraft, paidMonth: D.paidIn(new Date().toISOString().slice(0, 7)) };
   }
   // The business in short, on top of Home. The cost is the same D.shipmentCosts as everywhere, split three ways.
   const stages = Object.keys(F.STAGES).map((key) => ({ key, name: F.STAGES[key], n: all.filter((x) => F.stageOf(x.status) === key).length }));
@@ -434,8 +435,9 @@ function validateShipment(v) {
   if (!client || client.role !== 'client') return 'Choose the client these watches belong to.';
   if (!v.watches.length) return 'Add at least one watch (brand and model).';
   if (v.watches.some((w) => !w.watch)) return 'Every watch needs its brand and model.';
-  if (v.watches.some((w) => Number.isNaN(w.value))) return 'Declared value must be a number.';
-  if (Number.isNaN(v.cost)) return 'Shipment cost must be a number.';
+  if (v.watches.some((w) => wrong(w.admin_value))) return 'Declared has to be a number of 0 or more.';
+  if (v.watches.some((w) => wrong(w.value))) return 'Value has to be a number of 0 or more.';
+  if (wrong(v.cost)) return 'What the client pays has to be 0 or more.';
   // A watch can belong to another client, and only to a client. The shipment itself stays with someone who has a watch on it.
   for (const w of v.watches) {
     const o = w.client_id && D.getUser(w.client_id);
@@ -486,7 +488,9 @@ r.get('/shipments/new', editor, (req, res) => {
 });
 r.post('/shipments', editor, (req, res) => {
   const v = readShipmentForm(req.body);
-  const error = validateShipment(v);
+  if (req.user.role !== 'admin') for (const w of v.watches) w.admin_value = null;
+  const bk = req.user.role === 'admin' ? brokerForm(req.body) : undefined;
+  const error = validateShipment(v) || (bk === null ? BAD_BROKER : null);
   if (error) return shipmentForm(res, { sh: null, v, error }, 400);
   const id = D.createShipment(v, req.user.name);
   D.settleOwners(id);
@@ -495,9 +499,7 @@ r.post('/shipments', editor, (req, res) => {
   // A cost typed here is the price for the whole box, kept as a line of its own so the total always adds up from its lines.
   db.prepare('UPDATE shipments SET courier = ?, awb = ?, price_extra = ?, price_extra_label = ?, paid_from = ? WHERE id = ?')
     .run(v.courier, v.awb, cost, cost === null ? '' : 'Shipping', cost === null ? '' : v.paid_from, id);
-  const rate = req.user.role === 'admin' ? slideRate(req.body.commission_pct) : null, small = num(req.body.commission_small);
-  if (req.user.role === 'admin' && req.body.commission_small !== undefined && !wrong(small)) db.prepare('UPDATE shipments SET commission_small = ? WHERE id = ?').run(small, id);
-  if (rate !== null && !Number.isNaN(rate)) db.prepare('UPDATE shipments SET commission_rate = ? WHERE id = ?').run(rate, id);
+  if (bk) D.setBroker(id, bk);
   D.syncShipmentCost(id);
   D.applyTerms(id, { rates: cost === null });
   if (v.request_id) {
@@ -552,7 +554,7 @@ r.get('/shipments/:id', (req, res, next) => {
   const boss = req.user.role === 'admin' && !d.focus;
   // Who is on it, with their money for an admin only.
   const people = d.focus ? [] : D.clientsOn(d.sh.id).map((c) => (boss ? c : { ...c, list: null, total: null, paid: null, missing: null }));
-  res.render('shipment', { title: d.sh.watch_label, nav: 'shipments', ...d, pay: req.user.role === 'courier' ? '' : d.focus ? (d.sh.status === F.DELIVERED ? F.payOf(d.focus.price, D.paidByShipment(who).get(d.sh.id) || 0) : '') : D.payStates().get(d.sh.id) || '', people, said: d.focus ? D.clientNo(who, d.sh.id) : '', terms: req.user.role === 'admin' ? D.termsOn(d.sh.id).filter((x) => !d.focus || x.id === who) : [], bills: boss ? Bills.forShipment(d.sh.id) : [], usual: boss ? D.usualFor(d.sh.id) : [], tells, staffView: true, tally: deleteTally(d.sh.id), labels: costLabels() });
+  res.render('shipment', { title: d.sh.watch_label, nav: 'shipments', ...d, pay: req.user.role === 'courier' ? '' : d.focus ? (d.sh.status === F.DELIVERED ? F.payOf(d.focus.price, D.paidByShipment(who).get(d.sh.id) || 0) : '') : D.payStates().get(d.sh.id) || '', people, said: d.focus ? D.clientNo(who, d.sh.id) : '', finals: boss ? D.finalsLog(d.sh.id) : [], checks: boss ? D.finalChecks(d.sh.id) : [], terms: req.user.role === 'admin' ? D.termsOn(d.sh.id).filter((x) => !d.focus || x.id === who) : [], bills: boss ? Bills.forShipment(d.sh.id) : [], usual: boss ? D.usualFor(d.sh.id) : [], tells, staffView: true, tally: deleteTally(d.sh.id), labels: costLabels() });
 });
 
 r.get('/shipments/:id/edit', editor, (req, res, next) => {
@@ -564,6 +566,8 @@ r.post('/shipments/:id/edit', editor, (req, res, next) => {
   const sh = getShipment(req);
   if (!sh) return next();
   const v = readShipmentForm(req.body);
+  // What we declare is for admins: anybody else leaves it as it is.
+  if (req.user.role !== 'admin') for (const w of v.watches) w.admin_value = (D.watchesOf(sh.id).find((x) => x.id === w.id) || { admin_value: null }).admin_value;
   const error = validateShipment(v);
   if (error) return shipmentForm(res, { sh, v, error }, 400);
   const old = db.prepare('SELECT client_id, addr_name, addr_lines, addr_phone FROM shipments WHERE id = ?').get(sh.id);
@@ -584,8 +588,8 @@ r.post('/shipments/:id/edit', editor, (req, res, next) => {
   });
   // Other watches, or other owners: what each client pays is open again.
   const opened = !!db.prepare('SELECT locked FROM shipments WHERE id = ?').get(sh.id).locked && D.whoseWatches(sh.id) !== before;
-  if (opened) D.unlock(sh.id);
-  res.flash((v.watches.length > 1 ? 'Shipment and its watches saved.' : 'Watch details saved.') + handOverText(hand) + (opened ? ' The shipment was unlocked, because its watches changed. Check the charges and lock it again.' : ''));
+  if (opened) D.unlock(sh.id, req.user.name, 'Its watches changed');
+  res.flash((v.watches.length > 1 ? 'Shipment and its watches saved.' : 'Watch details saved.') + handOverText(hand) + (opened ? ' The shipment is open again, because its watches changed. Check the charges, then press Work finalized.' : ''));
   res.redirect(`/admin/shipments/${sh.id}`);
 });
 
@@ -663,7 +667,7 @@ r.post('/shipments/:id/ask', editor, (req, res, next) => {
     return res.redirect(back + '#price');
   }
   const askCheck = sh.status !== F.AWAIT_CONF && sh.status !== F.CONFIRMED;
-  // A price goes out only from a locked shipment. Without the lock the client is asked about the watches alone.
+  // A price goes out only when the work is finalized. Before that the client is asked about the watches alone.
   const sendPrice = isAdmin && m.hasPrice && !!sh.locked && sh.quote_status !== F.QUOTE_OK && sh.quote_status !== F.QUOTE_SENT;
   if (askCheck) D.addEvent(sh.id, { status: F.AWAIT_CONF, note: '' }, req.user.name);
   if (sendPrice) {
@@ -671,7 +675,7 @@ r.post('/shipments/:id/ask', editor, (req, res, next) => {
   }
   const several = new Set(D.watchesOf(sh.id).map((w) => w.owner_id)).size > 1;
   res.flash(several ? `Checked. Now ask each client of ${sh.shipment_no}, by phone or message.` : askCheck || sendPrice
-    ? `Sent to the client${sendPrice ? ' with the price, ' + F.money(m.charged, res.locals.cur) : ''}. ${sh.shipment_no} waits for their answer.${isAdmin && !sh.locked ? ' They do not see the price until you lock the shipment.' : ''}`
+    ? `Sent to the client${sendPrice ? ' with the price, ' + F.money(m.charged, res.locals.cur) : ''}. ${sh.shipment_no} waits for their answer.${isAdmin && !sh.locked ? ' They do not see the price until the work is finalized.' : ''}`
     : `${sh.shipment_no} is already with the client. Nothing new was sent.`);
   res.redirect(back);
 });
@@ -812,12 +816,12 @@ r.post('/shipments/:id/price', admin, (req, res, next) => {
   if (!sh) return next();
   const back = s(req.body.back) === 'costs' ? `/admin/spend?open=${sh.id}#made` : `/admin/shipments/${sh.id}#price`;
   if (F.priceFixed(sh)) {
-    res.flash(sh.locked ? 'This shipment is locked. Unlock it first if the charges have to change.' : 'The client has approved this price. Reopen it first if it has to change.', 'err');
+    res.flash(F.FIXED(sh), 'err');
     return res.redirect(back);
   }
   const watches = D.watchesOf(sh.id);
-  const bad = watches.some((w) => Number.isNaN(num(req.body['price_' + w.id]))) || Number.isNaN(num(req.body.extra));
-  if (bad) { res.flash('A price has to be a number.', 'err'); return res.redirect(back); }
+  const bad = watches.some((w) => wrong(num(req.body['price_' + w.id]))) || wrong(num(req.body.extra));
+  if (bad) { res.flash('A price has to be 0 or more. Nothing was changed.', 'err'); return res.redirect(back); }
   D.tx(() => {
     // A price typed over the worked-out one: from now on this shipment's prices are typed.
     const typed = watches.filter((w) => (num(req.body['price_' + w.id]) ?? null) !== (w.price ?? null));
@@ -832,7 +836,7 @@ r.post('/shipments/:id/price', admin, (req, res, next) => {
   const m = D.shipmentMoney(sh.id, { expenses: true });
   res.flash(m.hasPrice
     ? s(req.body.back) === 'costs' ? `Saved. You ${m.profit < 0 ? 'lost' : 'made'} ${F.money(Math.abs(m.profit), res.locals.cur)} on ${sh.shipment_no}.`
-      : `Price saved: ${F.money(m.charged, res.locals.cur)} for ${sh.shipment_no}. The client sees it when you lock the shipment.`
+      : `Price saved: ${F.money(m.charged, res.locals.cur)} for ${sh.shipment_no}. It is a draft: the client sees it when the work is finalized.`
     : 'Price cleared. The client has no total to approve yet.');
   res.redirect(back);
 });
@@ -841,13 +845,39 @@ r.post('/shipments/:id/price', admin, (req, res, next) => {
 r.post('/shipments/:id/markup', admin, (req, res, next) => {
   const sh = getShipment(req);
   if (!sh) return next();
-  const back = `/admin/shipments/${sh.id}#price`, pct = s(req.body.off) === '1' ? null : num(req.body.markup);
-  if (F.priceFixed(sh)) { res.flash(sh.locked ? 'This shipment is locked. Unlock it first if the charges have to change.' : 'The client has approved this price. Reopen it first if it has to change.', 'err'); return res.redirect(back); }
-  if (s(req.body.off) !== '1' && (pct === null || wrong(pct) || pct > 100)) { res.flash('Type a percentage from 0 to 100.', 'err'); return res.redirect(back); }
+  const back = `/admin/shipments/${sh.id}#price`, off = s(req.body.off) === '1', kind = req.body.unit === 'fix' ? 'fix' : 'pct', pct = off ? null : (kind === 'fix' ? num : readPct)(req.body.markup), cur = res.locals.cur;
+  if (F.priceFixed(sh)) { res.flash(F.FIXED(sh), 'err'); return res.redirect(back); }
+  if (!off && (pct === null || wrong(pct))) { res.flash('Type an amount of 0 or more, or a percentage from 0.01 to 1000.', 'err'); return res.redirect(back); }
   D.typePrices(sh.id);
-  db.prepare('UPDATE shipments SET markup = ? WHERE id = ?').run(pct, sh.id);
+  db.prepare('UPDATE shipments SET markup = ?, markup_kind = ? WHERE id = ?').run(pct, kind, sh.id);
   D.reprice(sh.id);
-  res.flash(pct === null ? 'You type the prices yourself now. They stay as they were until you change them.' : `Each price is now the cost plus ${pct}% of the watch\u2019s value: ${F.money(D.shipmentMoney(sh.id).charged, res.locals.cur)} in all. It follows the costs until you lock the shipment.`);
+  const say = (v, k) => (v === null ? 'Prices typed by hand' : 'Our cost + ' + F.sayRate(v, k, cur));
+  D.logRate(sh.id, 'Client pays', say(sh.markup, sh.markup_kind), say(pct, kind), req.user.name);
+  res.flash(pct === null ? 'You type the prices yourself now. They stay as they were until you change them.' : `Each price is now our cost plus ${F.sayRate(pct, kind, cur)}: ${F.money(D.shipmentMoney(sh.id).charged, res.locals.cur)} in all. It follows the costs until the work is finalized.`);
+  res.redirect(back);
+});
+
+// The price list on a shipment: each client pays what the list says for their watches, spread over them by value. Typed prices from then on.
+r.post('/shipments/:id/pricelist', admin, (req, res, next) => {
+  const sh = getShipment(req), set = D.getSettings();
+  if (!sh) return next();
+  const back = `/admin/shipments/${sh.id}#price`;
+  if (F.priceFixed(sh)) { res.flash(F.FIXED(sh), 'err'); return res.redirect(back); }
+  if (!F.quotesOn(set)) { res.flash('The price list is empty. Fill it in under Price list first.', 'err'); return res.redirect(back); }
+  const by = new Map();
+  for (const w of D.watchesOf(sh.id)) by.set(w.owner_id, [...(by.get(w.owner_id) || []), w]);
+  D.tx(() => {
+    D.typePrices(sh.id);
+    db.prepare("UPDATE shipments SET price_extra = NULL, price_extra_label = '' WHERE id = ?").run(sh.id);
+    for (const mine of by.values()) {
+      const value = sum(mine, (w) => w.value || 0), total = F.quoteFor(set, mine.length, value), even = mine.some((w) => !w.value);
+      let left = Math.round(total * 100);
+      mine.forEach((w, i) => { const part = i === mine.length - 1 ? left : Math.round(total * 100 * (even ? 1 / mine.length : w.value / value)); left -= part; db.prepare('UPDATE watches SET price = ? WHERE id = ?').run(part / 100, w.id); });
+    }
+    D.syncShipmentCost(sh.id);
+    D.logRate(sh.id, 'Client pays', 'Before the price list', 'From the price list', req.user.name);
+  });
+  res.flash(`Prices set from the price list: ${F.money(D.shipmentMoney(sh.id).charged, res.locals.cur)} in all. You can still change them.`);
   res.redirect(back);
 });
 
@@ -860,25 +890,38 @@ r.post('/shipments/:id/terms', admin, (req, res, next) => {
   res.redirect(`/admin/shipments/${sh.id}#price`);
 });
 
-// Locking a shipment: the charges are final, and from now on each client sees what they pay. Unlocking hides it again.
-r.post('/shipments/:id/lock', admin, (req, res, next) => {
-  const sh = getShipment(req);
-  if (!sh) return next();
-  const back = `/admin/shipments/${sh.id}#lock`;
-  if (sh.locked) { res.flash(`${sh.shipment_no} is already locked.`); return res.redirect(back); }
+// Work finalized: the charges are final, and from now on each client sees what they pay. Reopening hides it again and wants a reason.
+// One rule for every way a price becomes final: it has to be there, and below our cost only with a reason.
+function finalize(req, sh) {
   D.reprice(sh.id);
-  const m = D.shipmentMoney(sh.id);
-  if (!m.hasPrice) { res.flash('Set what the client pays first. Then lock the shipment.', 'err'); return res.redirect(`/admin/shipments/${sh.id}#price`); }
-  D.lock(sh.id, req.user.name);
-  res.flash(`${sh.shipment_no} is locked at ${F.money(m.charged, res.locals.cur)}. Each client can now see what they pay.`);
-  res.redirect(back);
-});
-r.post('/shipments/:id/unlock', admin, (req, res, next) => {
+  const m = D.shipmentMoney(sh.id, { expenses: true }), reason = s(req.body.reason).slice(0, 200);
+  if (!m.hasPrice) return 'Set what the client pays first. Then press Work finalized.';
+  if (m.profit < 0 && reason.length < 3) return `The client pays ${F.money(-m.profit, D.getSettings().currency)} less than it cost you. Type why, then press Work finalized.`;
+  D.lock(sh.id, req.user.name, reason);
+  return '';
+}
+r.post('/shipments/:id/final', admin, (req, res, next) => {
   const sh = getShipment(req);
   if (!sh) return next();
-  D.unlock(sh.id);
-  res.flash(`${sh.shipment_no} is unlocked. Clients see only their watches and the status, and the charge is off their account until you lock it again.`);
-  res.redirect(`/admin/shipments/${sh.id}#lock`);
+  if (sh.locked) res.flash(`The work on ${sh.shipment_no} is already finalized.`);
+  else {
+    const no = finalize(req, sh);
+    if (no) res.flash(no, 'err'); else res.flash(`Work finalized: ${sh.shipment_no}, ${F.money(D.shipmentMoney(sh.id).charged, res.locals.cur)}. Each client can now see what they pay.`);
+  }
+  res.redirect(`/admin/shipments/${sh.id}#final`);
+});
+r.post(['/shipments/:id/reopen', '/shipments/:id/quote/reopen'], admin, (req, res, next) => {
+  const sh = getShipment(req);
+  if (!sh) return next();
+  const reason = s(req.body.reason).slice(0, 200);
+  if (reason.length < 3) { res.flash('Type why you open it again. It is kept in the history.', 'err'); return res.redirect(`/admin/shipments/${sh.id}#final`); }
+  D.tx(() => {
+    D.unlock(sh.id, req.user.name, reason);
+    db.prepare("UPDATE shipments SET quote_status = 'none', quote_sent_at = NULL, quote_decided_at = NULL, quote_by = '' WHERE id = ?").run(sh.id);
+    D.reprice(sh.id);
+  });
+  res.flash(`${sh.shipment_no} is open again. Clients see only their watches and the status, and the charge is off their account until the work is finalized.`);
+  res.redirect(`/admin/shipments/${sh.id}#final`);
 });
 
 // The names offered when putting a cost on a shipment, kept in one place and added to as you work.
@@ -901,10 +944,11 @@ r.post('/shipments/:id/quote/send', admin, (req, res, next) => {
   const m = D.shipmentMoney(sh.id);
   if (!m.hasPrice) { res.flash('Set what the client pays before sending it to them.', 'err'); return res.redirect(back); }
   // They can only answer a price they can see, and that is a final one.
-  if (!sh.locked) D.lock(sh.id, req.user.name);
+  const no = sh.locked ? '' : finalize(req, sh);
+  if (no) { res.flash(no, 'err'); return res.redirect(`/admin/shipments/${sh.id}#final`); }
   db.prepare("UPDATE shipments SET quote_status = 'sent', quote_sent_at = ?, quote_decided_at = NULL, quote_note = ?, quote_by = '' WHERE id = ?")
     .run(D.now(), s(req.body.note).slice(0, 300), sh.id);
-  res.flash(`Locked and sent to the client: ${F.money(D.shipmentMoney(sh.id).charged, res.locals.cur)} for ${sh.shipment_no}. Nothing moves on until they approve it.`);
+  res.flash(`Work finalized and sent to the client: ${F.money(D.shipmentMoney(sh.id).charged, res.locals.cur)} for ${sh.shipment_no}. Nothing moves on until they approve it.`);
   res.redirect(back);
 });
 
@@ -922,16 +966,6 @@ r.post('/shipments/:id/quote/accept', admin, (req, res, next) => {
   res.redirect(back);
 });
 
-// Puts the costs back in our hands so they can be changed and sent again.
-r.post('/shipments/:id/quote/reopen', admin, (req, res, next) => {
-  const sh = getShipment(req);
-  if (!sh) return next();
-  db.prepare("UPDATE shipments SET quote_status = 'none', quote_sent_at = NULL, quote_decided_at = NULL, quote_by = '' WHERE id = ?").run(sh.id);
-  D.unlock(sh.id);
-  res.flash('The price is open again and the shipment is unlocked. Change it, then lock it.');
-  res.redirect(`/admin/shipments/${sh.id}#money`);
-});
-
 // What the shipment cost us: the courier invoice, anything extra, and commissions we paid.
 // These never reach the client; they are what the profit is worked out from.
 r.post('/shipments/:id/expenses', admin, docUpload.array('invoice', 12), (req, res, next) => {
@@ -940,18 +974,19 @@ r.post('/shipments/:id/expenses', admin, docUpload.array('invoice', 12), (req, r
   if (!sh) { files.forEach((f) => removeFile(f.filename)); return next(); }
   // The same form sits on the shipment page and on the Costs tab; each goes back to where it came from.
   const back = costBack(req, sh.id);
-  const amount = num(req.body.amount);
+  // An amount, or a percentage of what the watches are worth.
+  const part = req.body.currency === '%', amount = part ? readPct(req.body.amount) : num(req.body.amount);
   const label = s(req.body.label).slice(0, 140);
-  if (amount === null || Number.isNaN(amount) || !label) {
+  if (amount === null || wrong(amount) || !label) {
     files.forEach((f) => removeFile(f.filename));
-    res.flash('Say what the cost is for and how much it was.', 'err');
+    res.flash(part ? 'A percentage has to be from 0.01 to 1000.' : 'Say what the cost is for and how much it was: 0 or more.', 'err');
     return res.redirect(back);
   }
   const kind = F.EXPENSE_KINDS_ALL.includes(req.body.kind) ? req.body.kind : 'Other';
   const paid = req.body.paid === '1' ? 1 : 0;
   const currency = F.CURRENCIES.includes(req.body.currency) && req.body.currency !== res.locals.cur ? req.body.currency : '';
   const fxRate = num(req.body.fx_rate);
-  const worth = fxRate !== null && fxRate > 0 ? Math.round(amount * fxRate * 100) / 100 : inBoardCurrency(amount, currency, res.locals.cur);
+  const worth = part ? 0 : fxRate !== null && fxRate > 0 ? Math.round(amount * fxRate * 100) / 100 : inBoardCurrency(amount, currency, res.locals.cur);
   const legId = onShipment('legs', req.body.leg_id, sh.id);
   const watchId = onShipment('watches', req.body.watch_id, sh.id);
   const category = ['import', 'export', 'other', 'ignored'].includes(req.body.category) ? req.body.category : 'other';
@@ -963,8 +998,9 @@ r.post('/shipments/:id/expenses', admin, docUpload.array('invoice', 12), (req, r
     first ? first.filename : '', first ? first.mimetype : '', first ? first.size : 0, req.user.name, D.now(),
     s(req.body.invoice_no).slice(0, 60), paid, paid ? D.now() : null, currency || (fxRate ? req.body.currency : ''), (currency || fxRate) ? amount : null,
     legId, watchId, fxRate, category, destination);
+  if (part) db.prepare("UPDATE expenses SET calc_type = 'percent', rate_value = ?, amount_orig = NULL, currency = '', fx_rate = NULL WHERE id = ?").run(amount, made.lastInsertRowid);
   keepCostFiles(sh.id, 'expense:' + made.lastInsertRowid, files.slice(1), req.user.name);
-  res.flash(`${label}, ${currency ? F.money(amount, currency) + ' (' + F.money(worth, res.locals.cur) + ')' : F.money(amount, res.locals.cur)}, added to ${sh.shipment_no}${files.length ? ', with ' + (files.length === 1 ? 'its file' : files.length + ' files') + ' attached' : ''}.`);
+  res.flash(`${label}, ${part ? amount + '% of the value (' + F.money(D.expensesOf(sh.id).find((e) => e.id === Number(made.lastInsertRowid)).amount, res.locals.cur) + ')' : currency ? F.money(amount, currency) + ' (' + F.money(worth, res.locals.cur) + ')' : F.money(amount, res.locals.cur)}, added to ${sh.shipment_no}${files.length ? ', with ' + (files.length === 1 ? 'its file' : files.length + ' files') + ' attached' : ''}.`);
   res.redirect(back);
 });
 
@@ -1032,30 +1068,38 @@ r.post('/shipments/:id/calc-settings', admin, (req, res, next) => {
   res.redirect(s(req.body.back) === 'costs' ? costBack(req, sh.id) : `/admin/shipments/${sh.id}#calc`);
 });
 
-// What we pay the broker: a fixed amount for a watch under F.BROKER_LINE, from there up a percentage of its worth on the
-// slider, 0.1 to 1. Both are set for the whole shipment, and again on a watch that differs. A watch marked "same" follows the shipment.
-const slideRate = (v) => { const n = num(v); return n === null ? null : n >= 0.0999 && n <= 1.0001 ? n / 100 : NaN; };
-// [rate, amount] of one watch from a form, by what it is worth. Not on the form: as it was.
-const brokerOf = (body, w, worth) => {
-  const mode = s(body['mode_' + w.id]);
-  if (!mode) return [w.commission_rate, w.commission_fixed];
-  if (mode === 'same') return [null, null];
-  return (worth || 0) >= F.BROKER_LINE ? [slideRate(body['rate_' + w.id]), null] : [null, num(body['fixed_' + w.id])];
+// What we pay the broker, from views/partials/brokerset.ejs: under and from the limit, each an amount or a percentage of the value.
+// Returns what D.setBroker() takes, or null when something is wrong. Without the fields on the form: undefined.
+function brokerForm(b) {
+  if (b.bk_big === undefined) return undefined;
+  const pctSmall = b.bk_small_unit === 'pct', pctBig = b.bk_big_unit !== 'fix', small = (pctSmall ? readPct : num)(b.bk_small), big = (pctBig ? readPct : num)(b.bk_big), line = num(b.bk_line);
+  if (wrong(small) || wrong(big) || wrong(line) || big === null) return null;
+  return { small: pctSmall ? null : small, small_rate: pctSmall && small !== null ? small / 100 : null, big: pctBig ? null : big, rate: pctBig ? big / 100 : Number(D.getSettings().commission_rate_default), line };
+}
+const BAD_BROKER = 'An amount has to be 0 or more, a percentage from 0.01 to 1000, and what a watch from the limit up pays cannot be empty. Nothing was changed.';
+// [rate, amount] of one watch that differs, from views/partials/brokerget.ejs. Empty: the same as the shipment. Not on the form: as it was.
+const brokerOf = (body, w) => {
+  const v = body['own_' + w.id];
+  if (v === undefined) return [w.commission_rate, w.commission_fixed];
+  if (s(v) === '') return [null, null];
+  return body['unit_' + w.id] === 'pct' ? [readPct(v) / 100, null] : [null, num(v)];
 };
+// A percentage as people type it: 0.01 to 1000, empty is not set.
+const readPct = (v) => { const n = num(v); return n === null ? null : n >= 0.01 && n <= 1000 ? n : NaN; };
 const wrong = (v) => Number.isNaN(v) || (v !== null && v !== undefined && v < 0);
 r.post('/shipments/:id/commission', admin, (req, res, next) => {
   const sh = getShipment(req);
   if (!sh) return next();
   const back = s(req.body.back) === 'costs' ? `/admin/spend?open=${sh.id}#broker` : `/admin/shipments/${sh.id}#broker`;
-  const none = s(req.body.none) === '1', all = none ? 0 : slideRate(req.body.pct_all), small = none ? 0 : num(req.body.small_all);
-  const rows = D.watchesOf(sh.id).map((w) => [...(none ? [null, null] : brokerOf(req.body, w, w.value)), w.id]);
-  if (all === null || wrong(all) || wrong(small) || rows.some((x) => wrong(x[0]) || wrong(x[1]))) {
-    res.flash('An amount has to be 0 or more, and the slider between 0.1% and 1%. Nothing was changed.', 'err'); return res.redirect(back);
-  }
+  const none = s(req.body.none) === '1', set = none ? { rate: 0, small: 0, small_rate: null, big: null, line: sh.broker_line } : brokerForm(req.body);
+  const rows = D.watchesOf(sh.id).map((w) => [...(none ? [null, null] : brokerOf(req.body, w)), w.id]);
+  if (!set || rows.some((x) => wrong(x[0]) || wrong(x[1]))) { res.flash(BAD_BROKER, 'err'); return res.redirect(back); }
+  const say = () => { const x = D.shipmentCosts(sh.id); return `${F.brokerText(x.calc, res.locals.cur)}: ${F.money(x.clients.reduce((a, y) => a + y.commission, 0), res.locals.cur)}`; }, was = say();
   D.tx(() => {
-    db.prepare('UPDATE shipments SET commission_rate = ?, commission_small = ? WHERE id = ?').run(all, small, sh.id);
+    D.setBroker(sh.id, set);
     for (const row of rows) db.prepare('UPDATE watches SET commission_rate = ?, commission_fixed = ? WHERE id = ?').run(...row);
   });
+  D.logRate(sh.id, 'Broker', was, say(), req.user.name);
   const c = D.shipmentCosts(sh.id);
   res.flash(`Saved. The broker commission on ${sh.shipment_no} is ${F.money(c.clients.reduce((a, x) => a + x.commission, 0), res.locals.cur)}.`);
   res.redirect(back);
@@ -1223,19 +1267,24 @@ r.post('/expenses/:id/currency', admin, (req, res, next) => {
 });
 // The rates used to turn a cost in another currency into the board's own. Changing one works every such cost out again.
 r.post('/spend/rates', admin, (req, res) => {
-  const cur = res.locals.cur;
-  const now = rates();
+  const cur = res.locals.cur, now = rates(), asWas = rates(), drafts = req.body.now === '1';
   // The table is kept against one fixed base. What is typed here is "one unit in the board's currency", so it is
   // turned back to that base, and the board currency's own rate is left as it is.
   const base = now[cur] || 1;
   for (const c of F.CURRENCIES) { const v = num(req.body['rate_' + c]); if (c !== cur && v !== null && !Number.isNaN(v) && v > 0) now[c] = v * base; }
-  D.setSetting('rates', JSON.stringify(now));
-  D.setSetting('fx_eur_to_usd', String(Math.round((now.EUR / (now.USD || 1)) * 1e6) / 1e6));
   let n = 0;
-  for (const e of db.prepare("SELECT * FROM expenses WHERE currency <> ''").all()) {
-    db.prepare('UPDATE expenses SET amount = ? WHERE id = ?').run(inBoardCurrency(e.amount_orig, e.currency, cur), e.id); n++;
-  }
-  res.flash(`Rates saved.${n ? ' ' + n + ' cost' + (n === 1 ? '' : 's') + ' in other currencies worked out again.' : ''}`);
+  D.tx(() => {
+    const move = D.pinRates();
+    D.setSetting('rates', JSON.stringify(now));
+    D.setSetting('fx_eur_to_usd', String(Math.round((now.EUR / (now.USD || 1)) * 1e6) / 1e6));
+    for (const c of F.CURRENCIES) if (c !== cur) { const say = (t) => String(Math.round((t[c] / (t[cur] || 1)) * 1e6) / 1e6) + ' ' + cur; D.logRate(null, '1 ' + c, say(asWas), say(now), req.user.name); }
+    if (!drafts) return;
+    move();
+    for (const e of db.prepare("SELECT e.* FROM expenses e JOIN shipments x ON x.id = e.shipment_id WHERE e.currency <> '' AND x.locked = 0 AND x.quote_status <> 'accepted'").all()) {
+      db.prepare('UPDATE expenses SET amount = ? WHERE id = ?').run(inBoardCurrency(e.amount_orig, e.currency, cur), e.id); n++;
+    }
+  });
+  res.flash(drafts ? 'Rates saved, and used on the drafts too. Finalized shipments keep theirs.' : 'Rates saved. They count for costs you add from now on.');
   res.redirect('/admin/spend');
 });
 // Paid or still to pay, switched with one press.
@@ -1363,7 +1412,7 @@ function clientRows() {
       active: mine.filter((x) => !F.isClosed(x.status)).length,
       delivered: mine.filter((x) => x.status === 'Delivered').length,
       spent: cash.spent, // what their watches cost us, the same figure as on their own page
-      paid: cash.paid, owed: cash.left, // money received, and what is still open, also where the price is not locked yet
+      paid: cash.paid, owed: cash.left, // money received, and what is still open, also where the price is a draft
       state: F.userState(u)
     };
   });
@@ -1401,13 +1450,14 @@ function readTerms(b) {
   }
   t.lim = num(b.t_lim) ?? null;
   if (wrong(t.lim)) return { bad: 'The value for big shipments has to be a number of 0 or more.' };
-  if ((t.lim === null) !== (t.high === null)) return { bad: 'For big shipments, type both the value it starts from and the rate.' };
+  if (t.lim !== null && t.high === null) return { bad: 'For big shipments, type the rate too, or leave the value empty.' };
+  if (t.high !== null && t.lim === null && !D.getSettings().big_limit_default) return { bad: 'For big shipments, type the value it starts from. There is no usual one in the settings.' };
   return { t };
 }
 r.post('/clients/:id/terms', admin, (req, res, next) => {
   const u = D.getUser(Number(req.params.id));
   if (!u || u.role !== 'client') return next();
-  const { t, bad } = readTerms(req.body), back = `/admin/clients/${u.id}#terms`;
+  const { t, bad } = readTerms(req.body), back = req.body.back === 'user' ? `/admin/users/${u.id}#terms` : `/admin/clients/${u.id}#terms`;
   if (bad) { res.flash(bad + ' Nothing was changed.', 'err'); return res.redirect(back); }
   const open = req.body.now === '1' ? D.openPrices(u.id) : [];
   D.tx(() => { D.saveTerms(u.id, t, req.user.name); for (const sh of open) D.applyTerms(sh.id, { only: u.id }); });
@@ -1459,7 +1509,7 @@ r.post('/shipments/:id/owner', admin, (req, res, next) => {
   if (!sh) return next();
   const back = `/admin/spend?open=${sh.id}#who`;
   const fail = (text) => { res.flash(text, 'err'); res.redirect(back); };
-  if (db.prepare('SELECT locked FROM shipments WHERE id = ?').get(sh.id).locked) return fail('This shipment is locked. Unlock it first, then move the watches.');
+  if (db.prepare('SELECT locked FROM shipments WHERE id = ?').get(sh.id).locked) return fail('The work on this shipment is finalized. Reopen it first, then move the watches.');
   const one = Number(req.body.watch) || 0, from = Number(req.body.from) || 0;
   if (!one && !from) return fail('Choose which watches to move.');
   const moving = D.watchesOf(sh.id).filter((w) => (one ? w.id === one : w.owner_id === from));
@@ -1492,8 +1542,8 @@ function costsByClient(ships) {
     p.count += o.watches.length;
   }
   for (const p of people.values()) {
-    p.spent = totals.spent.get(p.id) || 0; p.charged = totals.charged.get(p.id) || 0; p.profit = p.charged - p.spent;
-    p.owed = p.charged - (totals.paid.get(p.id) || 0); p.unpriced = p.ships.filter((x) => !x.billable).length;
+    p.spent = totals.spent.get(p.id) || 0; p.charged = totals.price.get(p.id) || 0; p.draft = totals.draft.get(p.id) || 0; p.profit = totals.made.get(p.id) || 0;
+    p.owed = p.charged - (totals.paid.get(p.id) || 0); p.unpriced = p.ships.filter((x) => x.price === null).length;
     p.find = [p.name, p.no, ...p.ships.flatMap((x) => [x.ship.shipment_no, ...x.watches.flatMap((w) => [w.watch_no, w.stock_no, w.brand === 'Other' ? '' : w.brand, w.watch, w.reference, w.serial])])].filter(Boolean).join(' ').toLowerCase();
   }
   return [...people.values()].sort((a, b) => b.spent - a.spent || a.name.localeCompare(b.name));
@@ -1584,12 +1634,12 @@ r.post('/spend/client/:uid/:id', admin, (req, res, next) => {
   for (const w of mine) {
     const has = (k) => req.body[k + w.id] !== undefined, n = (k) => num(req.body[k + w.id]);
     const value = has('value_') ? n('value_') : w.value, price = !fixed && has('price_') ? n('price_') : w.price;
-    const [rate, amount] = brokerOf(req.body, w, value);
+    const [rate, amount] = brokerOf(req.body, w);
     if ([value, price, rate, amount].some(wrong)) bad = true;
     if ((price ?? null) !== (w.price ?? null)) repriced = true;
     rows.push([value ?? null, price ?? null, rate ?? null, amount ?? null, w.id]);
   }
-  if (bad) { res.flash('Type numbers of 0 or more. Nothing was changed.', 'err'); return res.redirect(`${back}&edit=${sh.id}#ship-${sh.id}`); }
+  if (bad) { res.flash('Type amounts of 0 or more, and percentages from 0.01 to 1000. Nothing was changed.', 'err'); return res.redirect(`${back}&edit=${sh.id}#ship-${sh.id}`); }
   D.tx(() => {
     for (const row of rows) db.prepare('UPDATE watches SET value = ?, price = ?, commission_rate = ?, commission_fixed = ? WHERE id = ?').run(...row);
     if (!repriced) return;
@@ -1619,18 +1669,18 @@ r.get('/money', admin, (req, res) => {
   const monthOf = (x) => F.toLocalInput(x.collected_at).slice(0, 7), today = new Date(), months = [];
   for (let i = 11; i >= 0; i--) {
     const d = new Date(today.getFullYear(), today.getMonth() - i, 1), key = F.toLocalInput(d.toISOString()).slice(0, 7);
-    const on = board.filter((x) => monthOf(x) === key), priced = on.filter((x) => x.billable);
-    months.push({ key, name: d.toLocaleString('en-GB', { month: 'long', year: 'numeric' }), short: d.toLocaleString('en-GB', { month: 'short' }).slice(0, 3), ships: on.length, priced: priced.length,
-      charged: sum(priced, (x) => x.cost), spent: sum(on, (x) => x.spent), made: sum(priced, (x) => x.profit) });
+    const on = board.filter((x) => monthOf(x) === key), t = D.moneyTotals(on);
+    months.push({ key, name: d.toLocaleString('en-GB', { month: 'long', year: 'numeric' }), short: d.toLocaleString('en-GB', { month: 'short' }).slice(0, 3), ships: t.ships, priced: t.priced, drafts: t.drafts,
+      charged: t.price, spent: t.spent, made: t.made });
   }
   // The chart starts at the first month with a shipment in it, and never shows fewer than six.
   while (months.length > 6 && !months[0].ships) months.shift();
-  const over = (rows) => { const p = rows.filter((x) => x.billable); return { ships: rows.length, priced: p.length, made: sum(p, (x) => x.profit) }; };
-  const year = String(today.getFullYear()), quote = new Map(board.map((x) => [x.id, x]));
+  const over = D.moneyTotals;
+  const year = String(today.getFullYear());
   const clients = db.prepare("SELECT id, name, number FROM users WHERE role = 'client' ORDER BY name").all().filter((u) => parts.has(u.id)).map((u) => {
-    const mine = [...parts.get(u.id)], charged = totals.charged.get(u.id) || 0, spent = totals.spent.get(u.id) || 0;
-    return { ...u, own: u.id === ours, charged, spent, made: charged - spent, watches: sum(mine, ([, p]) => p.watches), ships: mine.length,
-      priced: mine.filter(([sid, p]) => F.isBillable({ ...quote.get(sid), cost: p.cost })).length };
+    const mine = [...parts.get(u.id)], charged = totals.price.get(u.id) || 0, spent = totals.spent.get(u.id) || 0;
+    return { ...u, own: u.id === ours, charged, draft: totals.draft.get(u.id) || 0, spent, made: totals.made.get(u.id) || 0, watches: sum(mine, ([, p]) => p.watches), ships: mine.length,
+      priced: mine.filter(([, p]) => p.cost !== null).length };
   }).sort((a, b) => !!b.charged - !!a.charged || (a.charged ? b.made - a.made : b.spent - a.spent));
   // What a watch costs to move, by where it goes. Each watch carries its own share of its shipment.
   const routes = new Map();
@@ -1639,7 +1689,7 @@ r.get('/money', admin, (req, res) => {
     for (const w of D.watchesOf(x.id)) {
       const from = s(x.origin) || 'No start yet', to = s(w.dest) || 'No place yet', k = (from + '>' + to).toLowerCase();
       const o = routes.get(k) || { from, to, watches: 0, total: 0, worth: 0, on: new Set() };
-      o.watches++; o.total += share.get(w.id) || 0; o.worth += w.admin_value ?? w.value ?? 0; o.on.add(x.id); routes.set(k, o);
+      o.watches++; o.total += share.get(w.id) || 0; o.worth += w.value ?? 0; o.on.add(x.id); routes.set(k, o);
     }
   }
   const ways = [...routes.values()].map((o) => ({ ...o, ships: o.on.size, each: o.total / o.watches, part: o.worth ? o.total / o.worth : null })).sort((a, b) => b.each - a.each);
@@ -1652,21 +1702,17 @@ r.get('/costs', admin, (req, res) => {
   const board = D.moneyBoard();
   const month = monthStart();
   const inMonth = (x) => new Date(x.collected_at) >= month;
-  const billable = board.filter((x) => x.billable);
-  const charged = sum(billable, (x) => x.cost);
-  const spent = sum(board, (x) => x.spent);
+  const t = D.moneyTotals(board), monthly = D.moneyTotals(board.filter(inMonth));
   const totals = D.clientTotals(), parts = D.partsByClient();
   const clients = db.prepare("SELECT * FROM users WHERE role = 'client' ORDER BY name").all().map((u) => {
-    const c = totals.charged.get(u.id) || 0, sp = totals.spent.get(u.id) || 0, pd = totals.paid.get(u.id) || 0;
-    return { ...u, charged: c, spent: sp, profit: c - sp, paid: pd, balance: c - pd, shipments: (parts.get(u.id) || new Map()).size };
+    const c = totals.price.get(u.id) || 0, sp = totals.spent.get(u.id) || 0, pd = totals.paid.get(u.id) || 0;
+    return { ...u, charged: c, draft: totals.draft.get(u.id) || 0, spent: sp, profit: totals.made.get(u.id) || 0, paid: pd, balance: Math.round((c - pd) * 100) / 100, shipments: (parts.get(u.id) || new Map()).size };
   }).filter((u) => u.shipments || u.charged || u.paid);
   const payments = db.prepare(`SELECT p.*, u.name AS client_name, u.number AS client_no, s.shipment_no
     FROM payments p JOIN users u ON u.id = p.client_id LEFT JOIN shipments s ON s.id = p.shipment_id
     ORDER BY p.received_at DESC, p.id DESC LIMIT 12`).all();
   const pick = Number(req.query.s) || null;
   const all = D.listShipments();
-  const monthBilled = billable.filter(inMonth);
-  const monthBilledSum = sum(monthBilled, (x) => x.cost);
   res.render('admin/costs', {
     title: 'Money', nav: 'costs', month: monthName(), pick,
     board: board.filter((x) => x.cost !== null || x.spent > 0).slice(0, 14), boardCount: board.filter((x) => x.cost !== null || x.spent > 0).length,
@@ -1675,12 +1721,8 @@ r.get('/costs', admin, (req, res) => {
     pendingQuotes: board.filter((x) => x.quote_status === F.QUOTE_SENT),
     labels: costLabels(), paid: D.paidByMonth(12), thisMonth: D.paidIn(new Date().toISOString().slice(0, 7)),
     kpi: {
-      charged, spent, profit: sum(billable, (x) => x.profit), priced: billable.length, ships: board.length, margin: charged > 0 ? sum(billable, (x) => x.profit) / charged : null,
-      monthBilled: monthBilledSum, monthCount: monthBilled.length,
-      spentMonth: sum(board.filter(inMonth), (x) => x.spent),
-      paid: sum(clients, (x) => x.paid), owed: sum(clients, (x) => Math.max(0, x.balance)),
-      avg: billable.length ? charged / billable.length : null,
-      walletSum: sum(monthBilled.filter((x) => x.paid_from === 'Wallet'), (x) => x.cost)
+      ...t, monthBilled: monthly.price, monthDraft: monthly.draft,
+      paid: sum(clients, (x) => x.paid), owed: sum(clients, (x) => Math.max(0, x.balance))
     },
     clientList: db.prepare("SELECT id, name, number FROM users WHERE role = 'client' ORDER BY name").all(),
     options: all.filter((x) => !F.isClosed(x.status) || x.cost === null || x.id === pick)
@@ -1702,12 +1744,12 @@ r.post('/cost', admin, (req, res) => {
   const sh = db.prepare('SELECT * FROM shipments WHERE id = ?').get(Number(req.body.shipment_id));
   const cost = num(req.body.cost);
   const back = s(req.body.back) === 'shipment' && sh ? `/admin/shipments/${sh.id}#money` : '/admin/costs';
-  if (!sh || cost === null || Number.isNaN(cost)) {
+  if (!sh || cost === null || wrong(cost)) {
     res.flash('Choose a shipment and enter a valid cost.', 'err');
     return res.redirect(back);
   }
   if (F.priceFixed(sh)) {
-    res.flash(`${sh.shipment_no} ${sh.locked ? 'is locked. Unlock it' : 'has a price the client already approved. Reopen it'} on the shipment to change it.`, 'err');
+    res.flash(F.FIXED(sh), 'err');
     return res.redirect(back);
   }
   // The quick rows send only the amount, so courier and AWB stay as they were unless given.
@@ -1772,15 +1814,27 @@ r.post('/clients/:id/discount', admin, (req, res, next) => {
   if (!part) return fail('Choose the shipment the discount is for.');
   if (part.cost === null) return fail(`${sh.shipment_no} has no price yet. Set the price first.`);
   const rest = s(req.body.rest) === '1';
-  if (!rest && (v === null || wrong(v) || v < 0)) return fail('Type how much you take off.');
-  const amount = Math.round((rest ? part.discount + Math.max(0, part.cost - (D.paidByShipment(u.id).get(sh.id) || 0)) : req.body.unit === 'percent' ? (part.gross * v) / 100 : v) * 100) / 100;
-  if (amount > part.gross + 0.004) return fail(`The price is ${F.money(part.gross, cur)}. A discount cannot be more than that.`);
+  const share = !rest && req.body.unit === 'percent' && v !== 0;
+  if (!rest && (v === null || wrong(v))) return fail('Type how much you take off.');
+  if (share && !(v >= 0.01 && v <= 100)) return fail('A discount goes from 0.01% to 100%.');
+  // On one of their watches instead of on the whole shipment.
+  const single = !rest && Number(req.body.watch_id) ? part.mine.find((w) => w.id === Number(req.body.watch_id)) : null;
+  if (!rest && Number(req.body.watch_id) && !single) return fail('That watch is not theirs on this shipment.');
+  if (single && (single.price === null || single.price === undefined)) return fail('That watch has no price of its own. Give the discount on the whole shipment.');
+  const amount = Math.round((rest ? part.discount + Math.max(0, part.cost - (D.paidByShipment(u.id).get(sh.id) || 0)) : share ? ((single ? single.price : part.gross) * v) / 100 : v) * 100) / 100, top = single ? single.price : part.gross;
+  if (amount > top + 0.004) return fail(`The price is ${F.money(top, cur)}. A discount cannot be more than that.`);
   // More than the discount in their terms needs a reason.
-  const own = D.termsOf(u), most = own.off ? F.termAmount(own.off, own.off_kind, part.gross) : null;
+  const own = D.termsOf(u), most = own.off ? F.termAmount(own.off, own.off_kind, part.gross) : null, note = s(req.body.note).slice(0, 120);
   if (!rest && most !== null && amount > most + 0.004 && !s(req.body.note)) return fail(`Their discount is ${F.sayRate(own.off, own.off_kind, cur, ['', ''])}, ${F.money(most, cur)} here. To give more, type why.`);
-  D.setDiscount(u.id, sh.id, amount, rest ? 'The last of the bill let go' : s(req.body.note).slice(0, 120), req.user.name);
+  // Below what it cost us only with a reason, as on Work finalized. What it comes to is tried first and taken back when it needs one.
+  const put = () => (single ? D.setWatchDiscount(single.id, share ? v : amount, share ? 'pct' : 'fix', note, req.user.name) : D.setDiscount(u.id, sh.id, amount, rest ? 'The last of the bill let go' : note, req.user.name, share ? v : null));
+  if (s(req.body.all) === '1') for (const w of part.mine) D.setWatchDiscount(w.id, 0, 'fix', '', req.user.name);
+  let low = 0;
+  try { D.tx(() => { put(); const m = D.shipmentMoney(sh.id, { expenses: true }); if (amount > 0 && !rest && note.length < 3 && m.profit < 0 && (!single || amount > 0)) { low = -m.profit; throw new Error('low'); } }); } catch (e) { if (!low) throw e; }
+  if (low) return fail(`With this discount the shipment pays ${F.money(low, cur)} less than it cost you. To give it, type why.`);
   const now = D.partOf(getShipment({ params: { id: sh.id } }), u.id), cash = D.clientMoney(u.id), old = Bills.forShipment(sh.id).some((o) => o.client.id === u.id && o.old);
-  res.flash((amount > 0 ? `${F.money(amount, cur)} off ${sh.shipment_no}. ` : `No discount on ${sh.shipment_no} any more. `) + `${u.name} pays ${F.money(now.cost, cur)} for it. `
+  const kept = D.discountOn(u.id, sh.id);
+  res.flash((amount > 0 ? `${F.money(amount, cur)} off ${single ? single.watch_no : sh.shipment_no}. ` + (Math.abs(kept - amount) > 0.004 ? `Only the largest discount counts: ${F.money(kept, cur)}. ` : '') : `No discount on ${sh.shipment_no} any more. `) + `${u.name} pays ${F.money(now.cost, cur)} for it. `
     + (cash.left > 0 ? `${F.money(cash.left, cur)} is left to pay.` : 'Nothing is left to pay.') + (old ? ' Their invoice still has the old price: make a new one under Payments.' : ''));
   res.redirect(back + '#money');
 });
@@ -1811,12 +1865,16 @@ r.post('/quotation', admin, (req, res) => {
   const fields = { quote_base: 'base fee', quote_per_watch: 'fee per watch', quote_pct: 'percentage', quote_min: 'minimum' };
   for (const key of Object.keys(fields)) {
     const v = num(req.body[key]);
-    if (Number.isNaN(v)) {
-      res.flash(`The ${fields[key]} has to be a number.`, 'err');
+    // 0 or empty switches a part off; a percentage goes from 0.01 to 1000.
+    if (wrong(v) || (key === 'quote_pct' && v && Number.isNaN(readPct(v)))) {
+      res.flash(key === 'quote_pct' ? 'The percentage goes from 0.01 to 1000. Leave it empty for none.' : `The ${fields[key]} has to be 0 or more.`, 'err');
       return res.redirect('/admin/quotation');
     }
-    D.setSetting(key, v === null ? 0 : v);
   }
+  const before = D.getSettings();
+  const say = (x) => { const q = F.quoteRates(x), m = (n) => F.money(n, res.locals.cur); return `${m(q.base)} + ${m(q.per)} a watch + ${q.pct}% of the value, at least ${m(q.min)}`; };
+  for (const key of Object.keys(fields)) D.setSetting(key, num(req.body[key]) ?? 0);
+  D.logRate(null, 'Price list', say(before), say(D.getSettings()), req.user.name);
   D.setSetting('quote_note', s(req.body.quote_note).slice(0, 400));
   const set = D.getSettings();
   res.flash(F.quotesOn(set)
@@ -1884,9 +1942,9 @@ r.get('/reports', editor, (req, res) => {
     kpi: {
       avg: timed.length ? F.dur(avgOf(timed.map((x) => x.took))) : '—', deliveredCount: timed.length, fastest,
       longest: open.slice().sort((a, b) => b.open - a.open)[0], total: rows.length,
-      billed: sum(rows.filter(F.isBillable), (x) => x.cost), holds: rows.filter((x) => held.has(x.id)).length
+      money: D.moneyTotals(D.moneyBoard().filter((x) => ids.has(x.id))), holds: rows.filter((x) => held.has(x.id)).length
     },
-    couriers: Object.entries(byCourier).map(([name, c]) => ({ name, n: c.n, avg: avgOf(c.took), holds: c.holds, cost: avgOf(c.costs) })).sort((a, b) => b.n - a.n),
+    couriers: Object.entries(byCourier).map(([name, c]) => ({ name, n: c.n, avg: avgOf(c.took), holds: c.holds, cost: avgOf(c.costs), priced: c.costs.length })).sort((a, b) => b.n - a.n),
     slowest: open.sort((a, b) => b.stuck - a.stuck).slice(0, 3)
   });
 });
@@ -1934,7 +1992,7 @@ function usersView(req, res, extra = {}, status = 200) {
     title: 'Team and settings', nav: 'users', role, q, rows, counts, sessions, currentSession: req.sessionId,
     online: new Set(sessions.filter((x) => A.isOnline(x.last_seen)).map((x) => x.user_id)).size,
     mail: { set: Mail.isSet(), on: Mail.isOn(), from: process.env.MAIL_FROM || '', last: db.prepare('SELECT m.*, u.name FROM mails m LEFT JOIN users u ON u.id = m.user_id ORDER BY m.id DESC LIMIT 8').all() },
-    copies: Backup.list(), taken: (() => { try { return JSON.parse(D.getSettings().backup_taken); } catch { return null; } })(),
+    copies: Backup.list(), rateLog: D.rateLog(), draftCount: D.draftShips().length, taken: (() => { try { return JSON.parse(D.getSettings().backup_taken); } catch { return null; } })(),
     numbering: D.numbering(), error: null, v: { role: s(req.query.add) }, ...extra
   });
 }
@@ -1956,7 +2014,7 @@ function userView(res, id, extra = {}, status = 200) {
   const u = D.getUser(id);
   const topups = u.role === 'client' ? db.prepare('SELECT * FROM topups WHERE client_id = ? ORDER BY id DESC').all(u.id) : [];
   res.status(status).render('admin/user_edit', {
-    title: u.name, nav: u.role === 'client' ? 'clients' : 'users', u, topups, wallet: u.role === 'client' ? D.wallet(u.id) : null,
+    title: u.name, nav: u.role === 'client' ? 'clients' : 'users', u, topups, terms: u.role === 'client' ? D.termsOf(u) : null, wallet: u.role === 'client' ? D.wallet(u.id) : null,
     shipments: u.role === 'client' ? D.realNumbers(D.clientShipments(u).slice(0, 8)) : [],
     sessions: A.activeSessions().filter((x) => x.user_id === u.id), temp: null, error: null, ...extra
   });
@@ -2056,19 +2114,37 @@ r.post('/settings', admin, (req, res) => {
   D.setSetting('sender_address', s(req.body.sender_address).slice(0, 400));
   if (req.body.bill_note !== undefined) D.setSetting('bill_note', s(req.body.bill_note).slice(0, 600));
   if (req.body.receiving_address !== undefined) D.setSetting('receiving_address', s(req.body.receiving_address).slice(0, 400));
-  const fxEur = num(req.body.fx_eur_to_usd);
-  if (fxEur !== null && fxEur > 0) D.setSetting('fx_eur_to_usd', String(fxEur));
-  const usualSmall = num(req.body.commission_small_default);
-  if (req.body.commission_small_default !== undefined && !wrong(usualSmall)) D.setSetting('commission_small_default', usualSmall === null ? '' : String(usualSmall));
-  const usualMarkup = num(req.body.markup_default);
-  if (req.body.markup_default !== undefined && !wrong(usualMarkup) && !(usualMarkup > 100)) D.setSetting('markup_default', usualMarkup === null ? '' : String(usualMarkup));
-  const usual = slideRate(req.body.commission_rate_default_pct), was = Number(D.getSettings().commission_rate_default);
-  if (usual !== null && !Number.isNaN(usual) && usual !== was) {
-    // The new percentage is for shipments made from now on: the ones that followed the old one keep it. A shipment with
-    // a commission typed as a cost of its own has no automatic one, and stays that way.
-    db.prepare("UPDATE shipments SET commission_rate = ? WHERE commission_rate IS NULL AND NOT EXISTS (SELECT 1 FROM expenses e WHERE e.shipment_id = shipments.id AND e.kind = 'Commission' AND e.category <> 'ignored')").run(was);
-    D.setSetting('commission_rate_default', String(usual));
-  }
+  const fxEur = num(req.body.fx_eur_to_usd), cur = D.getSettings().currency, was = D.getSettings(), drafts = req.body.rates_now === '1', bad = [];
+  D.tx(() => {
+    if (fxEur !== null && fxEur > 0 && fxEur !== Number(was.fx_eur_to_usd)) { const move = D.pinRates(); D.setSetting('fx_eur_to_usd', String(fxEur)); if (drafts) move(); D.logRate(null, '1 EUR', was.fx_eur_to_usd, String(fxEur), req.user.name); }
+    if (req.body.markup_default !== undefined) {
+      const kind = req.body.markup_kind_default === 'fix' ? 'fix' : 'pct', v = (kind === 'fix' ? num : readPct)(req.body.markup_default), say = (x) => (x.markup_default === '' ? 'Not set' : 'Our cost + ' + F.sayRate(Number(x.markup_default), x.markup_kind_default, cur));
+      if (wrong(v)) bad.push('what clients pay on top');
+      else {
+        D.setSetting('markup_default', v === null ? '' : String(v)); D.setSetting('markup_kind_default', kind);
+        D.logRate(null, 'Clients pay on top', say(was), say(D.getSettings()), req.user.name);
+        if (drafts && v !== null) for (const x of D.draftShips()) if (x.markup !== null) { db.prepare('UPDATE shipments SET markup = ?, markup_kind = ? WHERE id = ?').run(v, kind, x.id); D.reprice(x.id); }
+      }
+    }
+    if (req.body.big_limit_default !== undefined) {
+      const v = num(req.body.big_limit_default), say = (x) => (x === '' ? 'Not set' : F.money(Number(x), cur));
+      if (wrong(v)) bad.push('the value a big shipment starts from'); else { D.setSetting('big_limit_default', v === null ? '' : String(v)); D.logRate(null, 'A big shipment starts from', say(was.big_limit_default), say(D.getSettings().big_limit_default), req.user.name); }
+    }
+    const bk = brokerForm(req.body);
+    if (bk === null) bad.push('what the broker gets');
+    if (bk) {
+      const text = (x) => F.brokerText(F.brokerUsual(x), cur), put = (k, v) => D.setSetting(k, v === null ? '' : String(v)), rate = bk.big === null ? bk.rate : Number(was.commission_rate_default);
+      // The new rates are for shipments made from now on: the ones that followed the old percentage keep it. A shipment with
+      // a commission typed as a cost of its own has no automatic one, and stays that way.
+      const auto = "NOT EXISTS (SELECT 1 FROM expenses e WHERE e.shipment_id = shipments.id AND e.kind = 'Commission' AND e.category <> 'ignored')";
+      if (rate !== Number(was.commission_rate_default)) db.prepare(`UPDATE shipments SET commission_rate = ? WHERE commission_rate IS NULL AND ${auto}`).run(Number(was.commission_rate_default));
+      put('commission_rate_default', rate); put('commission_small_default', bk.small); put('commission_small_rate_default', bk.small_rate); put('commission_big_default', bk.big); put('broker_line', bk.line);
+      D.logRate(null, 'Broker', text(was), text(D.getSettings()), req.user.name);
+      // A shipment set to no broker stays without one.
+      if (drafts) for (const x of D.draftShips()) if (!(x.commission_rate === 0 && !x.commission_big) && db.prepare(`SELECT 1 FROM shipments WHERE id = ? AND ${auto}`).get(x.id)) { D.setBroker(x.id, { ...bk, rate }); D.reprice(x.id); }
+    }
+  });
+  if (bad.length) { res.flash(`Not saved: ${bad.join(', ')}. An amount has to be 0 or more, a percentage from 0.01 to 1000. The rest is saved.`, 'err'); return res.redirect('/admin/users#settings'); }
   res.flash('Settings saved. New prefixes apply to numbers issued from now on.');
   res.redirect('/admin/users#settings');
 });

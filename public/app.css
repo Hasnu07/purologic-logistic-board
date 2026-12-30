@@ -765,8 +765,13 @@ dialog.drawer{position:fixed;inset:0 0 0 auto;margin:0;width:min(420px,100vw);he
   dialog.drawer{padding-top:calc(24px + env(safe-area-inset-top))}.drawer-x{top:calc(10px + env(safe-area-inset-top))}
 }
 
-/* ---- lock, clients of a shipment, and the business in short on Home ---- */
-.lockbar{display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:18px 20px;scroll-margin-top:90px}.lockbar form{margin:0}
+/* ---- work finalized, clients of a shipment, and the business in short on Home ---- */
+.final{display:flex;flex-direction:column;gap:14px;padding:18px 20px;scroll-margin-top:90px}.final form{margin:0;align-items:flex-end}.final-top{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+.final-sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px 18px;margin:0}.final-sum dt{font-size:13.5px;color:var(--muted)}.final-sum dd{margin:2px 0 0;font-weight:650;font-size:18px;overflow-wrap:anywhere}
+.final-warn{margin:0;padding:0 0 0 18px;font-size:14.5px;color:var(--amber-ink)}.final-warn li{margin:3px 0}.chip.dr{margin-left:4px;font-size:12px;padding:2px 8px;vertical-align:2px;font-weight:600;letter-spacing:0}
+.unit{display:flex;gap:6px}.unit .in:first-child{flex:1 1 60px;min-width:0}.unit select.in{flex:0 0 auto;width:auto}.bks{align-items:end}
+.wfigs{flex:1 1 100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 14px;font-weight:500}.wfigs>span{min-width:0}.wfigs small{display:block;font-size:12.5px;color:var(--muted)}.wfigs b{font-size:15px;overflow-wrap:anywhere}
+.wdiff{padding:8px 10px;margin:0 -10px;border-radius:10px;background:var(--amber-soft)}.wdiff .wf-d b{color:var(--amber-ink)}.wtot{display:flex;flex-direction:column;gap:10px;padding:16px 18px}@media(max-width:620px){.wfigs{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .people-top{gap:12px}.find-sm{flex:0 1 280px;padding:0 12px;gap:8px}.find-sm input[type=search]{height:44px}
 .people-w{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:4px}.people-w a{font-size:14px;color:var(--muted);text-decoration:underline;text-underline-offset:3px;padding:4px 0;overflow-wrap:anywhere}.people-w a:hover{color:var(--ink)}
 .people-total{display:flex;align-items:center;gap:14px;padding:14px 18px;border-radius:var(--r2);background:var(--teal-soft2);font-size:17px}.people-total span{flex:1;font-weight:620}.people-total small{display:block;font-size:13.5px;font-weight:500;color:var(--muted)}.people-total b{font-size:20px}
@@ -812,7 +817,7 @@ html:not(.js) .js-only{display:none}
 #deliver-all form{padding:18px 20px 20px}
 
 /* ---- one client's money, our cost beside theirs ---- */
-.cm-figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.cm-figs>div{padding:16px 18px;border-radius:14px;border:1px solid var(--line);background:var(--c-soft,var(--tint));min-width:0}.cm-figs span,.cm-figs small{display:block;color:var(--muted);font-size:14px}.cm-figs b{display:block;font-size:28px;line-height:1.2;letter-spacing:-.025em;margin:4px 0;color:var(--c-ink,var(--ink));overflow-wrap:anywhere}.cm-figs small{font-size:13.5px}
+.cm-figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.cm-figs>div{padding:16px 18px;border-radius:14px;border:1px solid var(--line);background:var(--c-soft,var(--tint));min-width:0}.cm-figs span,.cm-figs small{display:block;color:var(--muted);font-size:14px}.cm-figs b{display:block;font-size:clamp(19px,1.75vw,28px);line-height:1.2;letter-spacing:-.025em;margin:4px 0;color:var(--c-ink,var(--ink));overflow-wrap:anywhere}.cm-figs small{font-size:13.5px}
 .cm>.bar{margin-top:0}.cm-do{box-shadow:none}.cm-do>summary{padding:14px 18px}.cm-do .fold-body{padding:18px}
 .figs{grid-template-columns:repeat(4,minmax(0,1fr))}.figs small{display:block;font-size:13.5px;margin-top:2px}
 .pay-s th{width:14%!important}.pay-s th:nth-child(1){width:30%!important}.pay-b th{width:15%!important}.pay-b th:nth-child(1){width:40%!important}.both>h2{padding:8px 12px 6px}

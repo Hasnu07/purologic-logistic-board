@@ -330,6 +330,21 @@
     });
   });
 
+  // ---- a cost being typed: what it comes to, as an amount and as a part of the value, and what is left of the price ----
+  $$('form[data-cost]').forEach(function (f) {
+    var d = f.dataset, show = f.querySelector('[data-cost-show]'), n = function (x) { return cash(Math.round(x * 100) / 100, d.cost); };
+    var draw = function () {
+      var v = Number(f.elements.amount.value), unit = f.elements.currency.value, value = Number(d.value), known = f.elements.amount.value !== '' && (unit === '%' || unit === d.cost);
+      f.elements.amount.min = unit === '%' ? 0.01 : 0; f.elements.amount.max = unit === '%' ? 1000 : ''; show.hidden = !known; if (!known) { f.removeAttribute('data-confirm'); return; }
+      var add = unit === '%' ? value * v / 100 : v, text = unit === '%' ? v + '% of ' + n(value) + ' = ' + n(add) + '.' : value ? n(add) + ' is ' + (add / value * 100).toFixed(2) + '% of the value.' : '';
+      text += ' Actual cost then ' + n(Number(d.total) + add) + '.';
+      if (d.profit !== '') { var left = Number(d.profit) - add; text += (left < 0 ? ' You then lose ' : ' Profit then ') + n(Math.abs(left)) + (Number(d.pays) > 0 ? ', ' + Math.round(left / Number(d.pays) * 100) + '% margin' : '') + '.'; }
+      show.textContent = text.trim();
+      if (value && add > value * 0.1) { f.setAttribute('data-confirm', 'This cost is more than 10% of what the watches are worth. Is that right?'); f.setAttribute('data-yes', 'Yes, save it'); } else f.removeAttribute('data-confirm');
+    };
+    f.addEventListener('input', draw); f.addEventListener('change', draw);
+  });
+
   // ---- a payment being typed: what is left after it ----
   $$('input[data-left]').forEach(function (i) {
     var note = i.form.querySelector('[data-left-note]');
@@ -417,45 +432,57 @@
     if (e.target.type === 'range' && e.target.parentNode.className === 'slide') e.target.parentNode.querySelector('output').textContent = Number(e.target.value) + '%';
   });
 
-  // ---- the broker's pay: a fixed amount under the line, a slider from it, for the shipment and for a watch that differs ----
+  // ---- the broker's pay: an amount or a percentage, under and from the limit, for the shipment and for a watch that differs ----
   document.querySelectorAll('form[data-broker]').forEach(function (f) {
-    var line = Number(f.dataset.line), all = f.querySelector('[data-bk-rate]'), small = f.querySelector('[data-bk-small]'), none = f.querySelector('[data-bk-none]'), box = f.closest('section');
-    var total = box && box.querySelector('[data-broker-total]'), note = f.querySelector('[data-broker-note]'), every = f.querySelector('[data-broker-all]'), moved = false;
-    var cents = function (n) { return Math.round((n + 1e-9) * 100) / 100; };
-    var rows = [].map.call(f.querySelectorAll('.broker-r'), function (r) {
-      var q = function (k) { return r.querySelector(k); };
-      return { worth: q('[name^=value_]'), still: Number(r.dataset.worth) || 0, mode: q('[name^=mode_]'), rate: q('[name^=rate_]'), fixed: q('[name^=fixed_]'), small: q('.bk-small'), big: q('.bk-big'), out: q('.bk-big output'), amount: q('[data-bk-amount]'), same: q('[data-broker-same]'), was: null };
-    }).filter(function (r) { return r.mode; });
+    var d = f.dataset, none = f.querySelector('[data-bk-none]'), section = f.closest('section'), total = section && section.querySelector('[data-broker-total]'), note = f.querySelector('[data-broker-note]'), every = f.querySelector('[data-broker-all]'), say = f.querySelector('[data-bk-say]');
+    var cur = d.broker, cents = function (n) { return Math.round((n + 1e-9) * 100) / 100; }, kept = d.box ? JSON.parse(d.box) : null;
+    var box = function (k) { if (kept) return kept[k]; var el = f.querySelector('[data-bk=' + k + ']'); return el ? el.value : ''; };
+    var rows = [].map.call(f.querySelectorAll('.broker-r'), function (r) { return { r: r, own: r.querySelector('[name^=own_]'), unit: r.querySelector('[name^=unit_]'), value: r.querySelector('[name^=value_]'), out: r.querySelector('[data-bk-amount]'), same: r.querySelector('[data-broker-same]') }; }).filter(function (x) { return x.own; });
     var draw = function (touched) {
-      // Until the shipment's slider is moved, the shipment keeps the rate it has, also one the slider cannot show.
-      var rate = moved && all ? Number(all.value) : Number(f.dataset.all), usual = small ? small.value : f.dataset.small, sum = 0;
-      rows.forEach(function (r) {
-        var worth = r.worth ? Number(r.worth.value) || 0 : r.still, big = worth >= line;
-        if (r.was !== null && r.was !== big) r.mode.value = 'same'; // over the line the other way of paying starts fresh
-        r.was = big; r.small.hidden = big; r.big.hidden = !big; r.fixed.disabled = big; r.rate.disabled = !big;
-        var same = r.mode.value === 'same';
-        if (same) { r.rate.value = rate; r.fixed.value = ''; }
-        r.fixed.placeholder = usual === '' ? 'Amount' : usual;
-        r.out.textContent = (same ? rate : Number(r.rate.value)) + '%';
-        var pay = big ? worth * (same ? rate : Number(r.rate.value)) / 100 : r.fixed.value !== '' ? Number(r.fixed.value) : usual !== '' ? Number(usual) : worth * rate / 100;
-        pay = cents(pay || 0); sum += pay; r.same.hidden = same;
-        if (r.amount && touched) r.amount.textContent = cash(pay, f.dataset.broker);
+      var sum = 0, first = '', limit = Number(box('line')) || 40000;
+      rows.forEach(function (x) {
+        var worth = Number(x.value ? x.value.value : x.r.dataset.worth) || 0, big = worth >= limit, v = big ? box('big') : box('small'), unit = big ? box('bigUnit') : box('smallUnit');
+        if (!big && v === '') { v = box('big'); unit = box('bigUnit'); }
+        x.own.placeholder = v === '' ? 'Same' : 'Same: ' + (unit === 'pct' ? v + '%' : cash(Number(v), cur)); if (x.own.value === '') x.unit.value = unit === 'pct' ? 'pct' : 'fix'; x.same.hidden = x.own.value === '';
+        if (x.own.value !== '') { v = x.own.value; unit = x.unit.value; }
+        var pay = cents(unit === 'pct' ? worth * Number(v) / 100 : Number(v)); sum += pay;
+        if (!first && unit === 'pct' && worth) first = v + '% of ' + cash(worth, cur) + ' = ' + cash(pay, cur) + '. ';
+        if (x.out && touched) x.out.textContent = cash(pay, cur);
       });
-      if (none) { var off = none.checked; f.querySelector('[data-bk-on]').hidden = off; if (every) every.hidden = off; if (off) sum = 0; }
-      if (touched && total) total.textContent = cash(cents(sum), f.dataset.broker);
-      if (touched && note) note.textContent = 'Not saved yet';
+      if (none) { f.querySelector('[data-bk-on]').hidden = none.checked; f.querySelectorAll('[data-bk-on] input').forEach(function (i) { i.disabled = none.checked; }); if (every) every.hidden = none.checked; if (none.checked) sum = 0; }
+      sum = cents(sum); if (!touched) return;
+      if (total) total.textContent = cash(sum, cur); if (note) note.textContent = 'Not saved yet';
+      if (say) { var left = Number(d.profit) - (sum - Number(d.was)); say.hidden = false; say.textContent = first + 'The broker gets ' + cash(sum, cur) + ' in all.' + (d.profit === '' ? '' : (left < 0 ? ' You then lose ' : ' Profit then ') + cash(Math.abs(cents(left)), cur) + '.'); }
+      if (Number(d.value) && sum > Number(d.value) * 0.1) { f.setAttribute('data-confirm', 'The broker then gets more than 10% of what the watches are worth. Is that right?'); f.setAttribute('data-yes', 'Yes, save it'); } else f.removeAttribute('data-confirm');
     };
-    if (all) all.addEventListener('input', function () { moved = true; draw(true); });
-    if (small) small.addEventListener('input', function () { draw(true); });
-    if (none) none.addEventListener('change', function () { if (!none.checked && !Number(f.dataset.all)) { moved = true; all.parentNode.querySelector('output').textContent = Number(all.value) + '%'; } draw(true); });
-    rows.forEach(function (r) {
-      if (r.worth) r.worth.addEventListener('input', function () { draw(true); });
-      r.rate.addEventListener('input', function () { r.mode.value = 'own'; draw(true); });
-      r.fixed.addEventListener('input', function () { r.mode.value = r.fixed.value === '' ? 'same' : 'own'; draw(true); });
-      r.same.addEventListener('click', function () { r.mode.value = 'same'; r.fixed.value = ''; draw(true); });
-    });
-    if (every) every.addEventListener('click', function () { rows.forEach(function (r) { r.mode.value = 'same'; }); draw(true); });
+    f.addEventListener('input', function () { draw(true); }); f.addEventListener('change', function () { draw(true); });
+    rows.forEach(function (x) { x.same.addEventListener('click', function () { x.own.value = ''; draw(true); }); });
+    if (every) every.addEventListener('click', function () { rows.forEach(function (x) { x.own.value = ''; }); draw(true); });
     draw(false);
+  });
+
+  // ---- what the client pays on top of our cost, worked out while typing ----
+  $$('form[data-markup]').forEach(function (f) {
+    var d = f.dataset, say = f.querySelector('[data-markup-say]'), draw = function () {
+      var v = f.elements.markup.value, fix = f.elements.unit.value === 'fix', value = Number(d.value), n = function (x) { return cash(Math.round(x * 100) / 100, d.markup); };
+      say.hidden = v === ''; if (v === '') return;
+      var add = fix ? Number(v) * Number(d.count) : value * Number(v) / 100;
+      say.textContent = (fix ? n(Number(v)) + ' x ' + d.count : v + '% of ' + n(value)) + ' = ' + n(add) + '. The client pays ' + n(Number(d.cost) + add) + ', profit ' + n(add) + ', before a discount.';
+      if (value && add > value * 0.1) { f.setAttribute('data-confirm', 'That is more than 10% of what the watches are worth. Is that right?'); f.setAttribute('data-yes', 'Yes, use it'); } else f.removeAttribute('data-confirm');
+    };
+    f.addEventListener('input', draw); f.addEventListener('change', draw); draw();
+  });
+
+  // ---- a discount being typed: the price before it, what comes off, what is left and what we make ----
+  $$('form[data-discount]').forEach(function (f) {
+    var cur = f.dataset.discount, e = f.elements, say = f.querySelector('[data-discount-say]'), n = function (x) { return cash(Math.round(x * 100) / 100, cur); };
+    var draw = function () {
+      var o = e.shipment_id.selectedOptions[0];
+      if (e.watch_id) [].forEach.call(e.watch_id.options, function (w) { w.hidden = w.disabled = !!w.value && w.dataset.ship !== o.value; if (w.disabled && w.selected) e.watch_id.value = ''; });
+      var w = e.watch_id && e.watch_id.value ? e.watch_id.selectedOptions[0] : null, full = Number(o.dataset.price), v = Number(e.value.value), off = Math.min(full, e.unit.value === 'percent' ? Number((w || o).dataset.price) * v / 100 : v), left = full - off - Number(o.dataset.cost);
+      say.hidden = !v; say.textContent = 'Price ' + n(full) + ', discount ' + n(off) + ', they pay ' + n(full - off) + '. ' + (left < 0 ? 'Below our cost: you lose ' + n(-left) + ', so type why.' : 'Profit ' + n(left) + '.');
+    };
+    f.addEventListener('input', draw); f.addEventListener('change', draw); draw();
   });
 
   // ---- what we made on a shipment, worked out while typing what the client pays ----
@@ -473,7 +500,7 @@
       var made = Math.round((pays - Number(f.dataset.spent)) * 100) / 100, lost = any && made < 0, text = any ? cash(Math.abs(made), cur) : '—';
       at('').textContent = any ? text : 'No price yet'; at('').className = 't-big nowrap ' + (!any ? 'made-none' : lost ? 'made-lost' : 'made-won');
       at('-title').textContent = lost ? 'You lost on this shipment' : 'You made on this shipment'; at('-word').textContent = lost ? 'You lost' : 'You made';
-      at('-pays').textContent = any ? cash(Math.round(pays * 100) / 100, cur) : '—'; at('-eq').textContent = text; at('-note').textContent = 'Not saved yet';
+      at('-pays').textContent = any ? cash(Math.round(pays * 100) / 100, cur) : '—'; at('-eq').textContent = text; at('-note').textContent = !any ? 'Not saved yet' : lost ? 'Below cost by ' + cash(Math.abs(made), cur) + '. You will be asked why when you finalize the work.' : pays > 0 ? Math.round(made / pays * 100) + '% margin, not saved yet' : 'Not saved yet';
     });
   });
 
