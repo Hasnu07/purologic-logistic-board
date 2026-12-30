@@ -267,7 +267,7 @@ r.get('/', (req, res) => {
   const latest = db.prepare('SELECT e.status, e.location, e.created_at, s.id AS sid, s.shipment_no FROM events e JOIN shipments s ON s.id = e.shipment_id ORDER BY e.created_at DESC, e.id DESC LIMIT 6').all()
     .map((e) => { const d = daysSince(e.created_at); return { ...e, when: d === 0 ? 'today ' + F.fmtTime(e.created_at) : d === 1 ? 'yesterday' : F.fmtDay(e.created_at) }; });
   res.render('admin/dashboard', {
-    title: 'Home', nav: 'overview', todo: req.user.role === 'courier' ? [] : todoList(open, all, requests, boss), rows: open.slice(0, 6), openCount: open.length, places, purse, latest, stages, costly,
+    title: 'Home', nav: 'overview', todo: req.user.role === 'courier' ? [] : todoList(open, all, requests, boss), rows: open.slice().sort((a, b) => b.id - a.id).slice(0, 6), openCount: open.length, places, purse, latest, stages, costly,
     care: { n: sum(care, (p) => p.n), worth: sum(care, (p) => p.worth) }, locations: deliveryPlaces(watches).filter((l) => l.toDeliver).slice(0, 6).map((l) => {
       const seen = new Set();
       return { ...l, pics: watches.filter((w) => !F.isClosed(w.status) && placeKey(w) === l.key).map((w) => thumbs.get(w.watch_row_id)).filter((p) => p && !seen.has(p.id) && seen.add(p.id)) };
@@ -321,8 +321,9 @@ function withNames(rows) {
 r.get('/shipments', (req, res) => {
   const f = filterShipments(req.query);
   const text = (x, y) => String(x || '').localeCompare(String(y || ''), undefined, { numeric: true, sensitivity: 'base' });
+  // Newest is the one added last, so the highest number stands on top whatever date its watches came in.
   const SORTS = {
-    newest: (a, b) => b.collected_at.localeCompare(a.collected_at) || b.id - a.id, oldest: (a, b) => a.collected_at.localeCompare(b.collected_at) || a.id - b.id,
+    newest: (a, b) => b.id - a.id, oldest: (a, b) => a.id - b.id,
     number: (a, b) => text(a.shipment_no, b.shipment_no), client: (a, b) => text(a.client_name, b.client_name), watches: (a, b) => b.watch_count - a.watch_count
   };
   const sort = Object.hasOwn(SORTS, s(req.query.sort)) ? s(req.query.sort) : 'newest';
@@ -334,7 +335,7 @@ r.get('/shipments', (req, res) => {
   if (req.user.role === 'admin') for (const x of f.rows) { x.actual = D.shipmentCosts(x.id).total; x.made = x.cost === null ? null : x.cost - x.actual; }
   if (req.user.role === 'courier') for (const x of f.rows) x.pay = '';
   const watchRows = f.tab === 'watches' ? f.tabs.watches : [], thumbs = watchPictures(watchRows), boss = req.user.role === 'admin';
-  const WSORTS = { newest: () => 0, oldest: (a, b) => a.collected_at.localeCompare(b.collected_at), number: SORTS.number, client: SORTS.client, watches: () => 0 };
+  const WSORTS = { newest: SORTS.newest, oldest: SORTS.oldest, number: SORTS.number, client: SORTS.client, watches: () => 0 };
   watchRows.sort(WSORTS[sort]);
   for (const w of watchRows) { w.pic = thumbs.get(w.watch_row_id) || null; w.actual = boss ? D.shipmentCosts(w.id).byWatch.get(w.watch_row_id) || 0 : null; }
   const all = D.listShipments();
@@ -1407,6 +1408,7 @@ r.get('/clients/:id', admin, (req, res, next) => {
   for (const w of watches) { const own = photos.filter((p) => p.watch_id === w.id && !p.accessory); w.thumb = own.find((p) => p.label !== F.CATALOGUE_TAG) || own[0] || null; }
   for (const x of ships) { const seen = new Set(); x.pics = watches.filter((w) => w.sid === x.id && w.thumb && !seen.has(w.thumb.id) && seen.add(w.thumb.id)).map((w) => w.thumb); }
   const account = D.accountFor(u.id, ships), said = tellAll(u, D.clientShipments(u), siteOf(req));
+  ships.sort((a, b) => b.id - a.id); // newest on top
   const tab = ['shipments', 'watches', 'files', 'money'].includes(req.query.tab) ? req.query.tab : 'shipments';
   res.render('admin/client', { title: u.name, nav: 'clients', u, bills: tab === 'money' ? ships.flatMap((x) => Bills.forShipment(x.id).filter((o) => o.client.id === u.id).map((o) => ({ ...o, sid: x.id, no: x.shipment_no }))) : [], tell: said ? tell(u, said) : null, tab, ships, watches, docs, photos, account, wallet: D.wallet(u.id),
     active: ships.filter((x) => !F.isClosed(x.status)).length, moving: watches.filter((w) => !F.isClosed(w.status)).length, spent: sum(ships, (x) => x.spent), shared: ships.some((x) => !x.part.whole) });

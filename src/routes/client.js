@@ -89,7 +89,7 @@ r.get('/', (req, res) => {
 
 r.get('/shipments', (req, res) => {
   const q = s(req.query.q);
-  const rows = D.withClientPictures(q ? D.clientShipments(req.user, { q }).map(D.asShown) : req.ships);
+  const rows = D.withClientPictures(q ? D.clientShipments(req.user, { q }).map(D.asShown) : req.ships).slice().sort((a, b) => b.id - a.id);
   const tabs = { active: rows.filter((x) => !F.isClosed(x.status)), delivered: rows.filter((x) => F.isClosed(x.status)), all: rows };
   const tab = tabs[req.query.tab] ? req.query.tab : 'active';
   res.render('client/shipments', {
