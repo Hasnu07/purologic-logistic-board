@@ -349,6 +349,20 @@ const { BROKER_LINE } = require('./calc');
 // How many watches still wait for the fixed amount we pay the broker (wants what D.shipmentCosts returns).
 const brokerWaiting = ({ calc, clients }) => (calc.commission_small !== null || (!calc.commission_rate && !calc.watch_commissions) ? 0
   : clients.flatMap((c) => c.watches).filter((w) => w.price_usd < BROKER_LINE && w.commission_fixed === null).length);
+// ---- a client's terms (see TERM_COLS in db.js) ----
+const plainNum = (v) => String(Math.round(v * 1e4) / 1e4);
+// What a rate comes to: a percentage of `of`, or the amount itself.
+const termAmount = (v, kind, of) => (kind === 'fix' ? v : Math.round(of * v) / 100);
+// The rate that counts for watches worth `value` together. Exactly on the limit counts as above. Null: not set, prices are typed.
+function termRate(t, value) {
+  const above = t.lim !== null && value >= t.lim && t.high !== null;
+  return above ? { rate: t.high, kind: t.high_kind, above } : t.low !== null ? { rate: t.low, kind: t.low_kind, above: false } : null;
+}
+const sayRate = (v, kind, cur, tail = ['of the value', 'a watch']) => (kind === 'fix' ? money(v, cur) + ' ' + tail[1] : plainNum(v) + '% ' + tail[0]).trim();
+function termsText(t, cur) {
+  const big = t.high !== null && t.lim !== null ? `${sayRate(t.high, t.high_kind, cur)} from ${money(t.lim, cur)} up` : '';
+  return [t.low !== null ? 'Our cost + ' + sayRate(t.low, t.low_kind, cur) + (big ? ', ' + big : '') : big ? 'Our cost + ' + big : '', t.off ? sayRate(t.off, t.off_kind, cur, ['discount', 'discount']) : ''].filter(Boolean).join(', ');
+}
 // The broker's pay on a shipment in a few words (wants the calculation and the currency).
 const brokerText = (calc, cur) => {
   const p = pct(calc.commission_rate) + '% of ', line = money(BROKER_LINE, cur);
@@ -375,7 +389,7 @@ module.exports = {
   STATUSES, ALL_STATUSES, LEGACY_STATUSES, CLOSED, isClosed, chipClass, toneClass, stageTone, STEP_TONES, placeTone, placeIcon, areaTone, areaIcon, areaBadge, journey, clientLine, kindTone, kindIcon, isMoving, needsAttention, avClass, fmtDay, stepOf, NEXT_STATUS,
   ACCEPTED, RECEIVED, INSPECTING, PACKING, IN_ROUTE, DELIVERED, seesInspection, isAwaiting, fmtReceived, OLD_RECEIVED, INSPECTION_TAG, say, STEPS, stepIndex, AWAIT_CONF, CONFIRMED, DECLINED, accState,
   STEP, needsApproval, QUOTE_NONE, QUOTE_SENT, QUOTE_OK, QUOTE_NO, QUOTE_LABEL, quoteLabel, quoteChip, isBillable, PAY, payOf, sayPaid, chipPaid, priceHeld, priceFixed, heldBeforeLocks, CLIENT_DOCS, docForClient, STAGES, stageOf, courierNote, clientNote, sayYou, sayShared, EXPENSE_KINDS, EXPENSE_KINDS_ALL, DOC_TYPES, PROOF, stops, PAY_METHODS,
-  BROKER_LINE, brokerText, brokerWaiting, quoteRates, quoteFor, quotesOn,
+  termAmount, termRate, sayRate, termsText, BROKER_LINE, brokerText, brokerWaiting, quoteRates, quoteFor, quotesOn,
   STD_ACCESSORIES, BRANDS, BRAND_ACCESSORIES, accessoriesFor, CONDITIONS, PAID_FROM, COURIERS, CURRENCIES, ROLE_LABEL, NO_LOGIN, noLogin, userState,
   money, fmtDate, fmtTime, fmtDT, toLocalInput, dur, fileSize, initials, route, icon, code39
 };

@@ -40,6 +40,7 @@
     <span class="person-top"><span class="<%= avClass(u.id) %> av-lg"><%= initials(u.name) %></span><span class="grow"><span class="b" style="display:block"><%= u.name %></span><span class="small muted"><%= u.number %><%= u.city ? ', ' + u.city : '' %></span></span></span>
     <dl class="person-m"><div><dt>They pay</dt><dd><%= u.cash.priced ? money(u.cash.price, cur) : 'No price yet' %></dd></div><div class="right-t"><dt>They paid</dt><dd><%= money(u.paid, cur) %></dd></div>
       <div><dt>Our cost</dt><dd><%= money(u.spent, cur) %></dd></div><div class="right-t"><dt><%= u.cash.made < 0 ? 'We lose' : 'We make' %></dt><dd class="<%= !u.cash.priced ? '' : u.cash.made < 0 ? 'made-lost' : 'made-won' %>"><%= u.cash.priced ? money(Math.abs(u.cash.made), cur) : '—' %></dd></div></dl>
+    <% const deal = termsText({ low: u.t_low, low_kind: u.t_low_kind, high: u.t_high, high_kind: u.t_high_kind, lim: u.t_lim, off: u.t_off, off_kind: u.t_off_kind }, cur); if (deal) { %><span class="small muted"><%= deal %></span><% } %>
     <span class="row between small"><span class="muted"><%= u.active %> open, <%= u.delivered %> delivered</span><% if (u.owed > 0) { %><span class="chip c-amber"><%= money(u.owed, cur) %> left to pay</span><% } else if (u.cash.priced && u.cash.price > 0) { %><span class="chip c-green">Paid</span><% } %></span>
     <span class="row between small" style="margin-top:auto"><span class="status-line"><i class="dot <%= u.state === 'Suspended' ? 'dot-coral' : u.state === 'Invited' ? 'dot-amber' : u.state === 'No sign-in' ? 'dot-off' : '' %>"></i><%= STATE[u.state] || u.state %></span><% if (u.wallet.available < 0) { %><span class="chip chip-coral">Wallet low</span><% } %></span>
   </a>
@@ -47,10 +48,11 @@
 </div>
 <% } %>
 
-<form id="add" class="tile addclient" method="post" action="/admin/clients">
+<form id="add" data-terms class="tile addclient" method="post" action="/admin/clients">
   <h2 style="flex:1 1 100%">Add a client</h2>
   <div class="grow" style="flex:1 1 220px"><label class="lb" for="c-name">Name</label><input id="c-name" name="name" class="in" maxlength="80" required autocomplete="off"></div>
   <div class="addclient-city"><label class="lb" for="c-city">City or country, optional</label><input id="c-city" name="city" class="in" maxlength="60" autocomplete="off"></div>
+  <details class="movewho" style="flex:1 1 100%"><summary><span class="fold-arrow"><%- icon('down', 16, 2.4) %></span>Their terms, optional: what you add and their discount</summary><div style="margin-top:12px"><%- include('../partials/terms', { t: {}, id: 'new', last: null }) %></div></details>
   <button class="btn btn-dark">Add client</button>
   <p class="hint">The name is enough: they get their number and can be put on watches at once. To let them sign in, add their email later, or <a class="b" href="/admin/users?add=client#invite">add a client with a sign-in now</a>.</p>
 </form>

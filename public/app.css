@@ -822,3 +822,8 @@ html:not(.js) .js-only{display:none}
 /* the two forms open from their buttons; without scripts they stay in view, folded */
 @media(scripting:enabled){.cm-do:not([open]){display:none}}
 @media(max-width:760px){.cm-sum{flex-direction:column;align-items:stretch;gap:8px}.cm-sum>div{display:flex;justify-content:space-between;align-items:baseline}.cm-sum i{display:none}}
+/* ---- a client's terms ---- */
+.tm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.tm-card{margin:0;min-width:0;padding:16px 18px 18px;border:1px solid var(--line);border-radius:14px;background:var(--tint);display:flex;flex-direction:column;gap:12px}.tm-card legend{float:left;padding:0;font-weight:620;font-size:16px}
+.tm{min-width:0}.tm-in{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}.tm-in .in{width:112px;flex:none}.tm-of{font-size:14px;color:var(--muted)}.tm .seg input:checked+span{background:var(--blue-soft);box-shadow:inset 0 0 0 1.5px var(--blue);color:var(--blue-ink)}
+.tm-slide{display:block;width:100%;height:40px;margin:4px 0 -8px;accent-color:var(--blue);cursor:pointer;touch-action:pan-y}.tm-slide[hidden],.tm-show[hidden]{display:none}.tm-show{margin:0;display:block;font-weight:600}.tm-now{display:flex;gap:10px;align-items:flex-start;cursor:pointer}.tm-now input{width:20px;height:20px;margin:2px 0 0;flex:none;accent-color:var(--green)}
+@media(max-width:900px){.tm-grid{grid-template-columns:minmax(0,1fr)}}

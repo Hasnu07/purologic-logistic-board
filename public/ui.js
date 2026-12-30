@@ -339,6 +339,25 @@
     });
   });
 
+  // ---- a client's terms: the slider and the box say the same, and the line below works out an example ----
+  $$('form[data-terms]').forEach(function (f) {
+    var show = f.querySelector('[data-terms-show]'), d = show.dataset, cur = d.termsShow, el = function (n) { return f.elements['t_' + n]; };
+    var of = function (n) { return { v: el(n).value === '' ? null : Number(el(n).value), fix: el(n + '_kind').value === 'fix' }; };
+    var say = function (r, tail) { return r.fix ? cash(r.v, cur) + tail : r.v + '%'; };
+    var draw = function () {
+      $$('[data-rate]', f).forEach(function (b) { var fix = of(b.dataset.rate).fix, t = b.querySelector('.tm-of'), sl = b.querySelector('.tm-slide'); t.textContent = fix ? t.dataset.fix : t.dataset.pct; sl.hidden = fix; if (!fix && document.activeElement !== sl) sl.value = el(b.dataset.rate).value || 0; });
+      var value = Number(d.value), cost = Number(d.cost), low = of('low'), high = of('high'), off = of('off'), lim = el('lim').value;
+      var r = lim !== '' && value >= Number(lim) && high.v !== null ? high : low, big = [low, high].some(function (x) { return x.v > 10 && !x.fix; });
+      if (big) { f.setAttribute('data-confirm', 'More than 10% of what the watches are worth. Is that right?'); f.setAttribute('data-yes', 'Yes, save it'); } else f.removeAttribute('data-confirm');
+      show.hidden = r.v === null && off.v === null; if (show.hidden) return;
+      var add = r.v === null ? 0 : r.fix ? r.v * Number(d.count) : value * r.v / 100, full = cost + add, less = off.v === null ? 0 : Math.min(full, off.fix ? off.v : full * off.v / 100), n = function (x) { return cash(Math.round(x * 100) / 100, cur); };
+      if (r.v === null) { show.textContent = 'You type the price. ' + (off.fix ? n(off.v) : off.v + '%') + ' comes off it.'; return; }
+      show.textContent = (d.no ? 'On ' + d.no + ': our cost ' + n(cost) + ' + ' : 'For example: ') + (r.fix ? n(r.v) + ' x ' + d.count + (d.count === '1' ? ' watch' : ' watches') : say(r, '') + ' of ' + n(value)) + ' = ' + n(full) + (less ? ', less ' + n(less) + ' discount = ' + n(full - less) : '') + '. We ' + (add - less < 0 ? 'lose ' : 'make ') + n(Math.abs(add - less)) + '.';
+    };
+    f.addEventListener('input', function (e) { if (e.target.className === 'tm-slide') { el(e.target.parentNode.dataset.rate).value = Number(e.target.value) || ''; } draw(); });
+    f.addEventListener('change', draw); draw();
+  });
+
   // ---- a WhatsApp message: what is typed goes into the link ----
   $$('[data-tell]').forEach(function (t) {
     var a = t.parentNode.querySelector('.btn-wa');

@@ -15,6 +15,15 @@
 <% if (locals.tell) { %><%- include('../partials/tell', { tells: [tell] }) %><% } %>
 
 <%- include('../partials/clientmoney', { u, cash, ships, first }) %>
+<% const deal = termsText(terms, cur), newest = [...ships].sort((a, b) => b.id - a.id)[0], valued = newest && newest.part.mine.reduce((a, w) => a + (w.value || 0), 0); %>
+<details class="fold" id="terms" <%= deal ? '' : 'open' %>><summary><span class="fold-arrow"><%- icon('down', 18, 2.4) %></span><span class="grow">Their terms<span class="small muted" style="display:block;font-weight:500;margin-top:3px"><%= deal || 'Not set yet: you type the prices yourself' %></span></span></summary>
+  <form class="fold-body stack" method="post" action="/admin/clients/<%= u.id %>/terms" data-terms>
+    <%- include('../partials/terms', { t: terms, id: 'tm', last: newest ? { no: newest.shipment_no, value: valued, count: newest.part.mine.length, cost: newest.spent } : null }) %>
+    <% if (openPrices.length) { %><label class="ck tm-now"><input type="checkbox" name="now" value="1"><span>Use it on <%= openPrices.length === 1 ? openPrices[0].shipment_no : openPrices.map((x) => x.shipment_no).join(', ') %> as well<span class="small muted" style="display:block"><%= openPrices.length === 1 ? 'Its price is not final yet.' : 'Their prices are not final yet.' %> Prices you typed for <%= first %> are replaced.</span></span></label><% } %>
+    <div class="row"><button class="btn btn-dark">Save the terms</button><span class="small muted">New shipments follow them. Final prices never change.</span></div>
+    <% if (termsLog.length) { %><details class="movewho"><summary><span class="fold-arrow"><%- icon('down', 16, 2.4) %></span>Earlier changes</summary><div><% termsLog.forEach((x) => { %><div class="charge-line"><span class="grow"><b><%= x.became || 'No terms' %></b><span class="small muted" style="display:block"><%= fmtDT(x.created_at) %>, <%= x.by_name %>. Before: <%= x.was || 'no terms' %></span></span></div><% }) %></div></details><% } %>
+  </form>
+</details>
 
 <nav class="tabs" aria-label="<%= u.name %>">
   <% [['shipments', 'Shipments', ships.length], ['watches', 'Watches', watches.length], ['cost', 'Our cost and theirs', 0], ['files', 'Files', files], ['money', 'Payments', account.payments.length]].forEach(([key, name, n]) => { %>

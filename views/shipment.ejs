@@ -184,6 +184,7 @@
 <% if (isAdmin) { %>
 <% const wrow = (w) => ({ name: [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' '), sub: [w.watch_no, people.length > 1 ? w.owner_name : ''].filter(Boolean).join(', '), href: '#watch-' + w.id, worth: w.value ?? w.admin_value, ours: costs.byWatch.get(w.id) || 0, theirs: w.price }); %>
 <%- include('partials/bothcosts', { title: 'Our cost and their cost', lines: watches.map(wrow), extra: focus ? focus.extra : bill.extra, extraLabel: bill.extraLabel, discount: focus ? focus.discount : bill.discount, ours: focus ? focus.spent : costs.total, theirs: focus ? focus.price : bill.hasPrice ? bill.charged : null }) %>
+<% terms.filter((x) => x.rate || (x.t && x.t.off) || x.waiting).forEach((x) => { %><div class="note note-plain"><div class="grow"><span class="t"><a href="/admin/clients/<%= x.id %>#terms"><%= x.name %></a><%= x.rate ? ': our cost + ' + sayRate(x.rate.rate, x.rate.kind, cur) : '' %></span><div class="s"><%= [x.rate ? 'Value ' + money(x.value, cur) + (x.t.lim !== null && x.t.high !== null ? (x.rate.above ? ', from ' : ', under ') + money(x.t.lim, cur) + (x.rate.above ? ' up' : '') : '') : '', x.t && x.t.off ? 'Discount ' + sayRate(x.t.off, x.t.off_kind, cur, ['', '']) : '', x.waiting ? 'Has terms, but the prices here are typed' : '', x.rate && x.rate.kind === 'pct' && x.noValue ? x.noValue + (x.noValue === 1 ? ' watch has' : ' watches have') + ' no value, so nothing is added for ' + (x.noValue === 1 ? 'it' : 'them') : ''].filter(Boolean).join('. ') %>.</div></div></div><% }) %>
 <div class="row"><% (focus ? [focus] : people).forEach((c) => { %><a class="btn btn-sm" href="/admin/clients/<%= c.id %>#discount"><%- icon('tag', 14, 2.2) %>Give <%= c.name %> a discount</a><% }) %><% if (focus) { %><a class="btn btn-sm" href="/admin/shipments/<%= sh.id %>#price">Change the price</a><a class="btn btn-sm" href="/admin/spend?open=<%= sh.id %>">All costs of <%= sh.shipment_no %></a><% } %></div>
 <% } %>
 <% if (isAdmin && !focus) { %>
@@ -222,6 +223,7 @@
     <% if (sh.markup !== null) { %><button class="linkish small" name="off" value="1" formnovalidate>Type the prices myself</button><% } %>
   </form>
 
+  <% if (terms.some((x) => x.waiting)) { %><form class="note note-plain row between" method="post" action="/admin/shipments/<%= sh.id %>/terms" data-confirm="Work the prices out from each client&rsquo;s own terms? Prices you typed for them are replaced." data-yes="Yes, use their terms"><div class="grow" style="flex:1 1 220px"><span class="t">Use each client&rsquo;s own terms</span><div class="s">For <%= terms.filter((x) => x.waiting).map((x) => x.name).join(', ') %>.</div></div><button class="btn">Use them</button></form><% } %>
   <%- include('partials/usual', { usual }) %>
   <form class="stack" method="post" action="/admin/shipments/<%= sh.id %>/price" style="gap:14px" data-sum="<%= cur %>" data-off="<%= bill.discount %>">
     <% watches.forEach((w) => { %>

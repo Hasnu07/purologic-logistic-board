@@ -274,6 +274,23 @@ addColumn('shipments', 'quote_mailed', "TEXT NOT NULL DEFAULT ''");
 addColumn('users', 'lang', "TEXT NOT NULL DEFAULT ''");
 addColumn('users', 'mail_ok', 'INTEGER NOT NULL DEFAULT 1');
 addColumn('users', 'digest', 'INTEGER NOT NULL DEFAULT 0');
+// A client's terms: what we add to our cost (`low`, and `high` when their watches on one shipment are worth `lim` or more) and
+// the discount they get (`off`). Each is a percentage ('pct') or an amount ('fix'); empty is not set. A shipment keeps a copy
+// (shipment_terms), so a change on the client does not touch the shipments they already have.
+const TERM_COLS = ['low', 'low_kind', 'high', 'high_kind', 'lim', 'off', 'off_kind'];
+for (const c of TERM_COLS) addColumn('users', 't_' + c, c.endsWith('_kind') ? "TEXT NOT NULL DEFAULT 'pct'" : 'REAL');
+db.exec(`CREATE TABLE IF NOT EXISTS shipment_terms (
+  shipment_id INTEGER NOT NULL REFERENCES shipments(id) ON DELETE CASCADE,
+  client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  low REAL, low_kind TEXT NOT NULL DEFAULT 'pct', high REAL, high_kind TEXT NOT NULL DEFAULT 'pct', lim REAL,
+  off REAL, off_kind TEXT NOT NULL DEFAULT 'pct',
+  PRIMARY KEY (shipment_id, client_id)
+);
+CREATE TABLE IF NOT EXISTS terms_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  client_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  was TEXT NOT NULL DEFAULT '', became TEXT NOT NULL DEFAULT '', by_name TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
+);`);
 db.exec(`CREATE TABLE IF NOT EXISTS mails (
   id INTEGER PRIMARY KEY,
   user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -834,6 +851,10 @@ function settleOwners(shipmentId, { was = null, keepAddress = false } = {}) {
     });
     // A discount goes with a client, so whose watches these are changes what is charged.
     if (db.prepare('SELECT 1 FROM discounts WHERE shipment_id = ?').get(sh.id)) syncShipmentCost(sh.id);
+    // A client who joins a shipment that is priced by its clients' terms brings their own.
+    if (db.prepare('SELECT 1 FROM shipment_terms WHERE shipment_id = ?').get(sh.id)) {
+      for (const cid of new Set(owners)) if (!termRows().get(cid + ':' + sh.id)) applyTerms(sh.id, { only: cid });
+    }
     const before = was || sh.client_id;
     return main === before ? { moved: false } : handOver(sh.id, before, main, { keepAddress });
   });
@@ -888,7 +909,11 @@ function giveWatches(shipmentId, watchIds, clientId) {
 //   weight  the part of what the shipment cost us that falls on their watches: by value, or equally when values are missing.
 // `sh` needs client_id, cost and price_extra; each watch needs owner_id, price, value and admin_value.
 //   gross, discount   the price before a discount, and what was taken off it. `cost` is always what is left to charge.
-let discountCache = { at: '', by: new Map() };
+let discountCache = { at: '', by: new Map() }, termCache = { at: '', by: new Map() };
+function termRows() {
+  if (termCache.at !== stamp()) termCache = { at: stamp(), by: new Map(db.prepare('SELECT * FROM shipment_terms').all().map((t) => [t.client_id + ':' + t.shipment_id, t])) };
+  return termCache.by;
+}
 function discounts() {
   if (discountCache.at !== stamp()) discountCache = { at: stamp(), by: new Map(db.prepare('SELECT * FROM discounts').all().map((d) => [d.client_id + ':' + d.shipment_id, d])) };
   return discountCache.by;
@@ -921,22 +946,26 @@ function shares(sh, ws) {
   }
   return takeOff(sh, out);
 }
-// The discount a client got on this shipment, never more than their price.
+// The discount a client got on this shipment: the one given on it, otherwise the one from their terms. Never more than their price.
 function takeOff(sh, out) {
   for (const [cid, p] of out) {
-    const d = discounts().get(cid + ':' + sh.id), full = p.price === null && p.extra === null ? null : (p.price || 0) + (p.extra || 0);
+    const given = discounts().get(cid + ':' + sh.id), t = termRows().get(cid + ':' + sh.id), full = p.price === null && p.extra === null ? null : (p.price || 0) + (p.extra || 0);
+    const d = given || (t && t.off ? { amount: F.termAmount(t.off, t.off_kind, full || 0), note: '' } : null);
     p.gross = d ? full : p.cost; p.discount = d && full !== null ? Math.min(d.amount, full) : 0; p.discount_note = d ? d.note : '';
     if (p.discount) p.cost = C.round2(full - p.discount);
   }
   return out;
 }
+// A price from before prices had lines is written down as the line for the whole box, so there is something to take a discount off.
+const priceLine = (shipmentId) => db.prepare(`UPDATE shipments SET price_extra = cost WHERE id = ? AND price_extra IS NULL AND cost IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM watches w WHERE w.shipment_id = shipments.id AND w.price IS NOT NULL)`).run(shipmentId);
 // Gives a client a discount on one shipment, or takes it away again (0). It also works on a locked or approved price: it only ever makes it lower.
 function setDiscount(clientId, shipmentId, amount, note, byName) {
   return tx(() => {
-    // A price from before prices had lines is written down as the line for the whole box first, so there is something to take it off.
-    db.prepare(`UPDATE shipments SET price_extra = cost WHERE id = ? AND price_extra IS NULL AND cost IS NOT NULL
-      AND NOT EXISTS (SELECT 1 FROM watches w WHERE w.shipment_id = shipments.id AND w.price IS NOT NULL)`).run(shipmentId);
-    if (amount > 0) db.prepare(`INSERT INTO discounts(client_id, shipment_id, amount, note, by_name, created_at) VALUES(?,?,?,?,?,?)
+    priceLine(shipmentId);
+    // Taken back to nothing: also the discount from their terms stays off this shipment.
+    const agreed = termRows().get(clientId + ':' + shipmentId);
+    if (amount > 0 || (agreed && agreed.off)) db.prepare(`INSERT INTO discounts(client_id, shipment_id, amount, note, by_name, created_at) VALUES(?,?,?,?,?,?)
       ON CONFLICT(client_id, shipment_id) DO UPDATE SET amount = excluded.amount, note = excluded.note, by_name = excluded.by_name, created_at = excluded.created_at`).run(clientId, shipmentId, amount, note, byName, now());
     else db.prepare('DELETE FROM discounts WHERE client_id = ? AND shipment_id = ?').run(clientId, shipmentId);
     syncShipmentCost(shipmentId);
@@ -1332,15 +1361,72 @@ function syncShipmentCost(shipmentId) {
 }
 
 // ---- cost plus a percentage, and the lock ----
-// Where a shipment has a percentage, each client price is what the watch costs us plus that share of its value. It follows the costs until
+// The terms of the client himself, and those on a shipment that has a copy.
+const termsOf = (u) => Object.fromEntries(TERM_COLS.map((c) => [c, u['t_' + c]]));
+const hasRate = (t) => t.low !== null || t.high !== null;
+const priceOpen = (sh) => !!sh && !F.priceFixed(sh);
+// Puts the clients' terms as they are now on a shipment whose price is still open: of all its clients, or of `only` one. `rates` false takes the
+// discount alone, for a shipment whose price was typed. A percentage the shipment had for everybody stays for the clients without a rate.
+function applyTerms(shipmentId, { only = null, rates = true } = {}) {
+  return tx(() => {
+    const sh = db.prepare('SELECT * FROM shipments WHERE id = ?').get(shipmentId);
+    if (!priceOpen(sh)) return false;
+    const people = [...new Set(watchesOf(sh.id).map((w) => w.owner_id))].map(getUser).filter(Boolean).map((u) => ({ id: u.id, t: termsOf(u) }));
+    const theirs = people.filter((p) => !only || p.id === only), own = rates && theirs.some((p) => hasRate(p.t));
+    const rows = own && sh.markup !== null ? people : theirs;
+    for (const { id, t } of rows) {
+      const mine = theirs.some((p) => p.id === id), old = termRows().get(id + ':' + sh.id), row = mine ? { ...t } : old ? { ...old } : { ...t, off: null, low: null, high: null, lim: null };
+      if (!own || !hasRate(t) || !mine) Object.assign(row, { low: own && sh.markup !== null ? sh.markup : null, low_kind: 'pct', high: null, lim: null });
+      if (!hasRate(row) && !row.off) { if (mine) db.prepare('DELETE FROM shipment_terms WHERE shipment_id = ? AND client_id = ?').run(sh.id, id); continue; }
+      db.prepare(`INSERT OR REPLACE INTO shipment_terms(shipment_id, client_id, ${TERM_COLS.join(', ')}) VALUES(?,?,${TERM_COLS.map(() => '?').join(',')})`).run(sh.id, id, ...TERM_COLS.map((c) => row[c]));
+    }
+    if (own) db.prepare('UPDATE shipments SET markup = NULL WHERE id = ?').run(sh.id);
+    // One flat price for the whole box gives way to the prices worked out here.
+    const flat = own && theirs.some((p) => p.id === sh.client_id && hasRate(p.t)) && !watchesOf(sh.id).some((w) => w.price !== null);
+    if (flat) db.prepare("UPDATE shipments SET price_extra = NULL, price_extra_label = '', cost = NULL WHERE id = ?").run(sh.id); else priceLine(sh.id);
+    reprice(sh.id); syncShipmentCost(sh.id);
+    return true;
+  });
+}
+// A price typed by hand: from now on that client's prices on it are typed. Without a client: everybody's. Their discount stays.
+function typePrices(shipmentId, clientIds = null) {
+  db.prepare('UPDATE shipments SET markup = NULL WHERE id = ?').run(shipmentId);
+  const ids = clientIds || db.prepare('SELECT client_id id FROM shipment_terms WHERE shipment_id = ?').all(shipmentId).map((x) => x.id);
+  for (const id of ids) db.prepare('UPDATE shipment_terms SET low = NULL, high = NULL, lim = NULL WHERE shipment_id = ? AND client_id = ?').run(shipmentId, id);
+}
+// Why the price is what it is, client by client: their terms on this shipment, and whether they have terms that are not used here.
+function termsOn(shipmentId) {
+  const ws = watchesOf(shipmentId), by = new Map();
+  for (const w of ws) by.set(w.owner_id, [...(by.get(w.owner_id) || []), w]);
+  return [...by].map(([id, mine]) => {
+    const t = termRows().get(id + ':' + shipmentId) || null, value = mine.reduce((a, w) => a + (w.value || 0), 0), u = getUser(id);
+    return { id, name: mine[0].owner_name, value, rate: t ? F.termRate(t, value) : null, t, noValue: mine.filter((w) => !w.value).length, waiting: !!u && hasRate(termsOf(u)) && !(t && hasRate(t)) };
+  });
+}
+// The shipments of a client that would follow new terms: the price is still open.
+const openPrices = (clientId, parts = null) => [...((parts || partsByClient()).get(clientId) || new Map()).keys()].map((id) => db.prepare('SELECT id, shipment_no, locked, quote_status FROM shipments WHERE id = ?').get(id)).filter(priceOpen);
+function saveTerms(clientId, t, byName) {
+  return tx(() => {
+    const cur = getSettings().currency, was = F.termsText(termsOf(getUser(clientId)), cur), became = F.termsText(t, cur);
+    db.prepare(`UPDATE users SET ${TERM_COLS.map((c) => 't_' + c + ' = ?').join(', ')} WHERE id = ?`).run(...TERM_COLS.map((c) => t[c]), clientId);
+    if (was !== became) db.prepare('INSERT INTO terms_log(client_id, was, became, by_name, created_at) VALUES(?,?,?,?,?)').run(clientId, was, became, byName, now());
+  });
+}
+const termsLog = (clientId) => db.prepare('SELECT * FROM terms_log WHERE client_id = ? ORDER BY id DESC LIMIT 10').all(clientId);
+
+// Where a shipment has a percentage, or its clients have terms, each client price is what the watch costs us plus that share of its value. It follows the costs until
 // the shipment is locked or the client has agreed to the price; after that it stands still. Never run at a start of the server.
 function reprice(shipmentId = null) {
-  const rows = db.prepare(`SELECT id, markup FROM shipments WHERE markup IS NOT NULL AND locked = 0 AND quote_status <> 'accepted' ${shipmentId ? 'AND id = ?' : ''}`).all(...(shipmentId ? [shipmentId] : []));
+  const rows = db.prepare(`SELECT id, markup FROM shipments WHERE (markup IS NOT NULL OR id IN (SELECT shipment_id FROM shipment_terms WHERE low IS NOT NULL OR high IS NOT NULL)) AND locked = 0 AND quote_status <> 'accepted' ${shipmentId ? 'AND id = ?' : ''}`).all(...(shipmentId ? [shipmentId] : []));
   for (const sh of rows) {
     const costs = shipmentCosts(sh.id), next = [];
-    for (const c of costs.clients) for (const w of c.watches) {
-      const price = C.round2((costs.byWatch.get(w.id) || 0) + ((w.value || 0) * sh.markup) / 100);
-      if ((price || null) !== (w.price ?? null)) next.push([price || null, w.id]);
+    for (const c of costs.clients) {
+      const t = termRows().get(c.id + ':' + sh.id), rate = sh.markup !== null ? { rate: sh.markup, kind: 'pct' } : t ? F.termRate(t, c.watches.reduce((a, w) => a + (w.value || 0), 0)) : null;
+      if (!rate) continue;
+      for (const w of c.watches) {
+        const price = C.round2((costs.byWatch.get(w.id) || 0) + (rate.kind === 'fix' ? rate.rate : ((w.value || 0) * rate.rate) / 100));
+        if ((price || null) !== (w.price ?? null)) next.push([price || null, w.id]);
+      }
     }
     if (!next.length) continue;
     tx(() => { for (const x of next) db.prepare('UPDATE watches SET price = ? WHERE id = ?').run(...x); syncShipmentCost(sh.id); });
@@ -1606,7 +1692,7 @@ function wallet(clientId, everyPart = null) {
 module.exports = {
   db, tx, now, DATA_DIR, UPLOADS,
   getSettings, setSetting, DEFAULTS, nextNumber, numbering,
-  createUser, getUser, userCount, addClientByName, clientsNamed, ownClient, settleOwners, giveWatches, partsByClient, shares, partOf, partRow, asShown, clientShipments, realNumbers, clientNo, clientNumbers, reprice, lock, unlock, whoseWatches, paidByShipment, setDiscount, clientMoney, payStates, clientsOn, withClientPictures, asOwn,
+  createUser, getUser, userCount, addClientByName, clientsNamed, ownClient, settleOwners, giveWatches, partsByClient, shares, partOf, partRow, asShown, clientShipments, realNumbers, clientNo, clientNumbers, reprice, lock, unlock, whoseWatches, paidByShipment, setDiscount, termsOf, applyTerms, typePrices, termsOn, openPrices, saveTerms, termsLog, clientMoney, payStates, clientsOn, withClientPictures, asOwn,
   createShipment, addEvent, undoLastEvent, listShipments, listWatches, openRequests, requestsFor, getRequest, shipmentDetail, wallet,
   saveShipmentWatches, syncShipmentWatches, watchesOf, parseAcc, label, EMPTY_WATCH,
   clientSees, chargesOf, expensesOf, legsOf, saveLeg, deleteLeg, invoicesOf, saveInvoice, deleteInvoice, shipmentCalc, shipmentCosts, syncShipmentCost, shipmentMoney, accountFor, breakdownFor, clientTotals, moneyBoard, usualFor, paidByMonth, paidIn

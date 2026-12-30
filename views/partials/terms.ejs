@@ -1,0 +1,23 @@
+<%
+  // The fields of a client's terms (wants t from D.termsOf, id for the labels, last: their newest shipment { no, value, count, cost } or null). Admins only.
+  const box = (v) => (v === null || v === undefined ? '' : v);
+  const rate = (name, label, kind, v, of, amount, max) => { %>
+  <div class="tm" data-rate="<%= name %>">
+    <div class="tm-in"><span class="seg" role="group" aria-label="<%= label %>, percent or amount"><% [['pct', '%', 'percent'], ['fix', SYMBOL, 'a fixed amount']].forEach(([k, sign, say]) => { %><label><input type="radio" name="t_<%= name %>_kind" value="<%= k %>" aria-label="<%= label %>: <%= say %>" <%= (kind || 'pct') === k ? 'checked' : '' %>><span><%= sign %></span></label><% }) %></span>
+      <input class="in" name="t_<%= name %>" type="number" min="0" step="any" inputmode="decimal" value="<%= box(v) %>" placeholder="Not set" aria-label="<%= label %>"><span class="tm-of" data-pct="<%= of %>" data-fix="<%= amount %>"><%= kind === 'fix' ? amount : of %></span></div>
+    <input class="tm-slide" type="range" min="0" max="<%= max %>" step="<%= max > 10 ? 1 : 0.05 %>" value="<%= kind === 'fix' ? 0 : Number(v || 0) %>" aria-label="<%= label %>, slide to set the percentage" <%= kind === 'fix' ? 'hidden' : '' %>>
+  </div>
+<% }; const SYMBOL = money(0, cur).replace(/[\d.,\s]/g, '') || cur; %>
+<div class="tm-grid">
+  <fieldset class="tm-card"><legend>We add to our cost</legend>
+    <% rate('low', 'We add', t.low_kind, t.low, 'of what each watch is worth', 'for each watch', 5) %>
+    <details class="movewho tm-big" <%= t.lim !== null && t.lim !== undefined ? 'open' : '' %>><summary><span class="fold-arrow"><%- icon('down', 16, 2.4) %></span>Another rate for big shipments</summary>
+      <div class="stack" style="gap:10px;margin-top:10px"><label class="lb" for="<%= id %>-lim" style="margin:0">When their watches on it are worth this much or more, <%= cur %></label><input id="<%= id %>-lim" class="in" name="t_lim" type="number" min="0" step="any" inputmode="decimal" value="<%= box(t.lim) %>" placeholder="100000">
+      <% rate('high', 'We then add', t.high_kind, t.high, 'of what each watch is worth', 'for each watch', 5) %></div></details>
+  </fieldset>
+  <fieldset class="tm-card"><legend>Their discount</legend>
+    <% rate('off', 'Discount', t.off_kind, t.off, 'off their price', 'off each shipment', 100) %>
+    <p class="small muted" style="margin:0">Taken off by itself on every new shipment. To give more than this on one shipment, you type why.</p>
+  </fieldset>
+</div>
+<p class="note note-plain tm-show" data-terms-show="<%= cur %>" <% if (last) { %>data-no="<%= last.no %>" data-value="<%= last.value %>" data-count="<%= last.count %>" data-cost="<%= last.cost %>"<% } else { %>data-no="" data-value="100000" data-count="1" data-cost="0"<% } %> aria-live="polite" hidden></p>
