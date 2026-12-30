@@ -58,6 +58,7 @@
 <div class="body">
 <header class="topbar">
   <%# On a phone: a way back (or the logo), the name of the page once it has scrolled away, and search behind a button. %>
+  <button type="button" class="bell side-btn" data-side aria-label="Hide or show the menu" title="Hide or show the menu" aria-controls="side"><%- icon('side', 20, 2) %></button>
   <a class="bar-back" href="/" data-back><%- icon('left', 24, 2.2) %><span class="sr">Back</span><span class="bar-from" data-from aria-hidden="true"></span></a>
   <a class="bar-logo" href="/" aria-label="<%= APP_NAME %> home"><span class="logo"><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 6h8l5 6-5 6H3l5-6z"/><path d="M13 6h3l5 6-5 6h-3l5-6z" opacity=".55"/></svg></span><span class="bar-name"><%= APP_NAME %></span></a>
   <span class="bar-title" data-bar-title aria-hidden="true"></span>

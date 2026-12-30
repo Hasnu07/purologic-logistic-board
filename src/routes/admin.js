@@ -289,6 +289,9 @@ function filterShipments(query) {
   const q = s(query.q);
   let rows = D.listShipments({ q });
   const courier = s(query.courier), route = s(query.route), from = s(query.from), to = s(query.to);
+  // Who of the delivered ones was paid for, for the three buttons under Delivered.
+  const pays = D.payStates();
+  for (const x of rows) x.pay = pays.get(x.id) || '';
   const stage = Object.hasOwn(F.STAGES, s(query.stage)) ? s(query.stage) : '';
   if (stage) rows = rows.filter((x) => F.stageOf(x.status) === stage);
   if (courier) rows = rows.filter((x) => x.courier === courier);
@@ -300,7 +303,9 @@ function filterShipments(query) {
     history: rows, attention: rows.filter(F.needsAttention), watches: watchHits(rows, q)
   };
   const tab = Object.hasOwn(tabs, s(query.tab)) ? query.tab : stage ? 'history' : 'active';
-  return { q, courier, route, from, to, stage, tabs, tab, rows: tab === 'watches' ? rows : tabs[tab] };
+  const payCount = Object.fromEntries(Object.keys(F.PAY).map((k) => [k, tabs.delivered.filter((x) => x.pay === k).length]));
+  const paid = tab === 'delivered' && Object.hasOwn(F.PAY, s(query.paid)) ? query.paid : '';
+  return { q, courier, route, from, to, stage, tabs, tab, paid, payCount, rows: tab === 'watches' ? rows : paid ? tabs.delivered.filter((x) => x.pay === paid) : tabs[tab] };
 }
 
 // Every client with a watch on it, not only the one the shipment is opened for.
@@ -325,6 +330,9 @@ r.get('/shipments', (req, res) => {
   withNames(f.rows);
   const pics = shipPictures();
   for (const x of f.rows) x.pics = pics.get(x.id) || [];
+  // What it cost, what the clients pay and what is left for us, side by side. Admins only.
+  if (req.user.role === 'admin') for (const x of f.rows) { x.actual = D.shipmentCosts(x.id).total; x.made = x.cost === null ? null : x.cost - x.actual; }
+  if (req.user.role === 'courier') for (const x of f.rows) x.pay = '';
   const watchRows = f.tab === 'watches' ? f.tabs.watches : [], thumbs = watchPictures(watchRows), boss = req.user.role === 'admin';
   const WSORTS = { newest: () => 0, oldest: (a, b) => a.collected_at.localeCompare(b.collected_at), number: SORTS.number, client: SORTS.client, watches: () => 0 };
   watchRows.sort(WSORTS[sort]);
@@ -334,7 +342,7 @@ r.get('/shipments', (req, res) => {
   const filters = new URLSearchParams(Object.entries({ q: f.q, stage: f.stage, courier: f.courier, route: f.route, from: f.from, to: f.to }).filter(([, v]) => v)).toString();
   const qs = [filters, sort === 'newest' ? '' : 'sort=' + sort].filter(Boolean).join('&');
   res.render('admin/shipments', {
-    title: 'Shipments', nav: 'shipments', ...f, watchRows, qs, sort, filtered: !!filters,
+    title: 'Shipments', nav: 'shipments', ...f, watchRows, arriving: active, qs, sort, filtered: !!filters,
     couriers: [...new Set(all.map((x) => x.courier).filter(Boolean))].sort(),
     routes: [...new Set(all.map((x) => F.route(x)).filter((x) => x !== '—'))].sort(),
     collectedToday: all.filter((x) => !F.isAwaiting(x.status) && new Date(x.collected_at) >= dayStart()).length,
@@ -542,7 +550,7 @@ r.get('/shipments/:id', (req, res, next) => {
   const boss = req.user.role === 'admin' && !d.focus;
   // Who is on it, with their money for an admin only.
   const people = d.focus ? [] : D.clientsOn(d.sh.id).map((c) => (boss ? c : { ...c, list: null, total: null, paid: null, missing: null }));
-  res.render('shipment', { title: d.sh.watch_label, nav: 'shipments', ...d, people, said: d.focus ? D.clientNo(who, d.sh.id) : '', bills: boss ? Bills.forShipment(d.sh.id) : [], usual: boss ? D.usualFor(d.sh.id) : [], tells, staffView: true, tally: deleteTally(d.sh.id), labels: costLabels() });
+  res.render('shipment', { title: d.sh.watch_label, nav: 'shipments', ...d, pay: req.user.role === 'courier' ? '' : d.focus ? (d.sh.status === F.DELIVERED ? F.payOf(d.focus.price, D.paidByShipment(who).get(d.sh.id) || 0) : '') : D.payStates().get(d.sh.id) || '', people, said: d.focus ? D.clientNo(who, d.sh.id) : '', bills: boss ? Bills.forShipment(d.sh.id) : [], usual: boss ? D.usualFor(d.sh.id) : [], tells, staffView: true, tally: deleteTally(d.sh.id), labels: costLabels() });
 });
 
 r.get('/shipments/:id/edit', editor, (req, res, next) => {
@@ -626,6 +634,16 @@ r.post('/shipments/:id/events', docUpload.fields([{ name: 'files', maxCount: 6 }
     res.flash(`Done: ${sh.shipment_no} is now ${F.say(status)}${n ? `, with ${n} file${n === 1 ? '' : 's'} attached` : ''}. The client can see it.`);
   }
   res.redirect(fromPortal ? '/admin/update' : fromCard ? '/admin' : `/admin/shipments/${sh.id}`);
+});
+// Several shipments have arrived: one press for all the ticked ones. A shipment that is already closed is left alone.
+r.post('/shipments/deliver-all', admin, (req, res) => {
+  const ids = list(req.body.ids).map(Number).filter(Boolean), done = [];
+  for (const sh of D.listShipments().filter((x) => ids.includes(x.id) && !F.isClosed(x.status))) {
+    D.addEvent(sh.id, { status: F.DELIVERED }, req.user.name);
+    done.push(sh.shipment_no);
+  }
+  res.flash(done.length ? `Delivered: ${done.join(', ')}. Posted by mistake? Open the shipment and press Remove the latest update.` : 'Nothing was changed. Tick the shipments that have arrived first.', done.length ? 'ok' : 'err');
+  res.redirect('/admin/shipments?tab=delivered');
 });
 // One press after the check: the client is asked to approve what we found and, when there is one, the price.
 r.post('/shipments/:id/ask', editor, (req, res, next) => {
@@ -1322,7 +1340,7 @@ r.get('/watches', (req, res) => {
 // ---------- clients (admin) ----------
 function clientRows() {
   const all = D.listShipments();
-  const parts = D.partsByClient(), { spent } = D.clientTotals();
+  const parts = D.partsByClient(), { spent, paid, charged } = D.clientTotals();
   return db.prepare("SELECT * FROM users WHERE role = 'client' ORDER BY id").all().map((u) => {
     // A client's shipments are the ones carrying a watch of theirs. On a shipment shared with others only their own watches count.
     const part = parts.get(u.id) || new Map();
@@ -1332,6 +1350,7 @@ function clientRows() {
       active: mine.filter((x) => !F.isClosed(x.status)).length,
       delivered: mine.filter((x) => x.status === 'Delivered').length,
       spent: spent.get(u.id) || 0, // what their watches cost us, the same figure as on their own page
+      paid: paid.get(u.id) || 0, owed: Math.max(0, (charged.get(u.id) || 0) - (paid.get(u.id) || 0)), // money received, and what is still open
       state: F.userState(u)
     };
   });
@@ -1348,7 +1367,7 @@ r.get('/clients', admin, (req, res) => {
   const tab = tabs[req.query.tab] ? req.query.tab : 'all';
   const top = everyone.filter((u) => u.spent > 0).sort((a, b) => b.spent - a.spent).slice(0, 4);
   res.render('admin/clients', {
-    title: 'Clients', nav: 'clients', q: s(req.query.q), tab, tabs, rows: tabs[tab].slice().sort((a, b) => b.active - a.active || b.delivered - a.delivered || a.id - b.id), top, topMax: top.length ? top[0].spent : 1,
+    title: 'Clients', nav: 'clients', view: req.query.view === 'list' ? 'list' : 'cards', q: s(req.query.q), tab, tabs, rows: tabs[tab].slice().sort((a, b) => b.active - a.active || b.delivered - a.delivered || a.id - b.id), top, topMax: top.length ? top[0].spent : 1,
     low: everyone.filter((u) => u.wallet.available < 0), numbering: D.numbering(),
     kpi: {
       clients: everyone.length, withActive: everyone.filter((u) => u.active > 0).length, moving: sum(open, (x) => x.watch_count),
@@ -1492,7 +1511,7 @@ r.get('/spend', admin, (req, res) => {
   const all = sum(kinds, (k) => k.total);
   for (const k of kinds) k.pct = all ? Math.round((k.total / all) * 100) : 0;
   const total = sum(ships, (x) => x.costs.total), paid = sum(ships, (x) => x.costs.paid);
-  res.render('admin/spend', { title: open ? 'Costs of ' + open.shipment_no : who ? 'Costs of ' + who.name : 'Costs', nav: 'spend', q, byClient, people, found: found.length, who, editing: who ? (who.ships.find((x) => x.ship.id === Number(req.query.edit) && x.watches.length) || { ship: { id: 0 } }).ship.id : 0, peopleCount: new Set(ships.flatMap((x) => x.owners.map((o) => o.id))).size, loc, show, places, rows, hits: hits.length, open, kinds, labels: costLabels(), rates: rates(),
+  res.render('admin/spend', { title: open ? 'Costs of ' + open.shipment_no : who ? 'Costs of ' + who.name : 'Costs', nav: 'spend', pay: open ? D.payStates().get(open.id) || '' : '', q, byClient, people, found: found.length, who, editing: who ? (who.ships.find((x) => x.ship.id === Number(req.query.edit) && x.watches.length) || { ship: { id: 0 } }).ship.id : 0, peopleCount: new Set(ships.flatMap((x) => x.owners.map((o) => o.id))).size, loc, show, places, rows, hits: hits.length, open, kinds, labels: costLabels(), rates: rates(),
     bill: open ? D.shipmentMoney(open.id, { expenses: true }) : null, bills: open ? Bills.forShipment(open.id) : [], usual: open ? D.usualFor(open.id) : [],
     newer: at > 0 ? ships[at - 1] : null, older: at >= 0 ? ships[at + 1] || null : null,
     clients: db.prepare("SELECT id, name, number FROM users WHERE role = 'client' ORDER BY name COLLATE NOCASE").all(),

@@ -10,7 +10,7 @@
 <% if (open) { const s = open; %>
 <nav class="crumbs" aria-label="Breadcrumb"><a href="<%= link({ open: q ? '0' : '' }) %>">All costs</a><%- icon('right', 16, 2.2) %><span><%= s.shipment_no %></span></nav>
 <div class="head">
-  <div><div class="row"><h1><%= s.shipment_no %></h1><span class="<%= chipClass(s.status) %>"><%= say(s.status) %></span></div>
+  <div><div class="row"><h1><%= s.shipment_no %></h1><span class="<%= chipPaid(s.status, locals.pay) %>"><%= sayPaid(s.status, locals.pay) %></span></div>
     <div class="rt" style="margin-top:8px"><%- arrows(s.stops.length ? s.stops : ['No route set']) %></div></div>
   <div class="row"><% if (older) { %><a class="btn btn-sm" href="/admin/spend?open=<%= older.id %>"><%= older.shipment_no %></a><% } %><% if (newer) { %><a class="btn btn-sm" href="/admin/spend?open=<%= newer.id %>"><%= newer.shipment_no %></a><% } %><a class="btn" href="/admin/shipments/<%= s.id %>">Open the shipment</a></div>
 </div>

@@ -1338,6 +1338,26 @@ function paidByShipment(clientId, parts = null) {
   }
   return out;
 }
+// Whether the clients of each delivered shipment paid for it: Map(shipment id -> 'paid', 'part' or 'none'). Without a price it is not paid,
+// or partly when money was written down for that very shipment. A box with only our own watches has nothing to pay and is not in it.
+function payStates() {
+  const parts = partsByClient(), ours = Number(getSettings().own_client) || 0, due = new Map(), out = new Map();
+  for (const [cid, mine] of parts) {
+    const paid = paidByShipment(cid, parts);
+    for (const [sid, p] of mine) {
+      if (cid === ours && p.cost === null) continue;
+      const o = due.get(sid) || { cost: 0, paid: 0, open: false };
+      if (p.cost === null) o.open = true; else o.cost += p.cost;
+      o.paid += paid.get(sid) || 0; due.set(sid, o);
+    }
+  }
+  const named = new Map(db.prepare('SELECT shipment_id sid, SUM(amount) t FROM payments WHERE shipment_id IS NOT NULL GROUP BY shipment_id').all().map((x) => [x.sid, x.t]));
+  for (const s of db.prepare("SELECT id FROM shipments WHERE status = 'Delivered'").all()) {
+    const o = due.get(s.id);
+    if (o) out.set(s.id, F.payOf(o.open ? null : o.cost, Math.max(o.paid, named.get(s.id) || 0)));
+  }
+  return out;
+}
 // Every client on one shipment with both sides of their money, for the shipment page: what we pay for their watches (list cost), what they are
 // charged (total), what they paid and what is missing.
 function clientsOn(shipmentId) {
@@ -1527,7 +1547,7 @@ function wallet(clientId, everyPart = null) {
 module.exports = {
   db, tx, now, DATA_DIR, UPLOADS,
   getSettings, setSetting, DEFAULTS, nextNumber, numbering,
-  createUser, getUser, userCount, addClientByName, clientsNamed, ownClient, settleOwners, giveWatches, partsByClient, shares, partOf, partRow, asShown, clientShipments, realNumbers, clientNo, clientNumbers, reprice, lock, unlock, whoseWatches, paidByShipment, clientsOn, withClientPictures, asOwn,
+  createUser, getUser, userCount, addClientByName, clientsNamed, ownClient, settleOwners, giveWatches, partsByClient, shares, partOf, partRow, asShown, clientShipments, realNumbers, clientNo, clientNumbers, reprice, lock, unlock, whoseWatches, paidByShipment, payStates, clientsOn, withClientPictures, asOwn,
   createShipment, addEvent, undoLastEvent, listShipments, listWatches, openRequests, requestsFor, getRequest, shipmentDetail, wallet,
   saveShipmentWatches, syncShipmentWatches, watchesOf, parseAcc, label, EMPTY_WATCH,
   clientSees, chargesOf, expensesOf, legsOf, saveLeg, deleteLeg, invoicesOf, saveInvoice, deleteInvoice, shipmentCalc, shipmentCosts, syncShipmentCost, shipmentMoney, accountFor, breakdownFor, clientTotals, moneyBoard, usualFor, paidByMonth, paidIn

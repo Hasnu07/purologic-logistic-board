@@ -36,7 +36,7 @@
     <thead><tr><th>Shipment</th><th>Cost</th><th>Amount paid</th><th>Actual amount</th><th>Commission</th></tr></thead>
     <tbody><% ships.forEach((s) => { %>
     <tr data-row>
-      <td><span class="withpic"><%- include('../partials/picrow', { pics: s.pics, max: 1 }) %><span class="grow"><a class="l1 b" href="<%= open(s.id) %>"><%= s.shipment_no %></a><span class="l2"><span class="b"><%= s.client_said %> for them</span><%= s.part.mine.length %> watch<%= s.part.mine.length === 1 ? '' : 'es' %><%= s.part.whole ? '' : ', shared box' %></span><span class="l2"><span class="<%= chipClass(s.status) %>"><%= say(s.status) %></span></span></span></span></td>
+      <td><span class="withpic"><%- include('../partials/picrow', { pics: s.pics, max: 1 }) %><span class="grow"><a class="l1 b" href="<%= open(s.id) %>"><%= s.shipment_no %></a><span class="l2"><span class="b"><%= s.client_said %> for them</span><%= s.part.mine.length %> watch<%= s.part.mine.length === 1 ? '' : 'es' %><%= s.part.whole ? '' : ', shared box' %></span><span class="l2"><% const pay = payOf(s.part.cost, s.paid); %><span class="<%= chipPaid(s.status, pay) %>"><%= sayPaid(s.status, pay) %></span></span></span></span></td>
       <td data-l="Cost"><span><b><%= s.part.cost === null ? 'No price yet' : money(s.part.cost, cur) %></b><% if (s.part.cost !== null && !s.locked) { %><span class="l2">Not locked yet</span><% } %></span></td>
       <td data-l="Amount paid"><%= money(s.paid, cur) %></td>
       <td data-l="Actual amount"><%= money(s.spent, cur) %></td>

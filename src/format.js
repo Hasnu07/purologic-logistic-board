@@ -40,6 +40,11 @@ const TONE = {
   'Collected': 'c-amber', 'Packed': 'c-cyan', 'Handed to courier': 'c-blue', 'In transit': 'c-blue', 'Out for delivery': 'c-blue', 'Customs hold': 'c-coral', 'Returned to sender': 'c-coral'
 };
 const stageTone = (status) => TONE[status] || '';
+// A delivered shipment also says whether its clients paid for it. `pay` comes from D.payStates(); empty where there is nothing to pay.
+const PAY = { paid: ['Paid', 'c-green'], part: ['Partially paid', 'c-amber'], none: ['Not paid', 'c-coral'] };
+const payOf = (cost, paid) => (cost !== null && cost !== undefined && paid >= cost - 0.005 ? 'paid' : paid > 0 ? 'part' : 'none');
+const sayPaid = (status, pay) => (status === DELIVERED && PAY[pay] ? 'Delivered - ' + PAY[pay][0] : say(status));
+const chipPaid = (status, pay) => (status === DELIVERED && PAY[pay] ? 'chip ' + PAY[pay][1] : chipClass(status));
 const chipClass = (status) => ('chip ' + stageTone(status)).trim();
 const toneClass = (status) => ('note ' + stageTone(status)).trim();
 // The same colours for the six steps of the tracker and for the places a watch can be, with an icon for each.
@@ -296,6 +301,7 @@ const ICONS = {
   inbox: '<polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11"/>',
   tag: '<path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/>',
   chart: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
+  side: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>',
   menu: '<path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/>',
   clip: '<path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"/>',
   upload: '<path d="M12 3v12"/><path d="m17 8-5-5-5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>',
@@ -368,7 +374,7 @@ module.exports = {
   CATALOGUE_TAG, APP_NAME, pct, hello,
   STATUSES, ALL_STATUSES, LEGACY_STATUSES, CLOSED, isClosed, chipClass, toneClass, stageTone, STEP_TONES, placeTone, placeIcon, areaTone, areaIcon, areaBadge, journey, clientLine, kindTone, kindIcon, isMoving, needsAttention, avClass, fmtDay, stepOf, NEXT_STATUS,
   ACCEPTED, RECEIVED, INSPECTING, PACKING, IN_ROUTE, DELIVERED, seesInspection, isAwaiting, fmtReceived, OLD_RECEIVED, INSPECTION_TAG, say, STEPS, stepIndex, AWAIT_CONF, CONFIRMED, DECLINED, accState,
-  STEP, needsApproval, QUOTE_NONE, QUOTE_SENT, QUOTE_OK, QUOTE_NO, QUOTE_LABEL, quoteLabel, quoteChip, isBillable, priceHeld, priceFixed, heldBeforeLocks, CLIENT_DOCS, docForClient, STAGES, stageOf, courierNote, clientNote, sayYou, sayShared, EXPENSE_KINDS, EXPENSE_KINDS_ALL, DOC_TYPES, PROOF, stops, PAY_METHODS,
+  STEP, needsApproval, QUOTE_NONE, QUOTE_SENT, QUOTE_OK, QUOTE_NO, QUOTE_LABEL, quoteLabel, quoteChip, isBillable, PAY, payOf, sayPaid, chipPaid, priceHeld, priceFixed, heldBeforeLocks, CLIENT_DOCS, docForClient, STAGES, stageOf, courierNote, clientNote, sayYou, sayShared, EXPENSE_KINDS, EXPENSE_KINDS_ALL, DOC_TYPES, PROOF, stops, PAY_METHODS,
   BROKER_LINE, brokerText, brokerWaiting, quoteRates, quoteFor, quotesOn,
   STD_ACCESSORIES, BRANDS, BRAND_ACCESSORIES, accessoriesFor, CONDITIONS, PAID_FROM, COURIERS, CURRENCIES, ROLE_LABEL, NO_LOGIN, noLogin, userState,
   money, fmtDate, fmtTime, fmtDT, toLocalInput, dur, fileSize, initials, route, icon, code39

@@ -33,7 +33,7 @@
 <nav class="crumbs" aria-label="Breadcrumb"><% if (focus) { %><a href="/admin/clients">Clients</a><%- icon('right', 16, 2.2) %><a href="/admin/clients/<%= focus.id %>"><%= focus.name %></a><% } else { %><a href="<%= home %>"><%= staffView ? 'Shipments' : 'My shipments' %></a><% } %><%- icon('right', 16, 2.2) %><span><%= sh.shipment_no %></span></nav>
 
 <div class="head">
-  <div style="min-width:0;flex:1 1 320px"><div class="row" style="gap:12px"><h1><%= many ? sh.shipment_no : sh.watch_label && focus ? watches[0].watch : sh.watch %></h1><% if (staffView && locals.said) { %><span class="chip"><%= said %> for them</span><% } %><span class="<%= chipClass(sh.status) %>"><%= say(sh.status) %></span></div>
+  <div style="min-width:0;flex:1 1 320px"><div class="row" style="gap:12px"><h1><%= many ? sh.shipment_no : sh.watch_label && focus ? watches[0].watch : sh.watch %></h1><% if (staffView && locals.said) { %><span class="chip"><%= said %> for them</span><% } %><span class="<%= chipPaid(sh.status, locals.pay) %>"><%= sayPaid(sh.status, locals.pay) %></span></div>
     <p class="sub"><%= many ? watches.length + ' watches' : sh.shipment_no + ', ' + watches[0].watch_no %> for <%= focus ? focus.name : multiOwners ? owners.map((o) => o.name).join(', ') : sh.client_name %>.<%= !staffView || way === '—' ? '' : ' ' + way + (sh.courier ? ' with ' + sh.courier : '') + '.' %></p></div>
   <% if (staffView && !focus) { %>
   <div class="row">
@@ -44,6 +44,13 @@
 </div>
 <% if (focus) { %>
 <div class="focus"><%- icon('user', 20, 2) %><span class="grow" style="flex:1 1 240px">You see only <b><%= focus.name %></b>: <%= watches.length %> of the <%= focus.all %> watches on this shipment.</span><a class="btn btn-sm" href="/admin/shipments/<%= sh.id %>">Show the whole shipment</a></div>
+<% } %>
+<% if (isAdmin) { const cost = focus ? focus.spent : costs.total, price = focus ? focus.price : sh.cost, made = price === null ? null : price - cost; %>
+<section class="tile figs" aria-label="Money on this shipment">
+  <<%- focus ? 'div' : 'a href="#spend"' %>><span class="t-label">Total cost</span><b><%= money(cost, cur) %></b></<%= focus ? 'div' : 'a' %>>
+  <<%- focus ? 'div' : 'a href="#price"' %>><span class="t-label"><%= focus ? 'They pay' : people.length > 1 ? 'Clients pay' : 'Client pays' %></span><b><%= price === null ? 'No price yet' : money(price, cur) %></b></<%= focus ? 'div' : 'a' %>>
+  <div><span class="t-label">We <%= made !== null && made < 0 ? 'lose' : 'make' %></span><b class="<%= made === null ? '' : made < 0 ? 'made-lost' : 'made-won' %>"><%= made === null ? '—' : money(Math.abs(made), cur) %></b></div>
+</section>
 <% } %>
 <% if (locals.partOwner) { %><p class="small muted">This shipment also carries watches of other clients. You see your own watches and your own part of the cost here.</p><% } %>
 
@@ -65,8 +72,7 @@
     <div class="t-note"><%= many ? (locals.partOwner || focus ? 'for these ' + watches.length + ' watches' : 'for all ' + watches.length + ' watches') : (sh.insurance || (staffView ? 'Insurance not recorded' : '')) %></div>
   </section>
   <% if (isAdmin) { %><section class="tile t1"><div class="t-label">Value we declare</div><div class="t-num"><%= adminValue === null ? 'Not set' : money(adminValue, cur) %></div></section><% } %>
-  <% if (showCost) { const price = focus ? focus.price : sh.cost; %><section class="tile t1"><div class="t-label"><%= staffView ? (focus ? 'They pay' : 'The clients pay') : locals.partOwner ? 'Your part of the cost' : 'Shipment cost' %></div><div class="t-num"><%= price === null ? (staffView ? 'No price yet' : 'To be confirmed') : money(price, cur) %></div></section><% } %>
-  <% if (isAdmin) { %><section class="tile t1"><div class="t-label"><%= focus ? 'Actual, their share of what we pay' : 'Actual, what we pay' %></div><div class="t-num"><%= money(focus ? focus.spent : costs.total, cur) %></div></section><% } %>
+  <% if (showCost && !isAdmin) { const price = focus ? focus.price : sh.cost; %><section class="tile t1"><div class="t-label"><%= staffView ? (focus ? 'They pay' : 'The clients pay') : locals.partOwner ? 'Your part of the cost' : 'Shipment cost' %></div><div class="t-num"><%= price === null ? (staffView ? 'No price yet' : 'To be confirmed') : money(price, cur) %></div></section><% } %>
 </div>
 <section class="tile">
   <dl class="facts">

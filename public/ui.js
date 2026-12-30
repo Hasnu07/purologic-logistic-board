@@ -20,6 +20,21 @@
     b.addEventListener('click', function () { setTheme(!root.classList.contains('light')); });
   });
 
+  // ---- the side menu on a computer: folded away or open, kept on this device ----
+  $$('[data-side]').forEach(function (b) {
+    b.setAttribute('aria-expanded', root.classList.contains('sideoff') ? 'false' : 'true');
+    b.addEventListener('click', function () {
+      var off = root.classList.toggle('sideoff');
+      b.setAttribute('aria-expanded', off ? 'false' : 'true');
+      try { localStorage.setItem('side', off ? 'off' : 'on'); } catch (e) {}
+    });
+  });
+
+  // ---- one press ticks every box in the same form ----
+  $$('[data-tickall]').forEach(function (b) {
+    b.addEventListener('click', function () { b.form.querySelectorAll('input[type=checkbox]').forEach(function (c) { c.checked = true; }); });
+  });
+
   // ---- the menu on a small screen ----
   $$('[data-menu]').forEach(function (b) {
     b.addEventListener('click', function () {

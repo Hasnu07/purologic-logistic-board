@@ -4,21 +4,43 @@
   <label class="btn btn-primary" for="c-name"><%- icon('plus', 18, 2.4) %>Add client</label>
 </div>
 
+<% const url = (t, v) => '/admin/clients?tab=' + t + (v === 'list' ? '&view=list' : '') + (q ? '&q=' + encodeURIComponent(q) : ''), STATE = { Active: 'Signs in', Invited: 'Has not signed in yet', Suspended: 'Blocked' }; %>
+<div class="viewsw" role="group" aria-label="How to show the clients">
+  <a class="<%= view === 'cards' ? 'on' : '' %>" href="<%= url(tab, 'cards') %>"<%- view === 'cards' ? ' aria-current="true"' : '' %>><%- icon('grid', 16, 2.2) %>Cards</a>
+  <a class="<%= view === 'list' ? 'on' : '' %>" href="<%= url(tab, 'list') %>"<%- view === 'list' ? ' aria-current="true"' : '' %>><%- icon('doc', 16, 2.2) %>List</a>
+</div>
 <div class="tabs">
   <% [['all', 'All clients'], ['active', 'With open shipments'], ['low', 'Wallet low']].forEach(([key, name]) => { %>
-  <a class="<%= tab === key ? 'on' : '' %>" href="/admin/clients?tab=<%= key %><%= q ? '&q=' + encodeURIComponent(q) : '' %>"><%= name %><span class="n"><%= tabs[key].length %></span></a>
+  <a class="<%= tab === key ? 'on' : '' %>" href="<%= url(key, view) %>"><%= name %><span class="n"><%= tabs[key].length %></span></a>
   <% }) %>
 </div>
 
 <% if (!rows.length) { %>
 <div class="tile empty-do"><span class="empty-ico c-pink"><%- icon('users', 28, 1.8) %></span><h2><%= q ? 'No client matches “' + q + '”' : tab === 'all' ? 'No clients yet' : 'Nobody here' %></h2><p><%= tab === 'all' && !q ? 'Add your first client below. Their name is enough.' : 'Try another tab or search.' %></p></div>
+<% } else if (view === 'list') { const add = (k) => rows.reduce((a, u) => a + u[k], 0); %>
+<div class="tile table-tile">
+  <table class="two rows pay pay-l">
+    <thead><tr><th>Client</th><th>Open</th><th>Delivered</th><th>Cost us</th><th>Paid us</th><th>Owes us</th></tr></thead>
+    <tbody><% rows.forEach((u) => { %>
+    <tr data-row>
+      <td><a class="l1 b" href="/admin/clients/<%= u.id %>"><%= u.name %></a><span class="l2"><%= u.number %><%= u.city ? ', ' + u.city : '' %></span><% if (u.state !== 'Active') { %><span class="l2"><%= STATE[u.state] || u.state %></span><% } %></td>
+      <td data-l="Open"><%= u.active %></td>
+      <td data-l="Delivered"><%= u.delivered %></td>
+      <td data-l="Cost us" class="nowrap"><%= money(u.spent, cur) %></td>
+      <td data-l="Paid us" class="b nowrap"><%= money(u.paid, cur) %></td>
+      <td data-l="Owes us" class="nowrap"><% if (u.owed > 0.004) { %><span class="chip c-amber"><%= money(u.owed, cur) %></span><% } else { %><%= money(0, cur) %><% } %></td>
+    </tr><% }) %></tbody>
+    <tfoot><tr class="tot"><td><b>Total, <%= rows.length %> client<%= rows.length === 1 ? '' : 's' %></b></td><td data-l="Open"></td><td data-l="Delivered"></td><td data-l="Cost us" class="b nowrap"><%= money(add('spent'), cur) %></td><td data-l="Paid us" class="b nowrap"><%= money(add('paid'), cur) %></td><td data-l="Owes us" class="b nowrap"><%= money(add('owed'), cur) %></td></tr></tfoot>
+  </table>
+</div>
 <% } else { %>
 <div class="people">
   <% rows.forEach((u) => { %>
   <a class="person" href="/admin/clients/<%= u.id %>">
     <span class="person-top"><span class="<%= avClass(u.id) %> av-lg"><%= initials(u.name) %></span><span class="grow"><span class="b" style="display:block"><%= u.name %></span><span class="small muted"><%= u.number %><%= u.city ? ', ' + u.city : '' %></span></span></span>
-    <dl><div><dt>Open</dt><dd><%= u.active %></dd></div><div><dt>Delivered</dt><dd><%= u.delivered %></dd></div><div class="right-t"><dt>Cost us</dt><dd><%= money(u.spent, cur) %></dd></div></dl>
-    <span class="row between small" style="margin-top:auto"><span class="status-line"><i class="dot <%= u.state === 'Suspended' ? 'dot-coral' : u.state === 'Invited' ? 'dot-amber' : u.state === 'No sign-in' ? 'dot-off' : '' %>"></i><%= { Active: 'Signs in', Invited: 'Has not signed in yet', Suspended: 'Blocked' }[u.state] || u.state %></span><% if (u.wallet.available < 0) { %><span class="chip chip-coral">Wallet low</span><% } %></span>
+    <dl><div><dt>Open</dt><dd><%= u.active %></dd></div><div><dt>Delivered</dt><dd><%= u.delivered %></dd></div></dl>
+    <dl class="person-m"><div><dt>Cost us</dt><dd><%= money(u.spent, cur) %></dd></div><div class="right-t"><dt>Paid us</dt><dd><%= money(u.paid, cur) %></dd></div></dl>
+    <span class="row between small" style="margin-top:auto"><span class="status-line"><i class="dot <%= u.state === 'Suspended' ? 'dot-coral' : u.state === 'Invited' ? 'dot-amber' : u.state === 'No sign-in' ? 'dot-off' : '' %>"></i><%= STATE[u.state] || u.state %></span><% if (u.wallet.available < 0) { %><span class="chip chip-coral">Wallet low</span><% } %></span>
   </a>
   <% }) %>
 </div>

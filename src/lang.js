@@ -216,6 +216,7 @@ Main | Principale | Hauptmenü | Principal | Principal
 New | Nuova | Neu | Nuevo | Nouveau
 New shipment | Nuova spedizione | Neue Sendung | Nuevo envío | Nouvel envoi
 Back | Indietro | Zurück | Atrás | Retour
+Hide or show the menu | Nascondi o mostra il menu | Menü aus- oder einblenden | Ocultar o mostrar el menú | Masquer ou afficher le menu
 Close the menu | Chiudi il menu | Menü schließen | Cerrar el menú | Fermer le menu
 Search my shipments | Cerca nelle mie spedizioni | Meine Sendungen durchsuchen | Buscar en mis envíos | Rechercher dans mes envois
 * Switch between light and dark | Passa da chiaro a scuro | Zwischen hell und dunkel wechseln | Cambiar entre claro y oscuro | Passer du clair au sombre

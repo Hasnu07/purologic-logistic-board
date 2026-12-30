@@ -18,7 +18,7 @@
 </div>
 
 <form class="row" method="get" action="/admin/shipments" style="gap:10px">
-  <input type="hidden" name="tab" value="<%= tab %>"><% if (stage) { %><input type="hidden" name="stage" value="<%= stage %>"><% } %>
+  <input type="hidden" name="tab" value="<%= tab %>"><% if (paid) { %><input type="hidden" name="paid" value="<%= paid %>"><% } %><% if (stage) { %><input type="hidden" name="stage" value="<%= stage %>"><% } %>
   <div class="find" style="flex:1 1 100%;min-width:0"><span class="find-ico"><%- icon("search", 20, 2.2) %></span><label class="sr" for="f-q">Search by client, shipment number or watch</label><input id="f-q" name="q" type="search" value="<%= q %>" placeholder="Client, shipment number or watch" autocomplete="off"><button class="btn btn-dark">Search</button></div>
   <% if (stage) { %><span class="chip"><%= STAGES[stage] %> only</span><% } %>
   <label class="small muted" for="f-sort">Sort by</label><select id="f-sort" name="sort" class="in" data-go style="width:auto"><% [['newest', 'Newest first'], ['oldest', 'Oldest first'], ['number', 'Shipment number'], ['client', 'Client name'], ['watches', 'Most watches']].forEach(([key, label]) => { %><option value="<%= key %>" <%= key === sort ? 'selected' : '' %>><%= label %></option><% }) %></select>
@@ -32,6 +32,17 @@
   <% if (filtered) { %><a class="b small" href="/admin/shipments?tab=<%= tab %>">Clear the filter</a><% } %>
 </form>
 
+<% if (tab === 'active' && user.role === 'admin' && arriving.length) { const n = arriving.filter((x) => isMoving(x.status)).length; %>
+<details class="fold" id="deliver-all" <%= n ? 'open' : '' %>>
+  <summary><span class="fold-arrow"><%- icon('down', 20, 2.4) %></span><span class="grow">Move shipments to Delivered</span><span class="small muted"><%= n ? n + ' on the way' : arriving.length + ' open' %></span></summary>
+  <form method="post" action="/admin/shipments/deliver-all" class="stack" style="gap:14px" data-confirm="Mark the ticked shipments as delivered now? The clients see it right away." data-yes="Yes, delivered">
+    <div class="ticks"><% arriving.forEach((x) => { %><label class="tickbox"><input type="checkbox" name="ids" value="<%= x.id %>" <%= isMoving(x.status) ? 'checked' : '' %>><span><b><%= x.shipment_no %></b><small><%= say(x.status) %></small></span></label><% }) %></div>
+    <div class="row"><button class="btn btn-dark"><%- icon('tick', 16, 2.4) %>Mark as delivered</button><button type="button" class="btn js-only" data-tickall>Tick all <%= arriving.length %></button></div>
+    <p class="hint">The ones on the way are ticked for you. Each keeps its watches, costs and files.</p>
+  </form>
+</details><% } %>
+<% if (tab === 'delivered' && canEdit && tabs.delivered.length) { const to = (k) => '/admin/shipments?tab=delivered' + (k ? '&paid=' + k : '') + (qs ? '&' + qs : ''); %>
+<nav class="payf" aria-label="Paid or not"><a class="<%= paid ? '' : 'on' %>" href="<%= to('') %>">All delivered<b><%= tabs.delivered.length %></b></a><% Object.keys(PAY).forEach((k) => { %><a class="<%= PAY[k][1] %> <%= paid === k ? 'on' : '' %>" href="<%= to(k) %>">Delivered - <%= PAY[k][0] %><b><%= payCount[k] %></b></a><% }) %></nav><% } %>
 <% if (tab === 'watches') { %>
 <div class="tile table-tile">
   <% if (!watchRows.length) { %><div class="empty"><%= filtered ? 'Nothing matches that. Clear the filter to see everything.' : 'No watches here yet.' %></div><% } else { %>
@@ -52,16 +63,19 @@
 <% } else { %>
 <div class="tile table-tile">
   <% if (!rows.length) { %><div class="empty"><%= filtered ? 'Nothing matches that. Clear the filter to see everything.' : tab === 'attention' ? 'Nothing needs attention. All good.' : 'No shipments here yet.' %></div><% } else { %>
-  <table class="two rows pics">
-    <thead><tr><th>Shipment</th><th>Clients</th><th>Route</th><th>Status</th><% if (showCost) { %><th>Client pays</th><% } %></tr></thead>
+  <% const boss = user.role === 'admin'; %>
+  <table class="two rows pics <%= boss ? 'pay ship-m' : '' %>">
+    <thead><tr><th>Shipment</th><th>Clients</th><% if (!boss) { %><th>Route</th><% } %><th>Status</th><% if (boss) { %><th>Total cost</th><% } %><% if (showCost) { %><th>Client pays</th><% } %><% if (boss) { %><th>We make</th><% } %></tr></thead>
     <tbody>
     <% rows.forEach((r) => { %>
     <tr data-row>
       <td><span class="withpic"><%- include('../partials/picrow', { pics: r.pics, max: 1 }) %><span class="grow"><a class="l1 b" href="/admin/shipments/<%= r.id %>"><%= r.shipment_no %></a><span class="l2"><%= r.watch_count %> watch<%= r.watch_count === 1 ? '' : 'es' %>, <%= r.watch_label %></span></span></span></td>
-      <td><span class="l1"><%= r.names.slice(0, 2).map((x) => x.name).join(', ') %><%= r.names.length > 2 ? ' +' + (r.names.length - 2) : '' %></span><span class="l2"><%= isAwaiting(r.status) ? 'Not received yet' : 'Received ' + fmtDay(r.collected_at) %></span></td>
-      <td><span class="l1"><%= r.way %></span><span class="l2"><%= r.courier || 'No courier yet' %></span></td>
-      <td><span class="<%= chipClass(r.status) %>"><%= say(r.status) %></span></td>
-      <% if (showCost) { %><td data-l="Client pays" class="b nowrap"><%= r.cost === null ? 'No price yet' : money(r.cost, cur) %><% if (r.locked) { %> <span class="lk" title="Locked"><%- icon('lock', 14, 2.2) %><span class="sr">Locked</span></span><% } %></td><% } %>
+      <td><span class="l1"><%= r.names.slice(0, 2).map((x) => x.name).join(', ') %><%= r.names.length > 2 ? ' +' + (r.names.length - 2) : '' %></span><span class="l2"><%= isAwaiting(r.status) ? 'Not received yet' : 'Received ' + fmtDay(r.collected_at) %><%= boss && r.way !== '—' ? ', ' + r.way : '' %></span></td>
+      <% if (!boss) { %><td><span class="l1"><%= r.way %></span><span class="l2"><%= r.courier || 'No courier yet' %></span></td><% } %>
+      <td><span class="<%= chipPaid(r.status, r.pay) %>"><%= sayPaid(r.status, r.pay) %></span></td>
+      <% if (boss) { %><td data-l="Total cost" class="nowrap"><%= money(r.actual, cur) %></td><% } %>
+      <% if (showCost) { %><td data-l="Client pays" class="b nowrap"><span><%= r.cost === null ? 'No price yet' : money(r.cost, cur) %><% if (r.locked) { %> <span class="lk" title="Locked"><%- icon('lock', 14, 2.2) %><span class="sr">Locked</span></span><% } %></span></td><% } %>
+      <% if (boss) { %><td data-l="We make" class="b nowrap <%= r.made === null ? '' : r.made < 0 ? 'made-lost' : 'made-won' %>"><%= r.made === null ? '—' : (r.made < 0 ? '−' : '') + money(Math.abs(r.made), cur) %></td><% } %>
     </tr>
     <% }) %>
     </tbody>
@@ -86,7 +100,7 @@
 <div class="panel">
   <h3>Download</h3>
   <p class="hint">Exactly what you see on the left, for Excel.</p>
-  <div><a class="btn btn-sm" href="/admin/shipments.csv?tab=<%= tab %><%= qs ? '&' + qs : '' %>"><%- icon('download', 16) %>This list</a></div>
+  <div><a class="btn btn-sm" href="/admin/shipments.csv?tab=<%= tab %><%= paid ? '&paid=' + paid : '' %><%= qs ? '&' + qs : '' %>"><%- icon('download', 16) %>This list</a></div>
   <% if (user.role === 'admin') { %><p class="hint">Every shipment, with its costs.</p>
   <div class="row"><a class="btn btn-sm" href="/admin/shipments/export.xlsx">Excel</a><a class="btn btn-sm" href="/admin/shipments/export.pdf" target="_blank" rel="noopener">PDF</a><a class="btn btn-sm" href="/admin/shipments/export.zip">ZIP with files</a></div><% } %>
 </div>
