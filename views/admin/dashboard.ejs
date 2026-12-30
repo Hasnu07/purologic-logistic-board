@@ -5,12 +5,54 @@
   <span class="live" data-live="60"><i></i>Live<span class="live-at"></span></span>
 </div>
 
-<%# The business in short, before anything else: what everything cost first, then how many shipments stand where. %>
+<%# First the button that starts everything, then the money: four figures, what the costs went to, and how many shipments stand where. %>
+<% if (canEdit) { %>
+<a class="bigbar" href="/admin/shipments/new">
+  <span class="bigbar-ico"><%- icon('plus', 26, 2.6) %></span>
+  <span class="grow"><span class="bigbar-t">New shipment</span><span class="bigbar-s">Start here when watches arrive, or when a client asks you to collect.</span></span>
+  <span class="bigbar-go"><%- icon('arrow', 22, 2.4) %></span>
+</a>
+<nav class="qbtns" aria-label="Quick buttons">
+  <a class="btn" href="/admin/scan"><%- icon('scan', 18, 2) %>Scan a label</a>
+  <a class="btn" href="/admin/update"><%- icon('pin', 18, 2) %>Post an update</a>
+  <% if (boss) { %><a class="btn" href="/admin/spend"><%- icon('wallet', 18, 2) %>Add a cost</a>
+  <a class="btn" href="/admin/snap"><%- icon('receipt', 18, 2) %>Add an invoice</a>
+  <a class="btn" href="/admin/costs#pay"><%- icon('cost', 18, 2) %>A client paid</a><% } %>
+</nav>
+<% } %>
+
+<% if (purse) { %>
+<section class="stack" id="money" style="gap:12px">
+<div class="row between"><h2>Money</h2><a class="more" href="/admin/spend">See every cost<%- icon('right', 18, 2.2) %></a></div>
+<div class="tiles money-cards">
+  <a class="tile t1 stack" href="/admin/spend">
+    <div class="t-label">Total cost, all shipments</div>
+    <div class="t-num"><%= money(purse.spent, cur) %></div>
+    <div class="t-note"><%= purse.spentMonth ? money(purse.spentMonth, cur) + ' of it in ' + month : 'all time' %></div>
+  </a>
+  <a class="tile <%= purse.toPay ? 'tile-amber' : '' %> t1 stack" href="/admin/spend?show=topay">
+    <div class="t-label">Still unpaid</div>
+    <div class="t-num"><%= money(purse.toPay, cur) %></div>
+    <div class="t-note"><%= purse.toPay ? money(costly.paid, cur) + ' is marked as paid' : 'every cost is paid' %></div>
+    <div class="paybar" role="img" aria-label="<%= costly.total ? Math.round((costly.paid / costly.total) * 100) : 0 %>% paid"><i style="width:<%= costly.total ? Math.min(100, Math.round((costly.paid / costly.total) * 100)) : 0 %>%"></i></div>
+  </a>
+  <a class="tile <%= purse.owed ? 'tile-amber' : '' %> t1 stack" href="/admin/costs#clients">
+    <div class="t-label">Clients owe you</div>
+    <div class="t-num"><%= purse.priced ? money(purse.owed, cur) : 'No prices yet' %></div>
+    <div class="t-note"><%= purse.priced ? (purse.owing ? 'from ' + many(purse.owing, 'client') : 'everyone has paid') : 'type what clients pay to see it' %><%= purse.paidMonth ? '. You received ' + money(purse.paidMonth, cur) + ' in ' + month : '' %></div>
+  </a>
+  <a class="tile <%= purse.priced && purse.profit >= 0 ? 'tile-green' : purse.priced ? 'tile-coral' : '' %> t1 stack" href="/admin/money">
+    <div class="t-label">You <%= purse.priced && purse.profit < 0 ? 'lost' : 'made' %></div>
+    <div class="t-num"><%= purse.priced ? money(Math.abs(purse.profit), cur) : 'No prices yet' %></div>
+    <div class="t-note"><%= purse.priced ? 'on ' + (purse.priced === purse.ships ? many(purse.ships, 'shipment') : purse.priced + ' of ' + purse.ships + ' shipments, the ones with a price') : 'type what clients pay to see it' %></div>
+  </a>
+</div>
+</section>
+<% } %>
+
 <% if (costly) { %>
 <section class="tile stack" id="overview" aria-label="Cost overview">
-  <div class="row between" style="align-items:flex-end"><div><div class="t-label">Total cost, all shipments, all time</div><div class="t-big"><%= money(costly.total, cur) %></div></div><span class="small muted">Actual, what you pay on <%= many(costly.ships, 'shipment') %></span></div>
-  <div class="paybar" role="img" aria-label="<%= costly.total ? Math.round((costly.paid / costly.total) * 100) : 0 %>% paid"><i style="width:<%= costly.total ? Math.min(100, Math.round((costly.paid / costly.total) * 100)) : 0 %>%"></i></div>
-  <div class="ov-pay"><a href="/admin/spend"><span class="t-label">Paid</span><b><%= money(costly.paid, cur) %></b></a><a href="/admin/spend?show=topay" class="<%= costly.left > 0.004 ? 'care' : '' %>"><span class="t-label">Still unpaid</span><b><%= money(costly.left, cur) %></b></a></div>
+  <div><h2>What the costs went to</h2><p class="hint" style="margin-top:4px">All time, <%= many(costly.ships, 'shipment') %>. Actual, what you pay.</p></div>
   <nav class="tabs" data-tabs aria-label="Cost split"><% costly.parts.forEach(([key, name, rows], i) => { %><a href="#tab-<%= key %>" data-show="<%= key %>" class="<%= i ? '' : 'on' %>">Per <%= key %><span class="n"><%= rows.length %></span></a><% }) %></nav>
   <% costly.parts.forEach(([key, name, rows, all], i) => { %>
   <div class="ov-list<%= i ? '' : ' tab-on' %>" data-tab="<%= key %>">
@@ -25,19 +67,6 @@
 </section>
 
 <% if (canEdit) { %>
-<a class="bigbar" href="/admin/shipments/new">
-  <span class="bigbar-ico"><%- icon('plus', 26, 2.6) %></span>
-  <span class="grow"><span class="bigbar-t">New shipment</span><span class="bigbar-s">Start here when watches arrive, or when a client asks you to collect.</span></span>
-  <span class="bigbar-go"><%- icon('arrow', 22, 2.4) %></span>
-</a>
-<nav class="qbtns" aria-label="Quick buttons">
-  <a class="btn" href="/admin/scan"><%- icon('scan', 18, 2) %>Scan a label</a>
-  <a class="btn" href="/admin/update"><%- icon('pin', 18, 2) %>Post an update</a>
-  <% if (boss) { %><a class="btn" href="/admin/spend"><%- icon('wallet', 18, 2) %>Add a cost</a>
-  <a class="btn" href="/admin/snap"><%- icon('receipt', 18, 2) %>Add an invoice</a>
-  <a class="btn" href="/admin/costs#pay"><%- icon('cost', 18, 2) %>A client paid</a><% } %>
-</nav>
-
 <%
   const TODO = { inbox: 'c-violet', watch: 'c-amber', briefcase: 'c-cyan', clock: 'c-pink', tag: 'c-green', lock: 'c-green', broker: 'c-pink', wallet: 'c-amber', clip: 'c-violet' };
   const item = (t) => `<li><span class="todo-dot ${t.tone === 'bad' ? 'c-coral' : TODO[t.icon] || 'c-amber'}">${icon(t.icon, 20, 2)}</span><span class="grow"><span class="b todo-t">${esc(t.title)}</span><span class="small muted">${esc(t.sub)}</span></span><a class="btn btn-sm" href="${t.link}">${t.action}</a></li>`;
@@ -58,34 +87,6 @@
     <% places.forEach((p) => { %><a class="flow-i <%= p.n ? 'has' : '' %> <%= placeTone(p.key) %>" href="/admin/watches?view=list&tab=<%= p.key %>"><span class="flow-ico"><%- icon(placeIcon(p.key), 20, 2) %></span><span class="flow-n"><%= p.n %></span><span class="flow-k"><%= p.name %></span><span class="flow-s"><%= canEdit && p.n && p.worth && p.key !== 'delivered' ? money(Math.round(p.worth), cur) : p.short %></span></a><% }) %>
   </div>
 </section>
-
-<% if (purse) { %>
-<section class="stack" id="money" style="gap:12px">
-<div class="row between"><h2>Money</h2><a class="more" href="/admin/spend">See every cost<%- icon('right', 18, 2.2) %></a></div>
-<div class="tiles money-cards">
-  <a class="tile t1 stack" href="/admin/spend">
-    <div class="t-label">Shipments cost you</div>
-    <div class="t-num"><%= money(purse.spent, cur) %></div>
-    <div class="t-note"><%= purse.spentMonth ? money(purse.spentMonth, cur) + ' of it in ' + month : 'nothing new in ' + month %></div>
-  </a>
-  <a class="tile <%= purse.toPay ? 'tile-amber' : '' %> t1 stack" href="/admin/spend?show=topay">
-    <div class="t-label">Not marked as paid</div>
-    <div class="t-num"><%= money(purse.toPay, cur) %></div>
-    <div class="t-note"><%= purse.toPay ? 'costs you still pay, or did not mark yet' : 'every cost is paid' %></div>
-  </a>
-  <a class="tile <%= purse.owed ? 'tile-amber' : '' %> t1 stack" href="/admin/costs#clients">
-    <div class="t-label">Clients owe you</div>
-    <div class="t-num"><%= purse.priced ? money(purse.owed, cur) : 'No prices yet' %></div>
-    <div class="t-note"><%= purse.priced ? (purse.owing ? 'from ' + many(purse.owing, 'client') : 'everyone has paid') : 'type what clients pay to see it' %><%= purse.paidMonth ? '. You received ' + money(purse.paidMonth, cur) + ' in ' + month : '' %></div>
-  </a>
-  <a class="tile <%= purse.priced && purse.profit >= 0 ? 'tile-green' : purse.priced ? 'tile-coral' : '' %> t1 stack" href="/admin/money">
-    <div class="t-label">You <%= purse.priced && purse.profit < 0 ? 'lost' : 'made' %></div>
-    <div class="t-num"><%= purse.priced ? money(Math.abs(purse.profit), cur) : 'No prices yet' %></div>
-    <div class="t-note"><%= purse.priced ? 'on ' + (purse.priced === purse.ships ? many(purse.ships, 'shipment') : purse.priced + ' of ' + purse.ships + ' shipments, the ones with a price') : 'type what clients pay to see it' %></div>
-  </a>
-</div>
-</section>
-<% } %>
 
 <section class="stack" id="open" style="gap:12px">
 <div class="row between"><h2><%= openCount ? many(openCount, 'open shipment') : 'Open shipments' %></h2><a class="more" href="/admin/shipments?tab=<%= openCount ? 'active' : 'delivered' %>"><%= openCount > rows.length ? 'See all ' + openCount : 'All shipments' %><%- icon('right', 18, 2.2) %></a></div>

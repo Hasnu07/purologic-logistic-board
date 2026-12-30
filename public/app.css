@@ -772,9 +772,12 @@ dialog.drawer{position:fixed;inset:0 0 0 auto;margin:0;width:min(420px,100vw);he
 .people-total{display:flex;align-items:center;gap:14px;padding:14px 18px;border-radius:var(--r2);background:var(--teal-soft2);font-size:17px}.people-total span{flex:1;font-weight:620}.people-total small{display:block;font-size:13.5px;font-weight:500;color:var(--muted)}.people-total b{font-size:20px}
 .markup{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px}.markup label.t{display:block}
 .cost-hide{display:block;margin:4px 0 0 auto}.cost-hide[hidden]{display:none}.cost.shut .cost-do,.cost.shut .cost-t+.small{display:none}.cost.shut{opacity:.75}
-.ov-pay{display:grid;grid-template-columns:1fr 1fr;gap:12px}.ov-pay b{display:block;font-size:22px}.pay-c th:nth-child(1){width:34%!important}.pay-c th{width:16.5%!important}
+.pay-c th:nth-child(1){width:34%!important}.pay-c th{width:16.5%!important}
 .ov-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:11px 0}.ov-row .grow{min-width:0;flex:1 1 0}.ov-row small{display:block;font-size:13.5px;font-weight:500;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ov-bar{flex:0 0 100%}.ov-row i{display:block;height:4px;border-radius:4px;background:var(--ch-cost)}.ov-row:hover .grow b{text-decoration:underline}
 .ov-stages{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.ov-stages a{padding:18px 20px;border-top:3px solid var(--c)}.ov-stages b{display:block;font-size:32px;line-height:1.1}.ov-stages span{display:block;font-weight:620;margin-top:4px}.ov-stages small{display:block;font-size:13.5px;color:var(--muted)}
 .lk{display:inline-flex;vertical-align:-2px;color:var(--muted)}tr.tot td{background:var(--teal-soft2)}
 @media(max-width:760px){.ov-stages{gap:8px}.ov-stages a{padding:14px 12px}.ov-stages small{font-size:12.5px}.find-sm{flex:1 1 100%}.people-w a{padding:9px 0}table.two tr.tot td{padding-inline:12px!important}}
 .filters:not([open])>.grid2,.filters:not([open])>.btn{display:none}
+.money-cards .paybar{height:8px;margin-top:8px}.money-cards .paybar i{height:8px}
+.money-cards .paybar{background:color-mix(in srgb,var(--amber) 28%,transparent)}
+@media(min-width:761px){.qbtns .btn{padding-inline:8px;gap:7px;font-size:14px;white-space:nowrap}}
