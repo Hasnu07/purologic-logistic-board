@@ -1,0 +1,60 @@
+<%
+  // One client's money at a glance (wants u, cash from D.clientMoney, ships, first): what they pay, what they paid, what is left, what we make,
+  // with the two things you do here: write down a payment and give a discount. Admins only.
+  const lost = cash.made < 0, pctPaid = cash.price > 0 ? Math.min(100, Math.floor((cash.paid / cash.price) * 100)) : 0, here = '/admin/clients/' + u.id;
+  const priced = ships.filter((s) => s.part.cost !== null), one = priced.length === 1 ? priced[0] : null, owing = priced.filter((s) => s.left > 0);
+  const plain = (v) => String(Math.round(v * 100) / 100);
+%>
+<section class="tile stack cm" id="money">
+  <div class="row between"><h2>Money</h2><div class="row"><a class="btn btn-sm" href="#discount"><%- icon('tag', 16, 2) %>Give a discount</a><a class="btn btn-sm btn-dark" href="#pay"><%- icon('coins', 16, 2) %>They paid me</a></div></div>
+  <div class="cm-figs">
+    <div><span>They pay</span><b><%= cash.priced ? money(cash.price, cur) : 'No price yet' %></b><small><%= cash.discount ? money(cash.gross, cur) + ' less ' + money(cash.discount, cur) + ' discount' : cash.priced ? 'no discount' : ships.length ? 'set it on the shipment' : 'no shipments yet' %></small></div>
+    <div class="<%= cash.paid > 0 ? 'c-green' : '' %>"><span>They paid</span><b><%= money(cash.paid, cur) %></b><small><%= cash.priced ? pctPaid + '% of it' : cash.paid ? 'before a price was set' : 'nothing yet' %></small></div>
+    <div class="<%= cash.left > 0 ? 'c-amber' : '' %>"><span>Still to pay</span><b><%= money(cash.left, cur) %></b><small><%= cash.credit > 0 ? money(cash.credit, cur) + ' too much, kept as credit' : cash.left > 0 ? 'on ' + (owing.length === 1 ? owing[0].shipment_no : owing.length + ' shipments') : cash.priced ? 'all paid' : '' %></small></div>
+    <div class="<%= !cash.priced ? '' : lost ? 'c-coral' : 'c-green' %>"><span><%= lost ? 'We lose' : 'We make' %></span><b><%= cash.priced ? money(Math.abs(cash.made), cur) : '—' %></b><small><%= cash.priced && cash.price > 0 ? Math.round((cash.made / cash.price) * 100) + '% of what they pay' : 'needs a price' %></small></div>
+  </div>
+  <% if (cash.priced) { %>
+  <span class="bar c-green" role="img" aria-label="<%= pctPaid %>% paid"><i style="width:<%= pctPaid %>%"></i></span>
+  <div class="made-sum cm-sum"><% if (cash.discount) { %><div><span>Full price</span><b><%= money(cash.gross, cur) %></b></div><i aria-label="less">&minus;</i><div><span>Discount</span><b><%= money(cash.discount, cur) %></b></div><i aria-label="less">&minus;</i><% } else { %><div><span>Their cost</span><b><%= money(cash.price, cur) %></b></div><i aria-label="less">&minus;</i><% } %><div><span>Our cost</span><b><%= money(Math.round((cash.price - cash.made) * 100) / 100, cur) %></b></div><i aria-label="is">=</i><div><span><%= lost ? 'We lose' : 'We make' %></span><b class="<%= lost ? 'made-lost' : 'made-won' %>"><%= money(Math.abs(cash.made), cur) %></b></div></div>
+  <% } %>
+  <% if (cash.unpriced) { %><p class="small muted" style="margin:0"><%= cash.unpriced %> shipment<%= cash.unpriced === 1 ? ' has' : 's have' %> no price yet, so <%= cash.unpriced === 1 ? 'it is' : 'they are' %> not in these figures.</p><% } %>
+  <% if (cash.open) { %><p class="small muted" style="margin:0"><%= cash.open === 1 ? 'One price is' : cash.open + ' prices are' %> not locked yet: <%= first %> does not see <%= cash.open === 1 ? 'it' : 'them' %>. Lock <%= cash.open === 1 ? 'it on ' + priced.find((s) => !s.locked).shipment_no : 'them on the shipments' %> when the charges are final.</p><% } %>
+
+  <details class="fold cm-do" id="pay"><summary><span class="fold-arrow"><%- icon('down', 18, 2.4) %></span><span class="grow">They paid me</span><span class="small muted"><%= cash.left > 0 ? money(cash.left, cur) + ' left' : '' %></span></summary>
+    <form class="fold-body stack" method="post" action="<%= here %>/payment">
+      <input type="hidden" name="back" value="<%= here %>#money">
+      <div class="grid3">
+        <div><label class="lb" for="pay-a">Amount, <%= cur %></label><input id="pay-a" name="amount" class="in" type="number" step="0.01" required inputmode="decimal" placeholder="<%= cash.left > 0 ? plain(cash.left) : '0.00' %>" data-left="<%= cash.left %>"></div>
+        <div><label class="lb" for="pay-m">How</label><select id="pay-m" name="method" class="in"><% PAY_METHODS.forEach((m) => { %><option><%= m %></option><% }) %></select></div>
+        <div><label class="lb" for="pay-s">For</label><select id="pay-s" name="shipment_id" class="in"><option value="">The oldest first</option><% ships.forEach((s) => { %><option value="<%= s.id %>" <%= one === s || (owing.length === 1 && owing[0] === s) ? 'selected' : '' %>><%= s.shipment_no %><%= s.left > 0 ? ', ' + money(s.left, cur) + ' left' : '' %></option><% }) %></select></div>
+      </div>
+      <div class="row"><button class="btn btn-dark">Save payment</button><span class="small b" data-left-note="<%= cur %>" aria-live="polite"></span></div>
+    </form>
+  </details>
+
+  <details class="fold cm-do" id="discount"><summary><span class="fold-arrow"><%- icon('down', 18, 2.4) %></span><span class="grow">Give a discount</span><span class="small muted"><%= cash.discount ? money(cash.discount, cur) + ' given' : '' %></span></summary>
+    <div class="fold-body stack">
+      <% if (!priced.length) { %><p class="muted" style="margin:0">Set a price on the shipment first. Then you can take something off it here.</p><% } else { %>
+      <% if (cash.paid > 0) owing.filter((s) => s.paid > 0).forEach((s) => { %>
+      <form class="note note-plain row between" method="post" action="<%= here %>/discount" data-confirm="Take the last <%= money(s.left, cur) %> off <%= s.shipment_no %>? <%= first %> then has nothing left to pay on it." data-yes="Yes, take it off">
+        <input type="hidden" name="shipment_id" value="<%= s.id %>"><input type="hidden" name="rest" value="1">
+        <div class="grow" style="flex:1 1 220px"><span class="t"><%= money(s.left, cur) %> is left on <%= s.shipment_no %></span><div class="s">Let it go as a discount, and the shipment is paid.</div></div><button class="btn">Take it off</button>
+      </form><% }) %>
+      <form class="stack" method="post" action="<%= here %>/discount">
+        <div class="grid3">
+          <div><label class="lb" for="ds-s">On</label><select id="ds-s" name="shipment_id" class="in" required><% priced.forEach((s) => { %><option value="<%= s.id %>"><%= s.shipment_no %>, <%= money(s.part.gross, cur) %></option><% }) %></select></div>
+          <div><label class="lb" for="ds-v">Discount</label><span class="row" style="flex-wrap:nowrap;gap:8px"><input id="ds-v" name="value" class="in" type="number" min="0" step="0.01" required inputmode="decimal" placeholder="100"><select name="unit" class="in" aria-label="Amount or percent" style="width:auto;flex:none"><option value="money"><%= cur %></option><option value="percent">%</option></select></span></div>
+          <div><label class="lb" for="ds-n">Why, optional</label><input id="ds-n" name="note" class="in" maxlength="120" placeholder="Good client"></div>
+        </div>
+        <div class="row"><button class="btn btn-dark">Save the discount</button><span class="small muted">It takes the place of a discount already given on that shipment.</span></div>
+      </form>
+      <% priced.filter((s) => s.part.discount).forEach((s) => { %>
+      <form class="charge-line" method="post" action="<%= here %>/discount" data-confirm="Take back the discount of <%= money(s.part.discount, cur) %> on <%= s.shipment_no %>? <%= first %> pays <%= money(s.part.gross, cur) %> again." data-yes="Yes, take it back">
+        <input type="hidden" name="shipment_id" value="<%= s.id %>"><input type="hidden" name="value" value="0">
+        <span class="grow"><b><%= s.shipment_no %></b>, <%= money(s.part.discount, cur) %> off<% if (s.part.discount_note) { %><span class="muted">, <%= s.part.discount_note %></span><% } %></span><button class="linkish small">Take it back</button>
+      </form><% }) %>
+      <p class="hint" style="margin:0"><%= first %> sees the discount with the price once the shipment is locked. They never see why you gave it.</p>
+      <% } %>
+    </div>
+  </details>
+</section>

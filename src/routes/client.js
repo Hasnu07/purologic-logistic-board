@@ -257,7 +257,7 @@ r.post('/shipments/:id/decline', (req, res, next) => {
 // line for the whole box. Nothing of what the shipment costs us, and nothing of another client's.
 const billFor = (sh, part) => ({
   perWatch: part.mine.map((w) => ({ id: w.id, watch_no: w.watch_no, watch: w.watch, brand: w.brand, price: w.price })),
-  extra: part.extra, extraLabel: sh.price_extra_label || 'For the whole shipment', hasPrice: part.cost !== null, charged: part.cost || 0
+  extra: part.extra, extraLabel: sh.price_extra_label || 'For the whole shipment', discount: part.discount || 0, hasPrice: part.cost !== null, charged: part.cost || 0
 });
 
 r.get('/shipments/:id', (req, res, next) => {

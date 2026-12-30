@@ -1,0 +1,23 @@
+<%
+  // Our cost beside their cost, watch by watch. Wants lines [{ name, sub, pic, href, worth, ours, theirs }], extra, extraLabel, discount, ours and theirs (the totals), title. Admins only.
+  const gap = (a, b) => (a === null || a === undefined ? '—' : (a - b < -0.004 ? '\u2212' : '') + money(Math.abs(Math.round((a - b) * 100) / 100), cur)), tone = (a, b) => (a === null || a === undefined ? '' : a - b < -0.004 ? 'made-lost' : 'made-won');
+  const worthAll = lines.reduce((a, w) => a + (w.worth || 0), 0);
+%>
+<section class="tile table-tile both">
+  <h2><%= title %></h2>
+  <table class="two rows pay pay-b pics">
+    <thead><tr><th>Watch</th><th>Worth</th><th>Our cost</th><th>Their cost</th><th>We make</th></tr></thead>
+    <tbody><% lines.forEach((w) => { %>
+    <tr>
+      <td><span class="withpic"><% if (w.pic) { %><img class="mini" src="/files/photo/<%= w.pic %>?w=200" alt="" loading="lazy"><% } %><span class="grow"><% if (w.href) { %><a class="l1 b" href="<%= w.href %>"><%= w.name %></a><% } else { %><span class="l1 b"><%= w.name %></span><% } %><span class="l2"><%= w.sub %></span></span></span></td>
+      <td data-l="Worth"><%= w.worth ? money(w.worth, cur) : 'No value yet' %></td>
+      <td data-l="Our cost"><%= money(Math.round(w.ours * 100) / 100, cur) %></td>
+      <td data-l="Their cost" class="b"><%= w.theirs === null || w.theirs === undefined ? '—' : money(w.theirs, cur) %></td>
+      <td data-l="We make" class="b <%= tone(w.theirs, w.ours) %>"><%= gap(w.theirs, w.ours) %></td>
+    </tr><% }) %>
+    <% if (extra) { %><tr><td><span class="b"><%= extraLabel || 'For the whole shipment' %></span></td><td class="none"></td><td class="none"></td><td data-l="Their cost" class="b"><%= money(extra, cur) %></td><td data-l="We make" class="b made-won"><%= money(extra, cur) %></td></tr><% } %>
+    <% if (discount) { %><tr><td><span class="b">Discount</span></td><td class="none"></td><td class="none"></td><td data-l="Their cost" class="b">&minus;<%= money(discount, cur) %></td><td data-l="We make" class="b made-lost">&minus;<%= money(discount, cur) %></td></tr><% } %>
+    <tr class="tot"><td><b>Total, <%= lines.length %> watch<%= lines.length === 1 ? '' : 'es' %></b></td><td data-l="Worth" class="b"><%= money(worthAll, cur) %></td><td data-l="Our cost" class="b"><%= money(ours, cur) %></td><td data-l="Their cost" class="b"><%= theirs === null ? 'No price yet' : money(theirs, cur) %></td><td data-l="We make" class="b <%= tone(theirs, ours) %>"><%= gap(theirs, ours) %></td></tr>
+    </tbody>
+  </table>
+</section>

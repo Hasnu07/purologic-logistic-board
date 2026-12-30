@@ -22,6 +22,7 @@ function make(clientId, shipmentId, byName) {
   const lines = x.part.mine.filter((w) => w.price !== null && w.price !== undefined)
     .map((w) => ({ text: [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' '), sub: [w.watch_no, w.reference && 'ref. ' + w.reference, w.serial && 'serial ' + w.serial].filter(Boolean).join(', '), amount: w.price }));
   if (x.part.extra !== null && x.part.extra !== undefined) lines.push({ text: x.price_extra_label || 'For the whole shipment', sub: '', amount: x.part.extra });
+  if (x.part.discount) lines.push({ text: 'Discount', sub: '', amount: -x.part.discount });
   const data = { shipment_no: x.shipment_no, lines,
     to: { name: u.name, no: u.number, address: u.address || (x.part.holder !== false ? x.addr_lines : '') || '', city: u.city || '' },
     from: { name: set.company_name, address: set.sender_address }, note: set.bill_note };

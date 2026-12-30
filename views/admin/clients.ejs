@@ -20,17 +20,17 @@
 <% } else if (view === 'list') { const add = (k) => rows.reduce((a, u) => a + u[k], 0); %>
 <div class="tile table-tile">
   <table class="two rows pay pay-l">
-    <thead><tr><th>Client</th><th>Open</th><th>Delivered</th><th>Cost us</th><th>Paid us</th><th>Owes us</th></tr></thead>
+    <thead><tr><th>Client</th><th>They pay</th><th>They paid</th><th>Still to pay</th><th>Our cost</th><th>We make</th></tr></thead>
     <tbody><% rows.forEach((u) => { %>
     <tr data-row>
-      <td><a class="l1 b" href="/admin/clients/<%= u.id %>"><%= u.name %></a><span class="l2"><%= u.number %><%= u.city ? ', ' + u.city : '' %></span><% if (u.state !== 'Active') { %><span class="l2"><%= STATE[u.state] || u.state %></span><% } %></td>
-      <td data-l="Open"><%= u.active %></td>
-      <td data-l="Delivered"><%= u.delivered %></td>
-      <td data-l="Cost us" class="nowrap"><%= money(u.spent, cur) %></td>
-      <td data-l="Paid us" class="b nowrap"><%= money(u.paid, cur) %></td>
-      <td data-l="Owes us" class="nowrap"><% if (u.owed > 0.004) { %><span class="chip c-amber"><%= money(u.owed, cur) %></span><% } else { %><%= money(0, cur) %><% } %></td>
+      <td><a class="l1 b" href="/admin/clients/<%= u.id %>"><%= u.name %></a><span class="l2"><%= u.number %><%= u.city ? ', ' + u.city : '' %></span><span class="l2"><%= u.active %> open, <%= u.delivered %> delivered</span><% if (u.state !== 'Active') { %><span class="l2"><%= STATE[u.state] || u.state %></span><% } %></td>
+      <td data-l="They pay" class="b nowrap"><%= u.cash.priced ? money(u.cash.price, cur) : 'No price yet' %></td>
+      <td data-l="They paid" class="nowrap"><%= money(u.paid, cur) %></td>
+      <td data-l="Still to pay" class="nowrap"><% if (u.owed > 0) { %><span class="chip c-amber"><%= money(u.owed, cur) %></span><% } else { %><%= money(0, cur) %><% } %></td>
+      <td data-l="Our cost" class="nowrap"><%= money(u.spent, cur) %></td>
+      <td data-l="We make" class="b nowrap <%= !u.cash.priced ? '' : u.cash.made < 0 ? 'made-lost' : 'made-won' %>"><%= u.cash.priced ? (u.cash.made < 0 ? '\u2212' : '') + money(Math.abs(u.cash.made), cur) : '—' %></td>
     </tr><% }) %></tbody>
-    <tfoot><tr class="tot"><td><b>Total, <%= rows.length %> client<%= rows.length === 1 ? '' : 's' %></b></td><td data-l="Open"></td><td data-l="Delivered"></td><td data-l="Cost us" class="b nowrap"><%= money(add('spent'), cur) %></td><td data-l="Paid us" class="b nowrap"><%= money(add('paid'), cur) %></td><td data-l="Owes us" class="b nowrap"><%= money(add('owed'), cur) %></td></tr></tfoot>
+    <tfoot><tr class="tot"><td><b>Total, <%= rows.length %> client<%= rows.length === 1 ? '' : 's' %></b></td><td data-l="They pay" class="b nowrap"><%= money(add('price'), cur) %></td><td data-l="They paid" class="b nowrap"><%= money(add('paid'), cur) %></td><td data-l="Still to pay" class="b nowrap"><%= money(add('owed'), cur) %></td><td data-l="Our cost" class="b nowrap"><%= money(add('spent'), cur) %></td><td data-l="We make" class="b nowrap"><%= (add('made') < 0 ? '\u2212' : '') + money(Math.abs(add('made')), cur) %></td></tr></tfoot>
   </table>
 </div>
 <% } else { %>
@@ -38,8 +38,9 @@
   <% rows.forEach((u) => { %>
   <a class="person" href="/admin/clients/<%= u.id %>">
     <span class="person-top"><span class="<%= avClass(u.id) %> av-lg"><%= initials(u.name) %></span><span class="grow"><span class="b" style="display:block"><%= u.name %></span><span class="small muted"><%= u.number %><%= u.city ? ', ' + u.city : '' %></span></span></span>
-    <dl><div><dt>Open</dt><dd><%= u.active %></dd></div><div><dt>Delivered</dt><dd><%= u.delivered %></dd></div></dl>
-    <dl class="person-m"><div><dt>Cost us</dt><dd><%= money(u.spent, cur) %></dd></div><div class="right-t"><dt>Paid us</dt><dd><%= money(u.paid, cur) %></dd></div></dl>
+    <dl class="person-m"><div><dt>They pay</dt><dd><%= u.cash.priced ? money(u.cash.price, cur) : 'No price yet' %></dd></div><div class="right-t"><dt>They paid</dt><dd><%= money(u.paid, cur) %></dd></div>
+      <div><dt>Our cost</dt><dd><%= money(u.spent, cur) %></dd></div><div class="right-t"><dt><%= u.cash.made < 0 ? 'We lose' : 'We make' %></dt><dd class="<%= !u.cash.priced ? '' : u.cash.made < 0 ? 'made-lost' : 'made-won' %>"><%= u.cash.priced ? money(Math.abs(u.cash.made), cur) : '—' %></dd></div></dl>
+    <span class="row between small"><span class="muted"><%= u.active %> open, <%= u.delivered %> delivered</span><% if (u.owed > 0) { %><span class="chip c-amber"><%= money(u.owed, cur) %> left to pay</span><% } else if (u.cash.priced && u.cash.price > 0) { %><span class="chip c-green">Paid</span><% } %></span>
     <span class="row between small" style="margin-top:auto"><span class="status-line"><i class="dot <%= u.state === 'Suspended' ? 'dot-coral' : u.state === 'Invited' ? 'dot-amber' : u.state === 'No sign-in' ? 'dot-off' : '' %>"></i><%= STATE[u.state] || u.state %></span><% if (u.wallet.available < 0) { %><span class="chip chip-coral">Wallet low</span><% } %></span>
   </a>
   <% }) %>

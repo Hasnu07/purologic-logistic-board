@@ -535,7 +535,7 @@ r.get('/shipments/:id', (req, res, next) => {
   if (req.user.role === 'courier') d.events = d.events.map((e) => ({ ...e, note: F.courierNote(e.note) }));
   if (part && !part.whole && part.mine.length) {
     const ids = new Set(part.mine.map((w) => w.id));
-    d.focus = { id: who, name: part.mine[0].owner_name, no: part.mine[0].owner_no, all: d.watches.length, price: part.cost, spent: (d.costs.clients.find((c) => c.id === who) || { total: 0 }).total };
+    d.focus = { id: who, name: part.mine[0].owner_name, no: part.mine[0].owner_no, all: d.watches.length, price: part.cost, extra: part.extra, discount: part.discount, paid: D.paidByShipment(who).get(d.sh.id) || 0, spent: (d.costs.clients.find((c) => c.id === who) || { total: 0 }).total };
     d.watches = part.mine;
     d.photos = d.photos.filter((p) => ids.has(p.watch_id));
     d.docs = d.docs.filter((x) => ids.has(x.watch_id));
@@ -956,7 +956,7 @@ r.post('/shipments/:id/expenses', admin, docUpload.array('invoice', 12), (req, r
   res.redirect(back);
 });
 
-const costBack = (req, shipmentId) => (s(req.body.back) === 'costs' ? `/admin/spend?open=${shipmentId}` : `/admin/shipments/${shipmentId}#spend`);
+const costBack = (req, shipmentId) => (s(req.body.back) === 'costs' ? `/admin/spend?open=${shipmentId}` : s(req.body.back) === 'commission' ? `/admin/commission#ship-${shipmentId}` : `/admin/shipments/${shipmentId}#spend`);
 const expenseBack = (req, e) => costBack(req, e.shipment_id);
 function keepCostFiles(shipmentId, item, files, by) {
   for (const f of files) {
@@ -1341,17 +1341,17 @@ r.get('/watches', (req, res) => {
 // ---------- clients (admin) ----------
 function clientRows() {
   const all = D.listShipments();
-  const parts = D.partsByClient(), { spent, paid, charged } = D.clientTotals();
+  const parts = D.partsByClient();
   return db.prepare("SELECT * FROM users WHERE role = 'client' ORDER BY id").all().map((u) => {
     // A client's shipments are the ones carrying a watch of theirs. On a shipment shared with others only their own watches count.
     const part = parts.get(u.id) || new Map();
-    const mine = all.filter((x) => part.has(x.id));
+    const mine = all.filter((x) => part.has(x.id)), cash = D.clientMoney(u.id, parts);
     return {
-      ...u, wallet: D.wallet(u.id, parts),
+      ...u, cash, price: cash.price, made: cash.made, wallet: D.wallet(u.id, parts),
       active: mine.filter((x) => !F.isClosed(x.status)).length,
       delivered: mine.filter((x) => x.status === 'Delivered').length,
-      spent: spent.get(u.id) || 0, // what their watches cost us, the same figure as on their own page
-      paid: paid.get(u.id) || 0, owed: Math.max(0, (charged.get(u.id) || 0) - (paid.get(u.id) || 0)), // money received, and what is still open
+      spent: cash.spent, // what their watches cost us, the same figure as on their own page
+      paid: cash.paid, owed: cash.left, // money received, and what is still open, also where the price is not locked yet
       state: F.userState(u)
     };
   });
@@ -1397,7 +1397,7 @@ r.get('/clients/:id', admin, (req, res, next) => {
   const u = D.getUser(Number(req.params.id));
   if (!u || u.role !== 'client') return next();
   const paidOn = D.paidByShipment(u.id);
-  const ships = D.realNumbers(D.clientShipments(u)).map((x) => { const c = D.shipmentCosts(x.id).clients.find((y) => y.id === u.id) || { total: 0, broker: 0 }; return { ...x, spent: c.total, commission: c.broker, paid: paidOn.get(x.id) || 0 }; });
+  const ships = D.realNumbers(D.clientShipments(u)).map((x) => { const c = D.shipmentCosts(x.id).clients.find((y) => y.id === u.id) || { total: 0 }, paid = paidOn.get(x.id) || 0; return { ...x, spent: c.total, byWatch: D.shipmentCosts(x.id).byWatch, worth: sum(x.part.mine, (w) => w.value ?? w.admin_value ?? 0), paid, left: x.part.cost === null ? 0 : Math.max(0, Math.round((x.part.cost - paid) * 100) / 100) }; });
   const watches = ships.flatMap((x) => x.part.mine.map((w) => ({ ...w, sid: x.id, shipment_no: x.shipment_no, status: x.status, origin: x.origin })));
   const ids = new Set(watches.map((w) => w.id)), whole = new Map(ships.filter((x) => x.part.whole).map((x) => [x.id, x]));
   const byShip = new Map(ships.map((x) => [x.id, x]));
@@ -1409,8 +1409,8 @@ r.get('/clients/:id', admin, (req, res, next) => {
   for (const x of ships) { const seen = new Set(); x.pics = watches.filter((w) => w.sid === x.id && w.thumb && !seen.has(w.thumb.id) && seen.add(w.thumb.id)).map((w) => w.thumb); }
   const account = D.accountFor(u.id, ships), said = tellAll(u, D.clientShipments(u), siteOf(req));
   ships.sort((a, b) => b.id - a.id); // newest on top
-  const tab = ['shipments', 'watches', 'files', 'money'].includes(req.query.tab) ? req.query.tab : 'shipments';
-  res.render('admin/client', { title: u.name, nav: 'clients', u, bills: tab === 'money' ? ships.flatMap((x) => Bills.forShipment(x.id).filter((o) => o.client.id === u.id).map((o) => ({ ...o, sid: x.id, no: x.shipment_no }))) : [], tell: said ? tell(u, said) : null, tab, ships, watches, docs, photos, account, wallet: D.wallet(u.id),
+  const tab = ['shipments', 'watches', 'cost', 'files', 'money'].includes(req.query.tab) ? req.query.tab : 'shipments';
+  res.render('admin/client', { title: u.name, nav: 'clients', u, bills: tab === 'money' ? ships.flatMap((x) => Bills.forShipment(x.id).filter((o) => o.client.id === u.id).map((o) => ({ ...o, sid: x.id, no: x.shipment_no }))) : [], tell: said ? tell(u, said) : null, tab, ships, watches, docs, photos, account, cash: D.clientMoney(u.id), wallet: D.wallet(u.id),
     active: ships.filter((x) => !F.isClosed(x.status)).length, moving: watches.filter((w) => !F.isClosed(w.status)).length, spent: sum(ships, (x) => x.spent), shared: ships.some((x) => !x.part.whole) });
 });
 
@@ -1686,6 +1686,18 @@ r.post('/cost', admin, (req, res) => {
   res.redirect(back);
 });
 
+// ---------- what the broker gets, on every shipment ----------
+r.get('/commission', admin, (req, res) => {
+  const by = new Map();
+  const rows = D.listShipments().sort((a, b) => b.id - a.id).map((x) => {
+    const c = D.shipmentCosts(x.id), items = c.items.filter((i) => i.kind === 'Commission'), rate = c.calc.total_commission ? (items.find((i) => i.item === 'commission') || { amount: 0 }).amount / c.calc.total_commission : 0;
+    return { id: x.id, shipment_no: x.shipment_no, items, typed: items.filter((i) => i.item !== 'commission'), each: rate > 0, total: sum(items, (i) => i.amount), paidSum: sum(items.filter((i) => i.paid), (i) => i.amount), paid: items.every((i) => i.paid),
+      clients: c.clients.map((k) => ({ ...k, watches: k.watches.map((w) => ({ ...w, gets: Math.round((w.commission_usd || 0) * rate * 100) / 100 })) })) };
+  }).filter((x) => x.total > 0);
+  for (const x of rows) for (const c of x.clients) if (c.broker) { const o = by.get(c.id) || { id: c.id, name: c.name, total: 0 }; o.total += c.broker; by.set(c.id, o); }
+  res.render('admin/commission', { title: 'Broker commission', nav: 'spend', moneytab: 'broker', rows, total: sum(rows, (x) => x.total), paid: sum(rows, (x) => x.paidSum), byClient: [...by.values()].sort((a, b) => b.total - a.total) });
+});
+
 // ---------- payments received from a client ----------
 r.post('/clients/:id/payment', admin, (req, res, next) => {
   const u = D.getUser(Number(req.params.id));
@@ -1705,10 +1717,29 @@ r.post('/clients/:id/payment', admin, (req, res, next) => {
   db.prepare(`INSERT INTO payments(client_id, shipment_id, amount, method, reference, note, received_at, by_name, created_at)
     VALUES(?,?,?,?,?,?,?,?,?)`).run(u.id, against, amount, method, s(req.body.reference).slice(0, 80), s(req.body.note).slice(0, 300),
     Number.isNaN(when.getTime()) ? D.now() : when.toISOString(), req.user.name, D.now());
-  const left = D.accountFor(u.id);
+  const left = D.clientMoney(u.id);
   res.flash(`${F.money(amount, res.locals.cur)} from ${u.name} recorded, paid by ${method.toLowerCase()}. `
-    + (left.owed > 0 ? `${F.money(left.owed, res.locals.cur)} still owing.` : 'Their account is settled.'));
+    + (left.left > 0 ? `${F.money(left.left, res.locals.cur)} is left to pay.` : left.unpriced && !left.priced ? 'They have no price yet.' : 'Nothing is left to pay.'));
   res.redirect(backTo(req, back));
+});
+
+// A discount for one client on one shipment: an amount, a percentage of their price, or whatever is left to pay. 0 takes it back.
+r.post('/clients/:id/discount', admin, (req, res, next) => {
+  const u = D.getUser(Number(req.params.id)), sh = db.prepare('SELECT * FROM shipments WHERE id = ?').get(Number(req.body.shipment_id) || 0);
+  if (!u || u.role !== 'client') return next();
+  const back = `/admin/clients/${u.id}`, fail = (text) => { res.flash(text, 'err'); res.redirect(back + '#discount'); };
+  const part = sh && D.partOf(sh, u.id), v = num(req.body.value), cur = res.locals.cur;
+  if (!part) return fail('Choose the shipment the discount is for.');
+  if (part.cost === null) return fail(`${sh.shipment_no} has no price yet. Set the price first.`);
+  const rest = s(req.body.rest) === '1';
+  if (!rest && (v === null || wrong(v) || v < 0)) return fail('Type how much you take off.');
+  const amount = Math.round((rest ? part.discount + Math.max(0, part.cost - (D.paidByShipment(u.id).get(sh.id) || 0)) : req.body.unit === 'percent' ? (part.gross * v) / 100 : v) * 100) / 100;
+  if (amount > part.gross + 0.004) return fail(`The price is ${F.money(part.gross, cur)}. A discount cannot be more than that.`);
+  D.setDiscount(u.id, sh.id, amount, rest ? part.discount_note : s(req.body.note).slice(0, 120), req.user.name);
+  const now = D.partOf(getShipment({ params: { id: sh.id } }), u.id), cash = D.clientMoney(u.id), old = Bills.forShipment(sh.id).some((o) => o.client.id === u.id && o.old);
+  res.flash((amount > 0 ? `${F.money(amount, cur)} off ${sh.shipment_no}. ` : `No discount on ${sh.shipment_no} any more. `) + `${u.name} pays ${F.money(now.cost, cur)} for it. `
+    + (cash.left > 0 ? `${F.money(cash.left, cur)} is left to pay.` : 'Nothing is left to pay.') + (old ? ' Their invoice still has the old price: make a new one under Payments.' : ''));
+  res.redirect(back + '#money');
 });
 
 r.post('/payments/:id/delete', admin, (req, res, next) => {

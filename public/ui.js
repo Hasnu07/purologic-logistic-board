@@ -326,7 +326,16 @@
     var out = f.querySelector('[data-total]'), boxes = f.querySelectorAll('input[type=number]');
     f.addEventListener('input', function () {
       var sum = 0, any = false; boxes.forEach(function (b) { if (b.value !== '') { any = true; sum += Number(b.value) || 0; } });
-      out.textContent = any ? cash(Math.round(sum * 100) / 100, f.dataset.sum) + ', not saved yet' : '—';
+      out.textContent = any ? cash(Math.round(Math.max(0, sum - (Number(f.dataset.off) || 0)) * 100) / 100, f.dataset.sum) + ', not saved yet' : '—';
+    });
+  });
+
+  // ---- a payment being typed: what is left after it ----
+  $$('input[data-left]').forEach(function (i) {
+    var note = i.form.querySelector('[data-left-note]');
+    i.addEventListener('input', function () {
+      var left = Math.round((Number(i.dataset.left) - Number(i.value)) * 100) / 100, cur = note.getAttribute('data-left-note');
+      note.textContent = !i.value ? '' : left > 0 ? cash(left, cur) + ' is left after this' : left < 0 ? cash(-left, cur) + ' more than they owe' : 'Nothing is left after this';
     });
   });
 
@@ -441,6 +450,7 @@
         if (v !== '') { any = true; pays += Number(v) || 0; }
         r.querySelector('[data-made-row]').textContent = v === '' ? '—' : (left < 0 ? '−' : '') + cash(Math.abs(left), cur);
       });
+      pays = Math.max(0, pays - (Number(f.dataset.off) || 0));
       var made = Math.round((pays - Number(f.dataset.spent)) * 100) / 100, lost = any && made < 0, text = any ? cash(Math.abs(made), cur) : '—';
       at('').textContent = any ? text : 'No price yet'; at('').className = 't-big nowrap ' + (!any ? 'made-none' : lost ? 'made-lost' : 'made-won');
       at('-title').textContent = lost ? 'You lost on this shipment' : 'You made on this shipment'; at('-word').textContent = lost ? 'You lost' : 'You made';

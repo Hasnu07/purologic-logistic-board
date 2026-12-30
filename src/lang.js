@@ -454,6 +454,7 @@ Not booked | Non prenotato | Nicht gebucht | Sin reservar | Non réservé
 No address on file | Nessun indirizzo registrato | Keine Adresse hinterlegt | Sin dirección registrada | Aucune adresse enregistrée
 Shipment cost | Costo della spedizione | Kosten der Sendung | Coste del envío | Coût de l’envoi
 Shipment costs | Costi della spedizione | Kosten der Sendung | Costes del envío | Coûts de l’envoi
+Discount | Sconto | Rabatt | Descuento | Remise
 Shipment cost per watch | Costo per orologio | Kosten pro Uhr | Coste por reloj | Coût par montre
 What this shipment costs, watch by watch. | Quanto costa questa spedizione, orologio per orologio. | Was diese Sendung kostet, Uhr für Uhr. | Lo que cuesta este envío, reloj por reloj. | Ce que coûte cet envoi, montre par montre.
 What your watches on this shipment cost. | Quanto costano i Suoi orologi in questa spedizione. | Was Ihre Uhren in dieser Sendung kosten. | Lo que cuestan sus relojes en este envío. | Ce que coûtent vos montres dans cet envoi.

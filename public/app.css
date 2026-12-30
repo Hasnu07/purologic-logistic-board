@@ -810,3 +810,15 @@ dialog.drawer{position:fixed;inset:0 0 0 auto;margin:0;width:min(420px,100vw);he
 html:not(.js) .js-only{display:none}
 .viewsw{align-self:flex-start}
 #deliver-all form{padding:18px 20px 20px}
+
+/* ---- one client's money, our cost beside theirs ---- */
+.cm-figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.cm-figs>div{padding:16px 18px;border-radius:14px;border:1px solid var(--line);background:var(--c-soft,var(--tint));min-width:0}.cm-figs span,.cm-figs small{display:block;color:var(--muted);font-size:14px}.cm-figs b{display:block;font-size:28px;line-height:1.2;letter-spacing:-.025em;margin:4px 0;color:var(--c-ink,var(--ink));overflow-wrap:anywhere}.cm-figs small{font-size:13.5px}
+.cm>.bar{margin-top:0}.cm-do{box-shadow:none}.cm-do>summary{padding:14px 18px}.cm-do .fold-body{padding:18px}
+.figs{grid-template-columns:repeat(4,minmax(0,1fr))}.figs small{display:block;font-size:13.5px;margin-top:2px}
+.pay-s th{width:14%!important}.pay-s th:nth-child(1){width:30%!important}.pay-b th{width:15%!important}.pay-b th:nth-child(1){width:40%!important}.both>h2{padding:8px 12px 6px}
+.person .person-m{gap:12px}
+@media(max-width:900px){.cm-figs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){.cm-figs{gap:8px}.cm-figs>div{padding:12px}.cm-figs b{font-size:21px}.figs{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 0}.figs>*:nth-child(3){border-left:0}td.none{display:none!important}.cm-sum{gap:6px 12px}.cm-sum b{font-size:17px}}
+/* the two forms open from their buttons; without scripts they stay in view, folded */
+@media(scripting:enabled){.cm-do:not([open]){display:none}}
+@media(max-width:760px){.cm-sum{flex-direction:column;align-items:stretch;gap:8px}.cm-sum>div{display:flex;justify-content:space-between;align-items:baseline}.cm-sum i{display:none}}

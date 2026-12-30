@@ -27,7 +27,7 @@
   // On a client's page a shipment opens as only their part of it.
   const focus = locals.focus || null;
   const first = focus || locals.partOwner ? 'watches' : 'overview';
-  const tabs = [['overview', 'Overview', 0], ['watches', many ? 'Watches' : 'Watch', many ? watches.length : 0], ...(moneyTab ? [['money', 'Cost', 0]] : []), ...(filesTab ? [['files', 'Files', docs.length]] : [])];
+  const tabs = [['overview', 'Overview', 0], ['watches', many ? 'Watches' : 'Watch', many ? watches.length : 0], ...(moneyTab ? [['money', 'Cost', 0]] : []), ...(isAdmin && !focus ? [['broker', 'Broker commission', 0]] : []), ...(filesTab ? [['files', 'Files', docs.length]] : [])];
   const pane = (key) => `class="stack${key === first ? ' tab-on' : ''}" data-tab="${key}" style="gap:18px"`;
 %>
 <nav class="crumbs" aria-label="Breadcrumb"><% if (focus) { %><a href="/admin/clients">Clients</a><%- icon('right', 16, 2.2) %><a href="/admin/clients/<%= focus.id %>"><%= focus.name %></a><% } else { %><a href="<%= home %>"><%= staffView ? 'Shipments' : 'My shipments' %></a><% } %><%- icon('right', 16, 2.2) %><span><%= sh.shipment_no %></span></nav>
@@ -45,10 +45,11 @@
 <% if (focus) { %>
 <div class="focus"><%- icon('user', 20, 2) %><span class="grow" style="flex:1 1 240px">You see only <b><%= focus.name %></b>: <%= watches.length %> of the <%= focus.all %> watches on this shipment.</span><a class="btn btn-sm" href="/admin/shipments/<%= sh.id %>">Show the whole shipment</a></div>
 <% } %>
-<% if (isAdmin) { const cost = focus ? focus.spent : costs.total, price = focus ? focus.price : sh.cost, made = price === null ? null : price - cost; %>
+<% if (isAdmin) { const cost = focus ? focus.spent : costs.total, price = focus ? focus.price : sh.cost, made = price === null ? null : price - cost, got = focus ? focus.paid : people.reduce((a, c) => a + (c.paid || 0), 0), off = focus ? focus.discount : bill.discount; %>
 <section class="tile figs" aria-label="Money on this shipment">
   <<%- focus ? 'div' : 'a href="#spend"' %>><span class="t-label">Total cost</span><b><%= money(cost, cur) %></b></<%= focus ? 'div' : 'a' %>>
-  <<%- focus ? 'div' : 'a href="#price"' %>><span class="t-label"><%= focus ? 'They pay' : people.length > 1 ? 'Clients pay' : 'Client pays' %></span><b><%= price === null ? 'No price yet' : money(price, cur) %></b></<%= focus ? 'div' : 'a' %>>
+  <<%- focus ? 'div' : 'a href="#price"' %>><span class="t-label"><%= focus ? 'They pay' : people.length > 1 ? 'Clients pay' : 'Client pays' %></span><b><%= price === null ? 'No price yet' : money(price, cur) %></b><% if (off) { %><small class="muted">after <%= money(off, cur) %> discount</small><% } %></<%= focus ? 'div' : 'a' %>>
+  <<%- focus ? 'a href="/admin/clients/' + focus.id + '"' : 'div' %>><span class="t-label"><%= focus ? 'They paid' : 'Paid so far' %></span><b><%= money(got, cur) %></b><% if (price !== null) { %><small class="<%= price - got > 0.004 ? 'care' : 'muted' %>"><%= price - got > 0.004 ? money(Math.round((price - got) * 100) / 100, cur) + ' left to pay' : 'all paid' %></small><% } %></<%= focus ? 'a' : 'div' %>>
   <div><span class="t-label">We <%= made !== null && made < 0 ? 'lose' : 'make' %></span><b class="<%= made === null ? '' : made < 0 ? 'made-lost' : 'made-won' %>"><%= made === null ? '—' : money(Math.abs(made), cur) %></b></div>
 </section>
 <% } %>
@@ -180,13 +181,10 @@
   const locked = priceFixed(sh);
   const num = (v) => (v === null || v === undefined ? '' : v);
 %>
-<% if (isAdmin && focus) { %>
-<section class="tile stack"><h2><%= focus.name %>&rsquo;s part</h2>
-  <% const mineCost = costs.clients.find((c) => c.id === focus.id); %>
-  <div class="tiles"><div class="t1"><div class="t-label">They pay</div><div class="t-num"><%= focus.price === null ? 'No price yet' : money(focus.price, cur) %></div></div><div class="t1"><div class="t-label">Actual, their share of what we pay</div><div class="t-num"><%= money(focus.spent, cur) %></div></div></div>
-  <% if (mineCost) { %><dl class="facts"><% [['First trip', mineCost.leg1], ['Import', mineCost.import], ['Export', mineCost.export], ['Other costs', mineCost.other], ['Commission', mineCost.commission]].filter((x) => x[1]).forEach(([k, v]) => { %><div><dt><%= k %></dt><dd><%= money(v, cur) %></dd></div><% }) %></dl><% } %>
-  <div class="row"><a class="btn" href="/admin/shipments/<%= sh.id %>#price">Set the price</a><a class="btn" href="/admin/spend?open=<%= sh.id %>">See all costs of <%= sh.shipment_no %></a></div>
-</section>
+<% if (isAdmin) { %>
+<% const wrow = (w) => ({ name: [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' '), sub: [w.watch_no, people.length > 1 ? w.owner_name : ''].filter(Boolean).join(', '), href: '#watch-' + w.id, worth: w.value ?? w.admin_value, ours: costs.byWatch.get(w.id) || 0, theirs: w.price }); %>
+<%- include('partials/bothcosts', { title: 'Our cost and their cost', lines: watches.map(wrow), extra: focus ? focus.extra : bill.extra, extraLabel: bill.extraLabel, discount: focus ? focus.discount : bill.discount, ours: focus ? focus.spent : costs.total, theirs: focus ? focus.price : bill.hasPrice ? bill.charged : null }) %>
+<div class="row"><% (focus ? [focus] : people).forEach((c) => { %><a class="btn btn-sm" href="/admin/clients/<%= c.id %>#discount"><%- icon('tag', 14, 2.2) %>Give <%= c.name %> a discount</a><% }) %><% if (focus) { %><a class="btn btn-sm" href="/admin/shipments/<%= sh.id %>#price">Change the price</a><a class="btn btn-sm" href="/admin/spend?open=<%= sh.id %>">All costs of <%= sh.shipment_no %></a><% } %></div>
 <% } %>
 <% if (isAdmin && !focus) { %>
 <div id="money">
@@ -208,6 +206,7 @@
     <% if (bill.extra !== null) { %>
     <div class="charge-line"><span class="grow"><%= bill.extraLabel %></span><b class="nowrap"><%= money(bill.extra, cur) %></b></div>
     <% } %>
+    <% if (bill.discount) { %><div class="charge-line"><span class="grow">Discount</span><b class="nowrap">&minus;<%= money(bill.discount, cur) %></b></div><% } %>
     <div class="charge-total row between"><span>The client pays</span><b><%= money(bill.charged, cur) %></b></div>
   </div>
   <% if (q === 'accepted') { %><div class="note note-plain row between" style="gap:12px">
@@ -224,7 +223,7 @@
   </form>
 
   <%- include('partials/usual', { usual }) %>
-  <form class="stack" method="post" action="/admin/shipments/<%= sh.id %>/price" style="gap:14px" data-sum="<%= cur %>">
+  <form class="stack" method="post" action="/admin/shipments/<%= sh.id %>/price" style="gap:14px" data-sum="<%= cur %>" data-off="<%= bill.discount %>">
     <% watches.forEach((w) => { %>
     <div class="price-row">
       <div class="grow" style="min-width:0">
@@ -242,6 +241,7 @@
       <div style="flex:0 0 150px"><label class="sr" for="pr-extra">Amount for the whole shipment</label>
         <input id="pr-extra" name="extra" class="in" type="number" min="0" step="0.01" value="<%= num(sh.price_extra) %>" placeholder="0.00"></div>
     </div>
+    <% if (bill.discount) { %><div class="charge-line"><span class="grow">Discount</span><b class="nowrap">&minus;<%= money(bill.discount, cur) %></b></div><% } %>
     <div class="charge-total row between"><span>The client pays</span><b data-total><%= bill.hasPrice ? money(bill.charged, cur) : '—' %></b></div>
     <div class="row"><button class="btn btn-dark">Save the price</button>
       <% if (bill.hasPrice && bill.spent) { %><span class="small muted">Actual cost <%= money(bill.spent, cur) %><%= bill.realMargin === null ? '' : ', ' + Math.round(bill.realMargin * 100) + '% margin' %></span><% } %></div>
@@ -312,6 +312,7 @@
       </div>
     </div>
     <% } %>
+    <% if (bill.discount) { %><div class="charge-w"><div class="row between" style="flex-wrap:nowrap;gap:12px;align-items:baseline"><div class="grow"><b>Discount</b></div><b class="nowrap" style="font-size:18px">&minus;<%= money(bill.discount, cur) %></b></div></div><% } %>
     <div class="charge-total row between"><span><%= locals.partOwner ? 'Your part of this shipment' : 'Total cost of this shipment' %></span><b><%= money(bill.charged, cur) %></b></div>
   </div>
 
@@ -349,11 +350,6 @@
 
 <% if (isAdmin && !focus) { %>
 <%- include('partials/costs', { ship: sh, costs, back: '', labels: locals.labels }) %>
-<div class="tiles">
-  <div class="tile t1"><div class="t-label">The clients pay</div><div class="t-num"><%= money(bill.charged, cur) %></div></div>
-  <div class="tile t1"><div class="t-label">Actual, what we pay</div><div class="t-num"><%= money(bill.spent, cur) %></div></div>
-  <div class="tile t1"><div class="t-label"><%= bill.hasPrice && bill.profit < 0 ? 'You lost' : 'You made' %></div><div class="t-num"><%= bill.hasPrice ? money(Math.abs(bill.profit), cur) : '—' %></div><div class="t-note"><%= bill.realMargin === null ? 'no price set yet' : Math.round(bill.realMargin * 100) + '% margin' %></div></div>
-</div>
 <section class="tile stack">
   <div class="row between"><h2>How it is split between the clients</h2><a class="b small" href="/admin/spend?open=<%= sh.id %>#who">Move watches between clients</a></div>
   <div class="scroll"><table>
@@ -362,6 +358,8 @@
     <tfoot><tr class="b"><td>Total</td><td><%= costs.leg1Pending ? 'Not set' : money(calc.leg1_usd, 'USD') %></td><td><%= money(calc.import_usd, 'USD') %></td><td><%= money(calc.export_usd, 'USD') %></td><td><%= money(calc.other_usd, 'USD') %></td><td><%= money(calc.total_commission, 'USD') %></td><td><%= money(costs.total, cur) %></td></tr></tfoot>
   </table></div>
 </section>
+</div>
+<div <%- pane('broker') %> id="tab-broker">
 <%- include('partials/broker', { ship: sh, costs, back: '' }) %>
 <details class="fold" id="calc">
   <summary><span class="fold-arrow"><%- icon('down', 20, 2.4) %></span><span class="grow">Trips and invoices</span></summary>

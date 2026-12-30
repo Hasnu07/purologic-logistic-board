@@ -45,7 +45,7 @@
       <td><a class="l1" href="/client/shipments/<%= x.id %>#money"><%= x.shipment_no %></a><span class="l2"><%= x.watch_label %></span></td>
       <td data-l="Sent"><%= fmtDay(x.collected_at) %></td>
       <td><span class="<%= chipClass(x.status) %>"><%= x.shared ? sayShared(x.status) : say(x.status) %></span></td>
-      <td data-l="Total"><span><% if (!x.hasPrice) { %><span class="muted">To be confirmed</span><% } else { %><b><%= money(x.charged, cur) %></b><% if (x.extra !== null && x.perWatch.some((w) => w.price !== null)) { %><span class="l2 l2-end"><%= x.extraLabel %> <%= money(x.extra, cur) %> of it</span><% } %><% if (x.quote_status === 'sent') { %><span class="l2 l2-end"><span class="chip chip-amber"><%= x.shared ? 'Being confirmed' : 'Needs your approval' %></span></span><% } else if (x.quote_status === 'declined') { %><span class="l2 l2-end"><span class="chip chip-coral">Not approved</span></span><% } %><% } %></span></td>
+      <td data-l="Total"><span><% if (!x.hasPrice) { %><span class="muted">To be confirmed</span><% } else { %><b><%= money(x.charged, cur) %></b><% if (x.extra !== null && x.perWatch.some((w) => w.price !== null)) { %><span class="l2 l2-end"><%= x.extraLabel %> <%= money(x.extra, cur) %> of it</span><% } %><% if (x.discount) { %><span class="l2 l2-end">Discount &minus;<%= money(x.discount, cur) %></span><% } %><% if (x.quote_status === 'sent') { %><span class="l2 l2-end"><span class="chip chip-amber"><%= x.shared ? 'Being confirmed' : 'Needs your approval' %></span></span><% } else if (x.quote_status === 'declined') { %><span class="l2 l2-end"><span class="chip chip-coral">Not approved</span></span><% } %><% } %></span></td>
     </tr>
     <% }) %>
     </tbody>

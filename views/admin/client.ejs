@@ -1,5 +1,6 @@
 <%- include('../partials/top') %>
 <%
+  // One client: their money first, then their shipments, watches, costs, files and payments.
   const bare = noLogin(u), state = userState(u), first = u.name.split(/\s+/)[0];
   const open = (id, watch) => '/admin/shipments/' + id + '?client=' + u.id + (watch ? '#watch-' + watch : '');
   const files = docs.length + photos.length, back = '/admin/clients/' + u.id + '?tab=files';
@@ -8,20 +9,15 @@
 <div class="profile">
   <span class="<%= avClass(u.id) %> av-xl"><%= initials(u.name) %></span>
   <div class="grow" style="flex:1 1 220px"><h1><%= u.name %></h1>
-    <p class="sub"><span class="no"><%= u.number %></span><%= u.city ? ', ' + u.city : '' %>. <%= bare ? 'No sign-in yet' : state === 'Invited' ? 'Invited, has not signed in yet' : state === 'Suspended' ? 'Suspended, cannot sign in' : 'Can sign in and follow their watches' %>.</p></div>
+    <p class="sub"><span class="no"><%= u.number %></span><%= u.city ? ', ' + u.city : '' %>. <%= bare ? 'No sign-in yet' : state === 'Invited' ? 'Invited, has not signed in yet' : state === 'Suspended' ? 'Suspended, cannot sign in' : 'Can sign in and follow their watches' %>.<% if (watches.length) { %> <%= watches.length %> watch<%= watches.length === 1 ? '' : 'es' %> on <%= ships.length %> shipment<%= ships.length === 1 ? '' : 's' %>, <%= moving ? moving + ' not delivered yet' : 'all delivered' %>.<% } %></p></div>
   <div class="row"><a class="btn" href="/admin/users/<%= u.id %>"><%- icon('pencil', 16, 2) %>Edit</a><a class="btn btn-primary" href="/admin/shipments/new?client=<%= u.id %>"><%- icon('plus', 18, 2.4) %>New shipment</a></div>
 </div>
 <% if (locals.tell) { %><%- include('../partials/tell', { tells: [tell] }) %><% } %>
 
-<div class="tiles">
-  <div class="tile t1"><div class="t-label">Their watches</div><div class="t-num"><%= watches.length %></div><div class="t-note"><%= moving ? moving + ' not delivered yet' : watches.length ? 'all delivered' : 'none yet' %></div></div>
-  <div class="tile t1"><div class="t-label">Shipments</div><div class="t-num"><%= ships.length %></div><div class="t-note"><%= active %> active</div></div>
-  <div class="tile t1"><div class="t-label">Actual, what we pay</div><div class="t-num"><%= money(spent, cur) %></div><% if (ships.length) { %><div class="t-note"><a class="b lnk" href="/admin/spend?client=<%= u.id %>">See the costs</a></div><% } %></div>
-  <div class="tile <%= account.owed > 0 ? 'tile-amber' : '' %> t1"><div class="t-label">They owe us</div><div class="t-num"><%= money(Math.max(0, account.owed), cur) %></div></div>
-</div>
+<%- include('../partials/clientmoney', { u, cash, ships, first }) %>
 
 <nav class="tabs" aria-label="<%= u.name %>">
-  <% [['shipments', 'Shipments', ships.length], ['watches', 'Watches', watches.length], ['files', 'Files', files], ['money', 'Money', 0]].forEach(([key, name, n]) => { %>
+  <% [['shipments', 'Shipments', ships.length], ['watches', 'Watches', watches.length], ['cost', 'Our cost and theirs', 0], ['files', 'Files', files], ['money', 'Payments', account.payments.length]].forEach(([key, name, n]) => { %>
   <a class="<%= tab === key ? 'on' : '' %>" href="/admin/clients/<%= u.id %>?tab=<%= key %>"<%- tab === key ? ' aria-current="page"' : '' %>><%= name %><% if (n) { %><span class="n"><%= n %></span><% } %></a>
   <% }) %>
 </nav>
@@ -32,21 +28,22 @@
 <% } else if (tab === 'shipments') { %>
 <% const add = (k) => ships.reduce((a, s) => a + (k === 'cost' ? s.part.cost || 0 : s[k]), 0); %>
 <section class="tile table-tile" id="ships">
-  <table class="two rows pay pay-c pics">
-    <thead><tr><th>Shipment</th><th>Cost</th><th>Amount paid</th><th>Actual amount</th><th>Commission</th></tr></thead>
-    <tbody><% ships.forEach((s) => { %>
+  <table class="two rows pay pay-s pics">
+    <thead><tr><th>Shipment</th><th>Watches worth</th><th>They pay</th><th>They paid</th><th>Our cost</th><th>We make</th></tr></thead>
+    <tbody><% ships.forEach((s) => { const made = s.part.cost === null ? null : Math.round((s.part.cost - s.spent) * 100) / 100, pay = payOf(s.part.cost, s.paid); %>
     <tr data-row>
-      <td><span class="withpic"><%- include('../partials/picrow', { pics: s.pics, max: 1 }) %><span class="grow"><a class="l1 b" href="<%= open(s.id) %>"><%= s.shipment_no %></a><span class="l2"><span class="b"><%= s.client_said %> for them</span><%= s.part.mine.length %> watch<%= s.part.mine.length === 1 ? '' : 'es' %><%= s.part.whole ? '' : ', shared box' %></span><span class="l2"><% const pay = payOf(s.part.cost, s.paid); %><span class="<%= chipPaid(s.status, pay) %>"><%= sayPaid(s.status, pay) %></span></span></span></span></td>
-      <td data-l="Cost"><span><b><%= s.part.cost === null ? 'No price yet' : money(s.part.cost, cur) %></b><% if (s.part.cost !== null && !s.locked) { %><span class="l2">Not locked yet</span><% } %></span></td>
-      <td data-l="Amount paid"><%= money(s.paid, cur) %></td>
-      <td data-l="Actual amount"><%= money(s.spent, cur) %></td>
-      <td data-l="Commission"><%= money(s.commission, cur) %></td>
+      <td><span class="withpic"><%- include('../partials/picrow', { pics: s.pics, max: 1 }) %><span class="grow"><a class="l1 b" href="<%= open(s.id) %>"><%= s.shipment_no %></a><span class="l2"><span class="b"><%= s.client_said %> for them</span><%= s.part.mine.length %> watch<%= s.part.mine.length === 1 ? '' : 'es' %><%= s.part.whole ? '' : ', shared box' %></span><span class="l2"><span class="<%= chipPaid(s.status, pay) %>"><%= sayPaid(s.status, pay) %></span></span></span></span></td>
+      <td data-l="Watches worth"><%= s.worth ? money(s.worth, cur) : 'No value yet' %></td>
+      <td data-l="They pay"><span><b><%= s.part.cost === null ? 'No price yet' : money(s.part.cost, cur) %></b><% if (s.part.discount) { %><span class="l2"><%= money(s.part.discount, cur) %> discount</span><% } %><% if (s.part.cost !== null && !s.locked) { %><span class="l2">Not locked yet</span><% } %></span></td>
+      <td data-l="They paid"><span><%= money(s.paid, cur) %><% if (s.left > 0) { %><span class="l2 care"><%= money(s.left, cur) %> left</span><% } %></span></td>
+      <td data-l="Our cost"><%= money(s.spent, cur) %></td>
+      <td data-l="We make" class="b <%= made === null ? '' : made < 0 ? 'made-lost' : 'made-won' %>"><%= made === null ? '—' : (made < 0 ? '\u2212' : '') + money(Math.abs(made), cur) %></td>
     </tr><% }) %>
-    <tr class="tot"><td><b>Total, <%= ships.length %> shipment<%= ships.length === 1 ? '' : 's' %></b></td><td data-l="Cost" class="b"><%= money(add('cost'), cur) %></td><td data-l="Amount paid" class="b"><%= money(add('paid'), cur) %></td><td data-l="Actual amount" class="b"><%= money(add('spent'), cur) %></td><td data-l="Commission" class="b"><%= money(add('commission'), cur) %></td></tr>
+    <tr class="tot"><td><b>Total, <%= ships.length %> shipment<%= ships.length === 1 ? '' : 's' %></b></td><td data-l="Watches worth" class="b"><%= money(add('worth'), cur) %></td><td data-l="They pay" class="b"><%= money(add('cost'), cur) %></td><td data-l="They paid" class="b"><%= money(add('paid'), cur) %></td><td data-l="Our cost" class="b"><%= money(add('spent'), cur) %></td><td data-l="We make" class="b <%= cash.made < 0 ? 'made-lost' : 'made-won' %>"><%= cash.priced ? (cash.made < 0 ? '\u2212' : '') + money(Math.abs(cash.made), cur) : '—' %></td></tr>
     </tbody>
   </table>
 </section>
-<p class="hint">Cost is what <%= first %> is charged. Actual amount is what we pay for their watches, with the commission in it. Money they sent without naming a shipment counts for their oldest locked shipments first<%= account.credit > 0 ? '; ' + money(account.credit, cur) + ' is left over in their credit' : '' %>.</p>
+<p class="hint">Watches worth is what the watches are worth, as typed on each one. Money they sent without naming a shipment counts for the oldest shipment first.</p>
 <% } else if (tab === 'watches') { %>
 <div class="wcards">
   <% watches.forEach((w) => { const facts = [['Reference', w.reference], ['Serial', w.serial], ['Watch no.', w.watch_no], ['Value', w.admin_value ?? w.value ? money(w.admin_value ?? w.value, cur) : '']].filter((x) => x[1]); %>
@@ -58,6 +55,11 @@
   </a>
   <% }) %>
 </div>
+
+<% } else if (tab === 'cost') { %>
+<% ships.forEach((s) => { %><%- include('../partials/bothcosts', { title: s.shipment_no, lines: s.part.mine.map((w) => ({ name: [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' '), sub: w.watch_no, pic: (watches.find((x) => x.id === w.id).thumb || {}).id, href: open(s.id, w.id), worth: w.value ?? w.admin_value, ours: s.byWatch.get(w.id) || 0, theirs: w.price })), extra: s.part.extra, extraLabel: s.price_extra_label, discount: s.part.discount, ours: s.spent, theirs: s.part.cost }) %><% }) %>
+<div class="row"><a class="btn btn-sm" href="/admin/spend?client=<%= u.id %>">Change our costs</a><a class="btn btn-sm" href="/admin/commission">Broker commission</a></div>
+<p class="hint">Our cost is everything we pay for the watch: trips, customs, other costs and the broker.</p>
 
 <% } else if (tab === 'files') { %>
 <form class="tile stack" method="post" action="/admin/clients/<%= u.id %>/files" enctype="multipart/form-data">
@@ -78,32 +80,18 @@
   <div class="photos"><% photos.forEach((p) => { %><%- include('../partials/photo', { p: { ...p, label: [p.watch_no, p.label === INSPECTION_TAG ? 'inspection' : p.label].filter(Boolean).join(', ') }, canEdit: false }) %><% }) %></div><% } %></section>
 
 <% } else { %>
-<div class="tiles">
-  <div class="tile t1"><div class="t-label">Charged</div><div class="t-num"><%= money(account.billed, cur) %></div></div>
-  <div class="tile t1"><div class="t-label">Paid</div><div class="t-num"><%= money(account.paid, cur) %></div></div>
-  <div class="tile t1"><div class="t-label">Wallet</div><div class="t-num"><%= money(wallet.balance, cur) %></div></div>
-</div>
-<form class="tile stack" method="post" action="/admin/clients/<%= u.id %>/payment">
-  <input type="hidden" name="back" value="/admin/clients/<%= u.id %>?tab=money">
-  <div><h2>Record a payment</h2><p class="hint">Money <%= u.name %> gave you for shipping.</p></div>
-  <div class="grid3">
-    <div><label class="lb" for="pay-a">Amount, <%= cur %></label><input id="pay-a" name="amount" class="in" type="number" step="0.01" required inputmode="decimal" placeholder="0.00"></div>
-    <div><label class="lb" for="pay-m">How</label><select id="pay-m" name="method" class="in"><% PAY_METHODS.forEach((m) => { %><option><%= m %></option><% }) %></select></div>
-    <div><label class="lb" for="pay-s">For, optional</label><select id="pay-s" name="shipment_id" class="in"><option value="">Their account</option><% ships.forEach((s) => { %><option value="<%= s.id %>"><%= s.shipment_no %></option><% }) %></select></div>
-  </div>
-  <div><button class="btn btn-dark">Save payment</button></div>
-</form>
+<section class="tile stack"><div class="row between"><h2>What they paid</h2><b><%= money(cash.paid, cur) %></b></div>
+  <% if (!account.payments.length && !account.topups.length) { %><p class="muted" style="margin:0">Nothing yet. Press They paid me above when money comes in.</p><% } %>
+  <div><% account.payments.forEach((p) => { %><div class="charge-line"><span class="grow"><b><%= money(p.amount, cur) %></b><span class="small muted" style="display:block"><%= [fmtDate(p.received_at), p.method, p.shipment_id ? (ships.find((s) => s.id === p.shipment_id) || {}).shipment_no : 'oldest first', p.note].filter(Boolean).join(', ') %></span></span>
+    <form method="post" action="/admin/payments/<%= p.id %>/delete" data-confirm="Remove this payment of <%= money(p.amount, cur) %>?"><input type="hidden" name="back" value="/admin/clients/<%= u.id %>?tab=money"><button class="linkish small">Remove</button></form></div><% }) %>
+    <% account.topups.forEach((t) => { %><div class="charge-line"><span class="grow"><b><%= money(t.amount, cur) %></b><span class="small muted" style="display:block"><%= fmtDate(t.created_at) %>, put in their wallet</span></span></div><% }) %></div>
+  <% if (wallet.balance) { %><p class="small muted" style="margin:0">In their wallet: <%= money(wallet.balance, cur) %></p><% } %>
+</section>
 <% if (bills.length) { %><section class="tile stack bills" id="bills"><div><h2>Their invoices</h2><p class="hint">A PDF with the logo and the price they agreed to. They can open it on their Costs page.</p></div>
   <% bills.forEach((o) => { const back = '/admin/clients/' + u.id + '?tab=money#bills'; %><div class="bill-r"><span class="grow"><b><%= o.no %></b><span class="small muted" style="display:block"><%= o.bill ? o.bill.bill_no + ', ' + money(o.bill.total, o.bill.currency) + ', made ' + fmtDate(o.bill.created_at) : money(o.total, cur) + ', no invoice yet' %></span><% if (o.old && o.ready) { %><span class="small care" style="display:block">The price is <%= money(o.total, cur) %> now. Make a new one.</span><% } %></span>
     <% if (o.bill) { %><a class="btn btn-sm" href="/files/bill/<%= o.bill.id %>" data-view="Invoice <%= o.bill.bill_no %>" data-kind="pdf" target="_blank" rel="noopener"><%- icon('receipt', 16, 2) %>Open</a><% } %>
     <% if (o.ready && (!o.bill || o.old)) { %><form method="post" action="/admin/bills"><input type="hidden" name="client_id" value="<%= u.id %>"><input type="hidden" name="shipment_id" value="<%= o.sid %>"><input type="hidden" name="back" value="<%= back %>"><button class="btn btn-sm btn-dark"><%= o.bill ? 'Make a new one' : 'Make the invoice' %></button></form><% } %></div><% }) %>
 </section><% } %>
-<section class="tile table-tile">
-  <% if (!ships.length) { %><div class="empty">Nothing charged yet.</div><% } else { %>
-  <div class="scroll"><table><thead><tr><th>Shipment</th><th>Their watches</th><th>They pay</th><th>Actual</th><th>You made</th></tr></thead><tbody>
-    <% ships.forEach((s) => { %><tr><td class="b"><a href="<%= open(s.id) %>"><%= s.shipment_no %></a></td><td><%= s.part.mine.length %></td><td><%= s.part.cost === null ? 'No price yet' : money(s.part.cost, cur) %></td><td><a href="/admin/spend?client=<%= u.id %>#ship-<%= s.id %>"><%= money(s.spent, cur) %></a></td><td class="b"><%= s.part.cost === null ? '—' : money(s.part.cost - s.spent, cur) %></td></tr><% }) %>
-  </tbody></table></div><% } %>
-</section>
 <% } %>
 <%- include('../partials/mid') %>
 <div class="panel">
