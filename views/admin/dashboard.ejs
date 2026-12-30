@@ -5,8 +5,11 @@
   <span class="live" data-live="60"><i></i>Live<span class="live-at"></span></span>
 </div>
 
+<%# The parts line up side by side when there is room (.home in app.css measures itself), and follow each other on a phone. %>
+<div class="home">
 <%# First the button that starts everything, then the money: four figures, what the costs went to, and how many shipments stand where. %>
 <% if (canEdit) { %>
+<div class="home-start">
 <a class="bigbar" href="/admin/shipments/new">
   <span class="bigbar-ico"><%- icon('plus', 26, 2.6) %></span>
   <span class="grow"><span class="bigbar-t">New shipment</span><span class="bigbar-s">Start here when watches arrive, or when a client asks you to collect.</span></span>
@@ -19,6 +22,7 @@
   <a class="btn" href="/admin/snap"><%- icon('receipt', 18, 2) %>Add an invoice</a>
   <a class="btn" href="/admin/costs#pay"><%- icon('cost', 18, 2) %>A client paid</a><% } %>
 </nav>
+</div>
 <% } %>
 
 <% if (purse) { %>
@@ -50,6 +54,11 @@
 </section>
 <% } %>
 
+<section class="ov-stages" aria-label="Shipment status">
+  <% const NOTE = { booked: 'just started', moving: 'delivery has started', done: 'delivered' }, TONE3 = { booked: 'c-violet', moving: 'c-blue', done: 'c-green' }; stages.forEach((x) => { %><a class="tile <%= TONE3[x.key] %>" href="/admin/shipments?stage=<%= x.key %>"><b><%= x.n %></b><span><%= x.name %><small><%= NOTE[x.key] %></small></span></a><% }) %>
+</section>
+
+<div class="home-duo">
 <% if (costly) { %>
 <section class="tile stack" id="overview" aria-label="Cost overview">
   <div><h2>What the costs went to</h2><p class="hint" style="margin-top:4px">All time, <%= many(costly.ships, 'shipment') %>. Actual, what you pay.</p></div>
@@ -62,10 +71,6 @@
   </div><% }) %>
 </section>
 <% } %>
-<section class="ov-stages" aria-label="Shipment status">
-  <% const NOTE = { booked: 'just started', moving: 'delivery has started', done: 'delivered' }, TONE3 = { booked: 'c-violet', moving: 'c-blue', done: 'c-green' }; stages.forEach((x) => { %><a class="tile <%= TONE3[x.key] %>" href="/admin/shipments?stage=<%= x.key %>"><b><%= x.n %></b><span><%= x.name %></span><small><%= NOTE[x.key] %></small></a><% }) %>
-</section>
-
 <% if (canEdit) { %>
 <%
   const TODO = { inbox: 'c-violet', watch: 'c-amber', briefcase: 'c-cyan', clock: 'c-pink', tag: 'c-green', lock: 'c-green', broker: 'c-pink', wallet: 'c-amber', clip: 'c-violet' };
@@ -79,6 +84,8 @@
   <% if (todo.length > 5) { %><details class="movewho" data-fold="home-todo"><summary><span class="fold-arrow"><%- icon('down', 16, 2.4) %></span>Show <%= todo.length - 5 %> more</summary><ol class="todolist" style="margin-top:8px"><%- todo.slice(5).map(item).join('') %></ol></details><% } %><% } %>
 </section>
 <% } %>
+
+</div>
 
 <section class="tile stack" id="where">
   <div><h2>Where your watches are</h2>
@@ -96,6 +103,8 @@
 <div class="hrows"><% rows.forEach((s) => { %><%- include('../partials/homerow', { s, canEdit }) %><% }) %></div>
 <% } %>
 </section>
+
+</div>
 
 <%- include('../partials/mid') %>
 <% if (locations.length) { %>
