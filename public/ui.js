@@ -241,7 +241,9 @@
     var gone = function () { f.classList.add('flash-out'); setTimeout(function () { f.remove(); }, 250); };
     x.addEventListener('click', gone);
     f.appendChild(x);
-    if (!f.classList.contains('flash-err')) setTimeout(gone, 8000);
+    // A save that comes back to a place further down the page: the message comes along, so it is not missed.
+    if (location.hash) f.classList.add('flash-pin');
+    if (!f.classList.contains('flash-err')) setTimeout(gone, Math.max(8000, f.textContent.length * 90));
   });
 
   // ---- click a number (shipment, watch, client) to copy it ----
@@ -479,8 +481,12 @@
     var draw = function () {
       var o = e.shipment_id.selectedOptions[0];
       if (e.watch_id) [].forEach.call(e.watch_id.options, function (w) { w.hidden = w.disabled = !!w.value && w.dataset.ship !== o.value; if (w.disabled && w.selected) e.watch_id.value = ''; });
-      var w = e.watch_id && e.watch_id.value ? e.watch_id.selectedOptions[0] : null, full = Number(o.dataset.price), v = Number(e.value.value), off = Math.min(full, e.unit.value === 'percent' ? Number((w || o).dataset.price) * v / 100 : v), left = full - off - Number(o.dataset.cost);
-      say.hidden = !v; say.textContent = 'Price ' + n(full) + ', discount ' + n(off) + ', they pay ' + n(full - off) + '. ' + (left < 0 ? 'Below our cost: you lose ' + n(-left) + ', so type why.' : 'Profit ' + n(left) + '.');
+      var w = e.watch_id && e.watch_id.value ? e.watch_id.selectedOptions[0] : null, d = o.dataset, full = Number(d.price), v = Number(e.value.value);
+      var typed = Math.round((e.unit.value === 'percent' ? Number((w || o).dataset.price) * v / 100 : v) * 100) / 100;
+      // Discounts do not add up: the ones on single watches together, or the one on the whole shipment. The larger counts.
+      var single = w ? Number(d.single) - Number(w.dataset.own) + typed : Number(d.single), whole = w ? Number(d.whole) : typed, mine = w ? single > whole : whole >= single, off = Math.min(full, Math.max(single, whole));
+      var pays = Math.max(0, full - off - Number(d['let'])), left = pays - Number(d.cost), owes = pays - Number(d.paid);
+      say.hidden = !v; say.textContent = 'Discount ' + n(typed) + '. ' + (mine ? 'This one counts' + (w && single - typed > 0.004 ? ', with the ones on their other watches: ' + n(single) : '') : 'It does not count: ' + (w ? (d.from === 'terms' ? 'the discount from their terms' : 'the discount on the whole shipment') : 'the discount on single watches') + ' is larger, ' + n(off)) + '. New total: ' + n(full) + ' less ' + n(off) + ' = ' + n(pays) + (owes > 0.004 ? ', ' + n(owes) + ' still to pay. ' : owes < -0.004 ? ', ' + n(-owes) + ' client credit. ' : '. ') + (left < 0 ? 'Below our cost: you lose ' + n(-left) + ', so type why.' : 'Profit ' + n(left) + '.');
     };
     f.addEventListener('input', draw); f.addEventListener('change', draw); draw();
   });

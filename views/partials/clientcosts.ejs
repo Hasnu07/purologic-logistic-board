@@ -5,12 +5,7 @@
   <div><h1><%= who.name %></h1><p class="sub"><span class="no"><%= who.no %></span>, <%= who.count %> <%= who.count === 1 ? 'watch' : 'watches' %> on <%= who.ships.length %> <%= who.ships.length === 1 ? 'shipment' : 'shipments' %>. Clients never see this page.</p></div>
   <div class="row"><a class="btn" href="/admin/clients/<%= who.id %>">Open the client</a><% if (who.ships.length === 1 && who.count && !editing) { %><a class="btn btn-primary" href="<%= editLink(who.ships[0].ship.id) %>"><%- icon('pencil', 16, 2) %>Edit</a><% } %></div>
 </div>
-<div class="tiles">
-  <div class="tile t1"><div class="t-label">Their watches cost you</div><div class="t-num"><%= money(who.spent, cur) %></div></div>
-  <div class="tile t1"><div class="t-label">They pay you<%- draftTag(who.draft) %></div><div class="t-num"><%= who.charged ? money(who.charged, cur) : 'No price yet' %></div><% if (who.charged && who.unpriced) { %><div class="t-note"><%= who.unpriced %> <%= who.unpriced === 1 ? 'shipment has' : 'shipments have' %> no price yet</div><% } %></div>
-  <div class="tile <%= !who.charged ? '' : who.profit < 0 ? 'tile-coral' : 'tile-green' %> t1"><div class="t-label"><%= who.charged && who.profit < 0 ? 'You lost' : 'You made' %></div><div class="t-num"><%= who.charged ? money(Math.abs(who.profit), cur) : '—' %></div><div class="t-note"><%= !who.charged ? 'type what they pay to see it' : who.unpriced ? 'on the shipments with a price' : '' %></div></div>
-  <div class="tile <%= who.owed > 0 ? 'tile-amber' : '' %> t1"><div class="t-label">They still owe you</div><div class="t-num"><%= money(Math.max(0, who.owed), cur) %></div></div>
-</div>
+<%- include('./strip', { f: figs, label: 'Shipments', no: String(figs.ships) }) %>
 
 <% who.ships.forEach((x, i) => { const s = x.ship, c = x.cost, shared = s.owners.length > 1; %>
 <details class="fold" id="ship-<%= s.id %>" <%= i < 2 || editing === s.id ? 'open' : '' %>>
@@ -25,7 +20,7 @@
     <div><% x.watches.forEach((w) => { %>
       <div class="costline"><% if (w.pic) { %><img class="mini" src="/files/photo/<%= w.pic.id %>?w=200" alt="" loading="lazy"><% } %><span class="grow" style="flex:1 1 180px"><span class="b"><%= [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' ') %></span><span class="small muted" style="display:block"><%= [w.watch_no, w.reference].filter(Boolean).join(', ') %></span></span><span class="b nowrap"><%= money(w.share, cur) %></span></div><% }) %></div>
     <div class="cc-sum">
-      <% if (x.price === null) { %><span class="muted">No price for them yet</span><% } else { %><span>They pay <b><%= money(x.price, cur) %></b><%- draftTag(!x.billable) %></span><% } %>
+      <% if (x.price === null) { %><span class="muted">No price for them yet</span><% } else { %><span>Billed <b><%= money(x.price, cur) %></b><%- draftTag(!x.billable) %><%- x.fig ? offTag(x.fig.discount, cur, who.name) : '' %></span><% } %>
       <% if (x.price !== null) { %><span><%= x.made < 0 ? 'You lost' : 'You made' %> <b class="<%= x.made < 0 ? 'made-lost' : 'made-won' %>"><%= money(Math.abs(x.made), cur) %></b></span><% } %>
     </div>
     <% } %>

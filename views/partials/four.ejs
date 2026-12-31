@@ -1,0 +1,8 @@
+<%# The four money figures a client sees, everywhere the same (wants four: { total, discount, writeoff, paid, left, credit }). Never our cost. %>
+<dl class="four">
+  <div><dt>Total cost</dt><dd><%= money(four.total, cur) %></dd></div>
+  <div><dt>Discount</dt><dd><%= four.discount ? '\u2212' : '' %><%= money(four.discount, cur) %></dd></div>
+  <% if (four.writeoff) { %><div><dt>Rounded off</dt><dd>&minus;<%= money(four.writeoff, cur) %></dd></div><% } %>
+  <div class="<%= four.paid > 0 ? 'c-green' : '' %>"><dt>Paid</dt><dd><%= money(four.paid, cur) %></dd></div>
+  <div class="<%= four.left > 0 ? 'c-amber' : '' %>"><dt>Remaining</dt><dd><%= money(four.left, cur) %><% if (four.credit > 0) { %><small><%= money(four.credit, cur) %> in your credit</small><% } %></dd></div>
+</dl>

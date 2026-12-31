@@ -14,7 +14,8 @@
     <div class="rt" style="margin-top:8px"><%- arrows(s.stops.length ? s.stops : ['No route set']) %></div></div>
   <div class="row"><% if (older) { %><a class="btn btn-sm" href="/admin/spend?open=<%= older.id %>"><%= older.shipment_no %></a><% } %><% if (newer) { %><a class="btn btn-sm" href="/admin/spend?open=<%= newer.id %>"><%= newer.shipment_no %></a><% } %><a class="btn" href="/admin/shipments/<%= s.id %>">Open the shipment</a></div>
 </div>
-<a class="made-top" href="#made"><% if (bill.hasPrice) { %>You <%= bill.profit < 0 ? 'lost' : 'made' %> <b class="<%= bill.profit < 0 ? 'made-lost' : 'made-won' %>"><%= money(Math.abs(bill.profit), cur) %></b> on this shipment<% } else { %>Type what the client pays to see how much you made<% } %><%- icon('down', 16, 2.4) %></a>
+<%- include('../partials/strip', { f: figs, label: 'Shipment', no: s.shipment_no }) %>
+<% if (figs.offs.length) { %><div class="row off-row"><% figs.offs.forEach((o) => { %><%- offTag(o.amount, cur, o.name) %><% }) %></div><% } %>
 
 <%- include('../partials/costs', { ship: s, costs: s.costs, back: 'costs', labels }) %>
 
@@ -28,7 +29,7 @@
   <details class="fold" <%= s.owners.length === 1 ? 'open' : '' %>>
     <summary><span class="fold-arrow"><%- icon('down', 18, 2.4) %></span><span class="<%= avClass(o.id) %>"><%= initials(o.name) %></span>
       <span class="grow"><span style="display:block"><%= o.name %></span><span class="small muted" style="font-weight:500"><%= n(o.watches.length, 'watch', 'watches') %><%= o.dests.length ? ', to ' + o.dests.join(', ') : '' %></span></span>
-      <span class="nowrap" style="font-size:17px"><%= money(c ? c.total : 0, cur) %></span></summary>
+      <span class="nowrap right-t" style="font-size:17px"><%= money(c ? c.total : 0, cur) %><% if (c && c.value) { %><span class="small muted" style="display:block;font-weight:500"><%= share((c.total / c.value) * 100) %> of value</span><% } %></span></summary>
     <div class="fold-body stack">
       <% if (c) { %><dl class="facts"><% [['First trip', c.leg1], ['Import', c.import], ['Export', c.export], ['Other costs', c.other], ['Broker commission', c.commission]].filter((x) => x[1]).forEach(([k, v]) => { %><div><dt><%= k %></dt><dd><%= money(v, cur) %></dd></div><% }) %></dl><% } %>
       <div><% o.watches.forEach((w) => { %>
@@ -81,8 +82,8 @@
     <span class="locbtn-top"><span class="locbtn-name locbtn-long"><%= p.name %></span><span class="locbtn-loc"><%= p.no %></span></span>
     <%- include('../partials/picrow', { pics: p.ships.flatMap((x) => x.watches.map((w) => w.pic)).filter(Boolean) }) %>
     <span class="whos"><% p.ships.slice(0, 4).forEach((x) => { %><span class="who"><span><%= x.ship.shipment_no %></span><b><%= x.watches.length %></b></span><% }) %><% if (p.ships.length > 4) { %><span class="who">+<%= p.ships.length - 4 %> more</span><% } %></span>
-    <span class="row between" style="margin-top:auto;flex-wrap:nowrap"><span class="locbtn-total"><%= money(p.spent, cur) %></span><span class="small muted"><%= n(p.count, 'watch', 'watches') %></span></span>
-    <span class="locbtn-made"><%= !p.charged ? 'No client price yet' : p.profit < 0 ? 'You lost' : 'You made' %><% if (p.charged) { %><b class="<%= p.profit < 0 ? 'made-lost' : 'made-won' %>"><%= money(Math.abs(p.profit), cur) %></b><% } %></span>
+    <span class="row between" style="margin-top:auto;flex-wrap:nowrap"><span class="locbtn-total"><%= money(p.spent, cur) %><% if (p.figs.costPct !== null) { %><small class="muted" style="display:block;font-size:13px;font-weight:500;letter-spacing:0"><%= share(p.figs.costPct) %> of value</small><% } %></span><span class="small muted"><%= n(p.count, 'watch', 'watches') %></span></span>
+    <span class="locbtn-made"><%= !p.charged ? 'No client price yet' : p.profit < 0 ? 'You lost' : 'You made' %><% if (p.charged) { %><b class="<%= p.profit < 0 ? 'made-lost' : 'made-won' %>"><%= money(Math.abs(p.profit), cur) %></b><% } %></span><% if (p.charged && p.figs.unpricedCost) { %><span class="small care"><%= money(p.figs.unpricedCost, cur) %> of the cost has no price yet</span><% } %><% if (p.figs.discount) { %><span><%- offTag(p.figs.discount, cur, p.name) %></span><% } %>
   </a>
   <% }) %>
 </div>
@@ -109,7 +110,7 @@
     <span class="rt small"><%- arrows(s.stops.length ? s.stops : ['No route set']) %></span>
     <span class="whos"><% s.owners.slice(0, 4).forEach((o) => { %><span class="who"><span><%= o.name || 'No client' %></span><b><%= o.watches.length %></b></span><% }) %><% if (s.owners.length > 4) { %><span class="who">+<%= s.owners.length - 4 %> more</span><% } %></span>
     <span class="row between" style="margin-top:auto;flex-wrap:nowrap"><span class="locbtn-total"><%= money(s.costs.total, cur) %></span><span class="chip <%= !s.costs.items.length ? '' : s.costs.unpaid ? 'chip-amber' : 'chip-teal' %>"><%= left(s) %></span></span>
-    <% const made = s.cost === null || s.cost === undefined ? null : s.cost - s.costs.total; %><span class="locbtn-made"><%= made === null ? 'No client price yet' : made < 0 ? 'You lost' : 'You made' %><% if (made !== null) { %><b class="<%= made < 0 ? 'made-lost' : 'made-won' %>"><%= money(Math.abs(made), cur) %></b><% } %></span>
+    <% const made = s.figs.profit; %><% if (s.figs.offs.length) { %><span class="off-row row"><% s.figs.offs.forEach((o) => { %><%- offTag(o.amount, cur, o.name) %><% }) %></span><% } %><span class="locbtn-made"><%= made === null ? 'No client price yet' : made < 0 ? 'You lost' : 'You made' %><% if (made !== null) { %><b class="<%= made < 0 ? 'made-lost' : 'made-won' %>"><%= money(Math.abs(made), cur) %></b><% } %></span><% if (made !== null && s.figs.unpricedCost) { %><span class="small care"><%= money(s.figs.unpricedCost, cur) %> of the cost has no price yet</span><% } %>
   </a>
   <% }) %>
 </div>

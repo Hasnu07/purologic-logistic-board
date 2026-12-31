@@ -19,7 +19,16 @@ function loadShipmentsData(shipmentIds) {
   return shipmentIds.map((id) => D.shipmentDetail(Number(id))).filter(Boolean);
 }
 
-async function buildXlsx(shipmentIds) {
+// The same money figures as on the pages (D.shipFigures, D.businessFigures), never added up in another way here.
+const shipFigs = (f) => [f.costPct === null ? null : Number(f.costPct.toFixed(2)), f.gross, f.discount, f.writeoff, f.billed, f.paid, f.left, f.credit, f.profit, f.unpricedCost, f.supplierPaid, f.supplierLeft];
+const clientFigs = (list) => {
+  const add = (k, of = list) => C.round2(of.reduce((a, x) => a + (x[k] || 0), 0)), priced = list.filter((x) => x.billed !== null), or = (k) => (priced.length ? add(k, priced) : null), value = add('value');
+  return [value > 0 ? Number(((add('cost') / value) * 100).toFixed(2)) : null, or('gross'), add('discount'), add('writeoff'), or('billed'), add('paid'), add('left'), add('credit'), or('profit'), add('cost', list.filter((x) => x.billed === null))];
+};
+const colSum = (sheet, col, last) => { let n = 0; for (let i = 2; i < last; i++) n += Number(sheet.getCell(col + i).value) || 0; return C.round2(n); };
+const summary = () => { const b = D.businessFigures(); return [['Value', b.value], ['Total cost', b.cost], ['Full price', b.gross], ['Discount', b.discount], ...(b.writeoff ? [['Written off', b.writeoff]] : []), ['Billed', b.billed], ['Received from clients', b.paid], ['Clients owe', b.left], ['Client credit', b.credit], ['Profit on priced shipments', b.profit], ['Cost with no price yet', b.unpricedCost], ['Paid to suppliers', b.supplierPaid], ['Not paid to suppliers yet', b.supplierLeft], ['Cash now', b.cashNow], ['Position if all costs paid', b.position]]; };
+
+async function buildXlsx(shipmentIds, whole = false) {
   const details = loadShipmentsData(shipmentIds);
   const wb = new ExcelJS.Workbook();
   wb.creator = 'PuroLogic Logistic Board';
@@ -40,6 +49,20 @@ async function buildXlsx(shipmentIds) {
     { header: 'Actual Cost (USD)', key: 'actual', width: 18 },
     { header: 'Commission (USD)', key: 'comm', width: 16 },
     { header: 'Total Cost (USD)', key: 'total', width: 16 },
+    { header: 'Cost % of value', key: 'pct', width: 16 },
+    { header: 'Full price', key: 'gross', width: 14 },
+    { header: 'Discount', key: 'discount', width: 14 },
+    { header: 'Written off', key: 'writeoff', width: 12 },
+    { header: 'Billed', key: 'billed', width: 14 },
+    { header: 'Paid', key: 'paid', width: 14 },
+    { header: 'Still to pay', key: 'left', width: 14 },
+    { header: 'Client credit', key: 'credit', width: 14 },
+    { header: 'Profit', key: 'profit', width: 14 },
+    { header: 'Cost with no price yet', key: 'unpriced', width: 20 },
+    { header: 'Paid to suppliers', key: 'sup', width: 16 },
+    { header: 'Not paid to suppliers', key: 'supleft', width: 20 },
+    { header: 'Price', key: 'state', width: 14 },
+    { header: 'Discounts by client', key: 'offs', width: 34 },
     { header: 'Warnings', key: 'warnings', width: 20 }
   ];
   shSheet.getRow(1).font = { bold: true };
@@ -54,8 +77,13 @@ async function buildXlsx(shipmentIds) {
     { header: 'Brand', key: 'brand', width: 16 },
     { header: 'Model', key: 'model', width: 22 },
     { header: 'Reference', key: 'ref', width: 16 },
-    { header: 'Price (USD)', key: 'price', width: 15 },
-    { header: 'Commission (USD)', key: 'comm', width: 16 }
+    { header: 'Value (USD)', key: 'price', width: 15 },
+    { header: 'Commission (USD)', key: 'comm', width: 16 },
+    { header: 'Our cost', key: 'cost', width: 14 },
+    { header: 'Full price', key: 'gross', width: 14 },
+    { header: 'Discount', key: 'discount', width: 14 },
+    { header: 'Written off', key: 'writeoff', width: 12 },
+    { header: 'Billed', key: 'billed', width: 14 }
   ];
   wSheet.getRow(1).font = { bold: true };
 
@@ -84,7 +112,8 @@ async function buildXlsx(shipmentIds) {
     { header: 'Export (USD)', key: 'exp', width: 14 },
     { header: 'Other (USD)', key: 'other', width: 14 },
     { header: 'Commission (USD)', key: 'comm', width: 16 },
-    { header: 'Total Cost (USD)', key: 'total', width: 16 }
+    { header: 'Total Cost (USD)', key: 'total', width: 16 },
+    ...['Cost % of value', 'Full price', 'Discount', 'Written off', 'Billed', 'Paid', 'Still to pay', 'Client credit', 'Profit', 'Cost with no price yet'].map((header) => ({ header, width: 15 }))
   ];
   cSheet.getRow(1).font = { bold: true };
 
@@ -93,7 +122,7 @@ async function buildXlsx(shipmentIds) {
   let invRow = 2;
 
   for (const d of details) {
-    const { sh, calc, invoices } = d;
+    const { sh, calc, invoices } = d, f = D.shipFigures(sh.id), billed = new Map(D.billedWatches(sh.id).map((w) => [w.id, w]));
     const row = shSheet.getRow(shRow);
     row.values = [
       sh.shipment_no,
@@ -109,15 +138,16 @@ async function buildXlsx(shipmentIds) {
       { formula: `ROUND(SUM(G${shRow}:J${shRow}),2)`, result: calc.actual_shipment_cost },
       calc.total_commission,
       { formula: `ROUND(K${shRow}+L${shRow},2)`, result: calc.total_cost },
-      calc.warnings.join('; ')
+      ...shipFigs(f), f.billed === null ? 'No price yet' : f.draft ? 'Draft' : 'Finalized', f.offs.map((o) => `${o.name} -${o.amount.toFixed(2)}`).join('; '), calc.warnings.join('; ')
     ];
     shRow++;
 
     for (const c of calc.clients) {
       if (!clientTotals.has(c.client_name)) {
-        clientTotals.set(c.client_name, { client: c.client_name, val: 0, leg1: 0, imp: 0, exp: 0, other: 0, comm: 0, total: 0 });
+        clientTotals.set(c.client_name, { figs: [], client: c.client_name, val: 0, leg1: 0, imp: 0, exp: 0, other: 0, comm: 0, total: 0 });
       }
       const agg = clientTotals.get(c.client_name);
+      agg.figs.push(...f.clients.filter((x) => x.id === c.client_id));
       agg.val = C.round2(agg.val + c.watch_value);
       agg.leg1 = C.round2(agg.leg1 + c.leg1_usd);
       agg.imp = C.round2(agg.imp + c.import_usd);
@@ -137,7 +167,7 @@ async function buildXlsx(shipmentIds) {
           model: w.watch || '',
           ref: w.reference || '',
           price: w.price_usd,
-          comm: w.commission_usd
+          comm: w.commission_usd, cost: d.costs.watchCost.get(w.id) || 0, gross: billed.get(w.id).price, discount: billed.get(w.id).off, writeoff: billed.get(w.id).let, billed: billed.get(w.id).billed
         });
       }
     }
@@ -179,7 +209,8 @@ async function buildXlsx(shipmentIds) {
       { formula: `SUM(J2:J${shRow - 1})` },
       { formula: `SUM(K2:K${shRow - 1})` },
       { formula: `SUM(L2:L${shRow - 1})` },
-      { formula: `SUM(M2:M${shRow - 1})` }
+      { formula: `SUM(M2:M${shRow - 1})` }, '',
+      ...'OPQRSTUVWXY'.split('').map((c) => ({ formula: `SUM(${c}2:${c}${shRow - 1})`, result: colSum(shSheet, c, shRow) }))
     ];
   }
 
@@ -188,7 +219,8 @@ async function buildXlsx(shipmentIds) {
     const r = cSheet.getRow(cRow);
     r.values = [
       agg.client, agg.val, agg.leg1, agg.imp, agg.exp, agg.other, agg.comm,
-      { formula: `ROUND(SUM(C${cRow}:G${cRow}),2)`, result: agg.total }
+      { formula: `ROUND(SUM(C${cRow}:G${cRow}),2)`, result: agg.total },
+      ...clientFigs(agg.figs)
     ];
     cRow++;
   }
@@ -203,23 +235,37 @@ async function buildXlsx(shipmentIds) {
       { formula: `SUM(E2:E${cRow - 1})` },
       { formula: `SUM(F2:F${cRow - 1})` },
       { formula: `SUM(G2:G${cRow - 1})` },
-      { formula: `SUM(H2:H${cRow - 1})` }
+      { formula: `SUM(H2:H${cRow - 1})` }, '',
+      ...'JKLMNOPQR'.split('').map((c) => ({ formula: `SUM(${c}2:${c}${cRow - 1})`, result: colSum(cSheet, c, cRow) }))
     ];
   }
 
+  // One sheet with the figures of Home. Only for the whole board: on a part of it they would say something else.
+  if (whole) {
+    const bSheet = wb.addWorksheet('Summary');
+    bSheet.columns = [{ width: 34 }, { width: 18 }];
+    for (const [k, v] of summary()) bSheet.addRow([k, v]);
+    bSheet.getColumn(1).font = { bold: true };
+  }
   return wb.xlsx.writeBuffer();
 }
 
-async function buildPdf(shipmentIds) {
+async function buildPdf(shipmentIds, whole = false) {
   const details = loadShipmentsData(shipmentIds);
   const pdf = await PDFDocument.create();
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
 
   const fmt = (n) => Number(n || 0).toFixed(2);
+  const money = (f) => `Full price: ${fmt(f.gross)}   Discount: ${fmt(f.discount)}${f.writeoff ? '   Written off: ' + fmt(f.writeoff) : ''}   Billed: ${fmt(f.billed)}   Paid: ${fmt(f.paid)}   Still to pay: ${fmt(f.left)}   Client credit: ${fmt(f.credit)}   Profit: ${fmt(f.profit)}${f.draft ? '   (draft)' : ''}`;
+  if (whole) {
+    const page = pdf.addPage([841.89, 595.28]);
+    page.drawText('All shipments, the money in short', { x: 36, y: 555, size: 16, font: bold });
+    summary().forEach(([k, v], i) => { page.drawText(k, { x: 36, y: 520 - i * 20, size: 11, font }); const t = fmt(v); page.drawText(t, { x: 380 - bold.widthOfTextAtSize(t, 11), y: 520 - i * 20, size: 11, font: bold }); });
+  }
 
   for (const d of details) {
-    const { sh, calc, invoices } = d;
+    const { sh, calc, invoices } = d, figs = D.shipFigures(sh.id), billed = new Map(D.billedWatches(sh.id).map((w) => [w.id, w]));
     let page = pdf.addPage([841.89, 595.28]); // Landscape A4
     let y = 555;
     const draw = (text, x, size = 10, f = font, color = rgb(0.1, 0.1, 0.1)) => {
@@ -245,30 +291,26 @@ async function buildPdf(shipmentIds) {
       nextPageIfNeeded(90);
       draw(`Client: ${c.client_name}${c.destination ? ' (' + c.destination + ')' : ''}`, 36, 12, bold);
       y -= 16;
-      draw('Watch No.', 36, 9, bold);
-      draw('Brand', 120, 9, bold);
-      draw('Model', 230, 9, bold);
-      draw('Reference', 420, 9, bold);
-      draw('Value (USD)', 560, 9, bold);
-      draw('Commission (USD)', 670, 9, bold);
+      const cols = [['Watch No.', 36], ['Watch', 110], ['Reference', 290], ['Value', 380], ['Commission', 450], ['Our cost', 520], ['Full price', 590], ['Discount', 660], ['Billed', 730]];
+      for (const [t, x] of cols) draw(t, x, 9, bold);
       y -= 12;
-
       for (const w of c.watches) {
         nextPageIfNeeded(50);
-        draw(w.watch_no, 36, 9);
-        draw((w.brand || '').slice(0, 18), 120, 9);
-        draw((w.watch || '').slice(0, 30), 230, 9);
-        draw((w.reference || '').slice(0, 20), 420, 9);
-        draw(fmt(w.price_usd), 560, 9);
-        draw(fmt(w.commission_usd), 670, 9);
+        const b = billed.get(w.id);
+        [w.watch_no, [w.brand, w.watch].filter(Boolean).join(' ').slice(0, 32), (w.reference || '').slice(0, 16), fmt(w.price_usd), fmt(w.commission_usd), fmt(d.costs.watchCost.get(w.id)), b.price === null ? 'No price yet' : fmt(b.price), b.price === null ? '' : fmt(b.off), b.billed === null ? '' : fmt(b.billed)].forEach((t, i) => draw(t, cols[i][1], 9));
         y -= 12;
       }
-      draw(`Client Total Value: ${fmt(c.watch_value)} USD   |   Leg 1: ${calc.leg1_pending ? 'Pending' : fmt(c.leg1_usd)}   Import: ${fmt(c.import_usd)}   Export: ${fmt(c.export_usd)}   Other: ${fmt(c.other_usd)}   Comm: ${fmt(c.commission_usd)}   TOTAL: ${fmt(c.total_usd)} USD`, 36, 9, bold);
+      draw(`Value: ${fmt(c.watch_value)}   |   Trip: ${calc.leg1_pending ? 'Pending' : fmt(c.leg1_usd)}   Import: ${fmt(c.import_usd)}   Export: ${fmt(c.export_usd)}   Other: ${fmt(c.other_usd)}   Commission: ${fmt(c.commission_usd)}   Total cost: ${fmt(c.total_usd)}`, 36, 9, bold);
+      y -= 12;
+      const f = figs.clients.find((x) => x.id === c.client_id);
+      if (f) draw(f.billed === null ? 'No price yet' : money(f), 36, 9, bold);
       y -= 22;
     }
 
     nextPageIfNeeded(50);
     draw(`SHIPMENT TOTALS — Actual Cost: ${fmt(calc.actual_shipment_cost)} USD   |   Commission: ${fmt(calc.total_commission)} USD   |   GRAND TOTAL: ${fmt(calc.total_cost)} USD`, 36, 11, bold);
+    y -= 16;
+    draw(figs.billed === null ? 'No price yet' : money(figs), 36, 10, bold);
 
     // Append attached invoice PDFs or images
     for (const inv of invoices) {
@@ -294,10 +336,10 @@ async function buildPdf(shipmentIds) {
   return pdf.save();
 }
 
-async function streamZip(res, shipmentIds, zipFilename) {
+async function streamZip(res, shipmentIds, zipFilename, whole = false) {
   const details = loadShipmentsData(shipmentIds);
-  const xlsxBuf = await buildXlsx(shipmentIds);
-  const pdfBytes = await buildPdf(shipmentIds);
+  const xlsxBuf = await buildXlsx(shipmentIds, whole);
+  const pdfBytes = await buildPdf(shipmentIds, whole);
 
   res.setHeader('Content-Type', 'application/zip');
   res.setHeader('Content-Disposition', `attachment; filename="${zipFilename}"`);

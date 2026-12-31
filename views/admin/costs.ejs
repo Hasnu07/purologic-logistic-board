@@ -6,11 +6,12 @@
 <%- include('../partials/moneytabs') %>
 
 <div class="tiles">
-  <div class="tile t1"><div class="t-label">Clients pay<%- draftTag(kpi.drafts) %></div><div class="t-num"><%= kpi.priced ? money(kpi.price, cur) : 'No prices yet' %></div><div class="t-note"><%= kpi.priced ? 'finalized ' + money(kpi.final, cur) + ', draft ' + money(kpi.draft, cur) + '. ' + money(kpi.monthBilled, cur) + ' in ' + month : 'type what clients pay to see it' %></div></div>
+  <div class="tile t1"><div class="t-label">Billed<%- draftTag(kpi.drafts) %></div><div class="t-num"><%= kpi.priced ? money(kpi.price, cur) : 'No prices yet' %></div><div class="t-note"><%= kpi.priced ? 'finalized ' + money(kpi.final, cur) + ', draft ' + money(kpi.draft, cur) + '. ' + money(kpi.monthBilled, cur) + ' in ' + month + (kpi.discount ? '. Full price ' + money(kpi.gross, cur) + ', discount ' + money(kpi.discount, cur) : '') : 'type what clients pay to see it' %></div></div>
   <div class="tile t1"><div class="t-label">What it cost us</div><div class="t-num"><%= money(kpi.spent, cur) %></div><div class="t-note">trips, invoices and commission</div></div>
   <div class="tile <%= kpi.priced && kpi.made < 0 ? 'tile-coral' : kpi.priced ? 'tile-green' : '' %> t1"><div class="t-label"><%= kpi.priced && kpi.made < 0 ? 'You lost' : 'You made' %><%- draftTag(kpi.drafts) %></div><div class="t-num"><%= kpi.priced ? money(Math.abs(kpi.made), cur) : 'No prices yet' %></div><div class="t-note"><%= kpi.margin === null ? 'type what clients pay to see it' : Math.round(kpi.margin * 100) + '% margin' + (kpi.priced < kpi.ships ? ', on ' + kpi.priced + ' of ' + kpi.ships + ' shipments, the ones with a price' : '') %></div></div>
   <div class="tile t1"><div class="t-label">Owed by clients<%- draftTag(kpi.drafts) %></div><div class="t-num"><%= money(kpi.owed, cur) %></div><div class="t-note"><%= money(kpi.paid, cur) %> received so far</div></div>
 </div>
+<%- include('../partials/cash', { biz: all }) %>
 
 <% if (pendingQuotes.length) { %>
 <section class="tile stack">
@@ -18,7 +19,7 @@
   <% pendingQuotes.forEach((x) => { %>
   <div class="note note-amber row between" style="gap:14px">
     <div><span class="t"><%= x.shipment_no %>, <%= money(x.cost, cur) %></span>
-      <div class="s"><%= x.client_no %>, <%= x.client_name %>. <%= x.watch_label %><%= x.quote_sent_at ? ', sent ' + fmtDT(x.quote_sent_at) : '' %>.</div></div>
+      <div class="s"><%= x.names.map((o) => o.name).join(', ') %>. <%= x.watch_label %><%= x.quote_sent_at ? ', sent ' + fmtDT(x.quote_sent_at) : '' %>.</div></div>
     <a class="btn btn-sm" href="/admin/shipments/<%= x.id %>#money">Open the price</a>
   </div>
   <% }) %>
@@ -30,7 +31,7 @@
   <div><h2>No price yet</h2><p class="hint">Set what the client pays for each watch, or save one amount for the whole shipment here.</p></div>
   <div><% waiting.forEach((x) => { %>
   <div class="costline" id="s<%= x.id %>">
-    <span class="grow" style="flex:1 1 200px"><a class="b" href="/admin/shipments/<%= x.id %>#price"><%= x.shipment_no %></a> <span class="muted"><%= x.client_name %></span><span class="small muted" style="display:block"><%= x.watch_label %></span></span>
+    <span class="grow" style="flex:1 1 200px"><a class="b" href="/admin/shipments/<%= x.id %>#price"><%= x.shipment_no %></a> <span class="muted"><%= x.names.map((o) => o.name).join(', ') %></span><span class="small muted" style="display:block"><%= x.watch_label %></span></span>
     <form class="row" method="post" action="/admin/cost" style="flex-wrap:nowrap;gap:8px"><input type="hidden" name="shipment_id" value="<%= x.id %>"><input type="hidden" name="paid_from" value="<%= x.paid_from %>">
       <label class="sr" for="flat-<%= x.id %>">One price for <%= x.shipment_no %></label><input id="flat-<%= x.id %>" name="cost" class="in" type="number" min="0" step="0.01" placeholder="Amount, <%= cur %>" required style="width:150px"><button class="btn">Save</button></form>
   </div><% }) %></div>
@@ -41,15 +42,15 @@
   <div class="row between"><h2>Every shipment, both sides</h2><span class="small muted b">Showing <%= board.length %> of <%= boardCount %></span></div>
   <% if (!board.length) { %><p class="small muted">No prices or costs yet.</p><% } else { %>
   <table class="two rows pay pay-5">
-    <thead><tr><th>Shipment</th><th>Client</th><th>Client pays</th><th>It cost us</th><th>You made</th></tr></thead>
+    <thead><tr><th>Shipment</th><th>Clients</th><th>Billed</th><th>It cost us</th><th>You made</th></tr></thead>
     <tbody>
     <% board.forEach((x) => { %>
     <tr>
       <td class="b"><a href="/admin/shipments/<%= x.id %>#money"><%= x.shipment_no %></a><div class="tiny muted"><%= fmtReceived(x, fmtDay) %></div></td>
-      <td><span class="l1"><%= x.client_name %></span><span class="l2"><%= x.watch_count %> watch<%= x.watch_count === 1 ? '' : 'es' %></span></td>
-      <td data-l="Client pays"><span><% if (x.cost === null) { %><a class="b lnk" href="/admin/spend?open=<%= x.id %>#made">Set the price</a><% } else { %><b><%= money(x.cost, cur) %></b><%- draftTag(x.draft) %><span class="l2"><%= x.quote_status && x.quote_status !== 'none' ? quoteLabel(x.quote_status) : x.locked ? 'Work finalized' : '' %></span><% } %></span></td>
+      <td><% x.names.forEach((o) => { %><span class="l1"><%= o.name %></span><% }) %><span class="l2"><%= x.watch_count %> watch<%= x.watch_count === 1 ? '' : 'es' %></span></td>
+      <td data-l="Billed"><span><% if (x.cost === null) { %><a class="b lnk" href="/admin/spend?open=<%= x.id %>#made">Set the price</a><% } else { %><b><%= money(x.cost, cur) %></b><%- draftTag(x.draft) %><% x.figs.offs.forEach((o) => { %><%- offTag(o.amount, cur, o.name) %><% }) %><span class="l2"><%= x.quote_status && x.quote_status !== 'none' ? quoteLabel(x.quote_status) : x.locked ? 'Work finalized' : '' %></span><% } %></span></td>
       <td data-l="It cost us"><span><a href="/admin/spend?open=<%= x.id %>"><%= x.spent ? money(x.spent, cur) : 'Add a cost' %></a></span></td>
-      <td data-l="You made"><span class="<%= x.priced ? 'b' : 'muted' %> <%= x.priced && x.profit < 0 ? 'made-lost' : '' %>"><%= x.priced ? money(x.profit, cur) : '—' %></span></td>
+      <td data-l="You made"><span class="<%= x.priced ? 'b' : 'muted' %> <%= x.priced && x.profit < 0 ? 'made-lost' : '' %>"><%= x.priced ? money(x.profit, cur) : '—' %></span><% if (x.priced && x.unpricedCost) { %><span class="l2"><%= money(x.unpricedCost, cur) %> cost has no price yet</span><% } %></td>
     </tr>
     <% }) %>
     </tbody>
@@ -66,11 +67,11 @@
     <% clients.forEach((u) => { %>
     <tr id="client-<%= u.id %>">
       <td class="b"><a href="/admin/clients/<%= u.id %>?tab=money"><%= u.name %></a><span class="l2"><%= u.number %>, <%= u.shipments %> shipment<%= u.shipments === 1 ? '' : 's' %></span></td>
-      <td data-l="They pay"><span class="<%= u.charged ? 'b' : 'muted' %>"><%= u.charged ? money(u.charged, cur) : 'No price yet' %></span><%- draftTag(u.draft) %></td>
-      <td data-l="It cost us"><span><% if (u.shipments) { %><a href="/admin/spend?client=<%= u.id %>"><%= money(u.spent, cur) %></a><% } else { %>—<% } %></span></td>
+      <td data-l="They pay"><span class="<%= u.charged ? 'b' : 'muted' %>"><%= u.charged ? money(u.charged, cur) : 'No price yet' %></span><%- draftTag(u.draft) %><%- offTag(u.figs.discount, cur, u.name) %></td>
+      <td data-l="It cost us"><span><% if (u.shipments) { %><a href="/admin/spend?client=<%= u.id %>"><%= money(u.spent, cur) %></a><% if (u.figs.costPct !== null) { %><span class="l2"><%= share(u.figs.costPct) %> of value</span><% } %><% } else { %>—<% } %></span></td>
       <td data-l="You made"><span class="<%= u.charged ? 'b' : 'muted' %> <%= u.charged && u.profit < 0 ? 'made-lost' : '' %>"><%= u.charged ? money(u.profit, cur) : '—' %></span></td>
       <td data-l="Paid so far"><span><%= money(u.paid, cur) %></span></td>
-      <td data-l="Still open"><span><% if (u.balance > 0) { %><span class="chip chip-amber"><%= money(u.balance, cur) %> owing<%= u.draft ? ', draft' : '' %></span><% } else if (u.balance < 0) { %><span class="chip chip-teal"><%= money(-u.balance, cur) %> in credit</span><% } else { %><span class="muted">Nothing</span><% } %><a class="l2 b" href="#pay" onclick="var c=document.getElementById('pay-client');c.value='<%= u.id %>';c.dispatchEvent(new Event('change'))">They paid me</a></span></td>
+      <td data-l="Still open"><span><% if (u.balance > 0) { %><span class="chip chip-amber"><%= money(u.balance, cur) %> owing<%= u.draft ? ', draft' : '' %></span><% } else if (u.balance < 0) { %><span class="chip chip-teal">Client credit <%= money(-u.balance, cur) %></span><% } else { %><span class="muted">Nothing</span><% } %><a class="l2 b" href="#pay" onclick="var c=document.getElementById('pay-client');c.value='<%= u.id %>';c.dispatchEvent(new Event('change'))">They paid me</a></span></td>
     </tr>
     <% }) %>
     </tbody>
@@ -144,6 +145,7 @@
     <div><label class="lb" for="pay-ref">Reference</label><input id="pay-ref" name="reference" class="in" placeholder="Bank reference or receipt no." maxlength="80"></div>
   </div>
   <div><label class="lb" for="pay-note">Note, optional</label><input id="pay-note" name="note" class="in" maxlength="300" placeholder="Part payment for SH-0004"></div>
+  <p class="small muted" style="margin:0">Once a client paid on a price, that price stands still until you change it yourself.</p>
   <button class="btn btn-primary btn-wide">Record this payment</button>
   <% } %>
 </form>

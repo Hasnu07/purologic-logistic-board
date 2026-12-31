@@ -1,0 +1,18 @@
+<%
+  // The money of a shipment, a client, or a client on a shipment in one row, always in this order (wants f from D.shipFigures() or D.clientFigures(),
+  // no: what it is about, label). Admins only. Under it: what went to the suppliers, so a profit is never read as money in hand.
+  const neg = (v) => (v < 0 ? '\u2212' : '') + money(Math.abs(v), cur), none = f.billed === null, who = [...new Set(f.offs.map((o) => o.name))];
+  const cells = [
+    [label, no, '', ''], ['Watches', f.count, '', ''], ['Value', f.value ? money(f.value, cur) : 'Not set', '', ''],
+    ['Cost', money(f.cost, cur), f.costPct === null ? '' : share(f.costPct) + ' of value', ''],
+    ['Full price', none ? 'No price yet' : money(f.gross, cur), '', ''],
+    ['Discount', f.discount ? '\u2212' + money(f.discount, cur) : money(0, cur), f.discount && f.clients ? who.join(', ') : '', ''],
+    ...(f.writeoff ? [['Written off', '\u2212' + money(f.writeoff, cur), '', '']] : []),
+    ['Billed', none ? 'No price yet' : money(f.billed, cur), f.draft ? 'Draft' : '', ''],
+    ['Paid', money(f.paid, cur), '', f.paid > 0 ? 'c-green' : ''], ['Still to pay', money(f.left, cur), '', f.left > 0 ? 'c-amber' : ''], ['Client credit', money(f.credit, cur), '', ''],
+    ['Profit', none ? 'No price yet' : neg(f.profit), none ? '' : (f.unpricedCost ? 'only where there is a price' : '') || (f.draft ? 'Draft' : ''), none ? '' : f.profit < 0 ? 'c-coral' : 'c-green']];
+%>
+<section class="tile mstrip" id="strip" aria-label="Money at a glance">
+  <dl><% cells.forEach(([k, v, s, tone]) => { %><div class="<%= tone %>"><dt><%= k %></dt><dd><%= v %><% if (s) { %><small><%= s %></small><% } %></dd></div><% }) %></dl>
+  <p class="strip-s"><span>Paid to suppliers <b><%= money(f.supplierPaid, cur) %></b></span><span>Not paid to suppliers yet <b class="<%= f.supplierLeft > 0 ? 'care' : '' %>"><%= money(f.supplierLeft, cur) %></b></span><span>Cash now <b><%= neg(f.cashNow) %></b></span><% if (f.unpricedCost) { %><span>Cost with no price yet <b class="care"><%= money(f.unpricedCost, cur) %></b></span><% } %></p>
+</section>

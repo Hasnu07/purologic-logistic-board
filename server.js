@@ -11,7 +11,7 @@ if (process.env.TRUST_PROXY) app.set('trust proxy', 1); // set when running behi
 app.disable('x-powered-by');
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
-Object.assign(app.locals, F, { qr, rateLog: (id) => D.rateLog(id) });
+Object.assign(app.locals, F, { qr, rateLog: (id) => D.rateLog(id), brokerRule: (id) => D.brokerRule(id) });
 
 app.use((req, res, next) => {
   res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'same-origin' });

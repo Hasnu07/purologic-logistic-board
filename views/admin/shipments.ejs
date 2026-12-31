@@ -44,19 +44,19 @@
   </form>
 </details><% } %>
 <% if (tab === 'delivered' && canEdit && tabs.delivered.length) { const to = (k) => '/admin/shipments?tab=delivered' + (k ? '&paid=' + k : '') + (qs ? '&' + qs : ''); %>
-<nav class="payf" aria-label="Paid or not"><a class="<%= paid ? '' : 'on' %>" href="<%= to('') %>">All delivered<b><%= tabs.delivered.length %></b></a><% Object.keys(PAY).forEach((k) => { %><a class="<%= PAY[k][1] %> <%= paid === k ? 'on' : '' %>" href="<%= to(k) %>">Delivered - <%= PAY[k][0] %><b><%= payCount[k] %></b></a><% }) %></nav><% } %>
+<nav class="payf" aria-label="Paid or not"><a class="<%= paid ? '' : 'on' %>" href="<%= to('') %>">All delivered<b><%= tabs.delivered.length %></b></a><% Object.keys(PAY).filter((k) => k !== 'noprice' || payCount[k] || paid === k).forEach((k) => { %><a class="<%= PAY[k][1] %> <%= paid === k ? 'on' : '' %>" href="<%= to(k) %>">Delivered - <%= PAY[k][0] %><b><%= payCount[k] %></b></a><% }) %></nav><% } %>
 <% if (tab === 'watches') { %>
 <div class="tile table-tile">
   <% if (!watchRows.length) { %><div class="empty"><%= filtered ? 'Nothing matches that. Clear the filter to see everything.' : 'No watches here yet.' %></div><% } else { %>
   <table class="two rows pics" data-noquick>
-    <thead><tr><th>Watch</th><th>Client</th><th>Shipment</th><th>Status</th><% if (user.role === 'admin') { %><th>Actual cost</th><% } %></tr></thead>
+    <thead><tr><th>Watch</th><th>Client</th><th>Shipment</th><th>Status</th><% if (user.role === 'admin') { %><th>Actual cost</th><th>Billed</th><% } %></tr></thead>
     <tbody><% watchRows.forEach((w) => { %>
     <tr data-row>
       <td><span class="withpic"><%- include('../partials/picrow', { pics: w.pic ? [w.pic] : [], max: 1 }) %><span class="grow"><a class="l1 b" href="/admin/shipments/<%= w.id %>#watch-<%= w.watch_row_id %>"><%= [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' ') %></a><span class="l2"><%= [w.watch_no, w.serial].filter(Boolean).join(', ') %></span></span></span></td>
       <td><span class="l1"><%= w.client_name %></span><span class="l2"><%= w.client_no %></span></td>
       <td><span class="l1"><%= w.shipment_no %></span><span class="l2"><%= w.destination || 'No destination' %></span></td>
       <td><span class="<%= chipClass(w.status) %>"><%= say(w.status) %></span></td>
-      <% if (user.role === 'admin') { %><td data-l="Actual cost" class="b nowrap"><%= money(w.actual, cur) %></td><% } %>
+      <% if (user.role === 'admin') { %><td data-l="Actual cost" class="b nowrap"><%= money(w.actual, cur) %></td><td data-l="Billed" class="b"><span><%= w.fig.billed === null ? 'No price yet' : money(w.fig.billed, cur) %><%- offTag(w.fig.off, cur) %></span></td><% } %>
     </tr><% }) %></tbody>
   </table>
   <div class="foot-row"><span><%= watchRows.length %> watch<%= watchRows.length === 1 ? '' : 'es' %><%= q ? ' for “' + q + '”' : '' %></span></div>
@@ -67,7 +67,7 @@
   <% if (!rows.length) { %><div class="empty"><%= filtered ? 'Nothing matches that. Clear the filter to see everything.' : tab === 'attention' ? 'Nothing needs attention. All good.' : 'No shipments here yet.' %></div><% } else { %>
   <% const boss = user.role === 'admin'; %>
   <table class="two rows pics <%= boss ? 'pay ship-m' : '' %>">
-    <thead><tr><th>Shipment</th><th>Clients</th><% if (!boss) { %><th>Route</th><% } %><th>Status</th><% if (boss) { %><th>Total cost</th><% } %><% if (showCost) { %><th>Client pays</th><% } %><% if (boss) { %><th>We make</th><% } %></tr></thead>
+    <thead><tr><th>Shipment</th><th>Clients</th><% if (!boss) { %><th>Route</th><% } %><th>Status</th><% if (boss) { %><th>Total cost</th><% } %><% if (showCost) { %><th><%= boss ? 'Billed' : 'Client pays' %></th><% } %><% if (boss) { %><th>We make</th><% } %></tr></thead>
     <tbody>
     <% rows.forEach((r) => { %>
     <tr data-row>
@@ -75,8 +75,8 @@
       <td><span class="l1"><%= r.names.slice(0, 2).map((x) => x.name).join(', ') %><%= r.names.length > 2 ? ' +' + (r.names.length - 2) : '' %></span><span class="l2"><%= isAwaiting(r.status) ? 'Not received yet' : 'Received ' + fmtDay(r.collected_at) %><%= boss && r.way !== '—' ? ', ' + r.way : '' %></span></td>
       <% if (!boss) { %><td><span class="l1"><%= r.way %></span><span class="l2"><%= r.courier || 'No courier yet' %></span></td><% } %>
       <td><span class="<%= chipPaid(r.status, r.pay) %>"><%= sayPaid(r.status, r.pay) %></span></td>
-      <% if (boss) { %><td data-l="Total cost" class="nowrap"><%= money(r.actual, cur) %></td><% } %>
-      <% if (showCost) { %><td data-l="Client pays" class="b nowrap"><span><%= r.cost === null ? 'No price yet' : money(r.cost, cur) %><% if (r.locked && r.cost !== null) { %> <span class="lk" title="Work finalized"><%- icon('tick', 14, 2.6) %><span class="sr">Work finalized</span></span><% } else { %><%- draftTag(r.cost !== null) %><% } %></span></td><% } %>
+      <% if (boss) { %><td data-l="Total cost" class="nowrap"><span><%= money(r.actual, cur) %><% if (r.figs.costPct !== null) { %><span class="l2"><%= share(r.figs.costPct) %> of value</span><% } %></span></td><% } %>
+      <% if (showCost) { %><td data-l="<%= boss ? 'Billed' : 'Client pays' %>" class="b nowrap"><span><%= r.cost === null ? 'No price yet' : money(r.cost, cur) %><% if (r.locked && r.cost !== null) { %> <span class="lk" title="Work finalized"><%- icon('tick', 14, 2.6) %><span class="sr">Work finalized</span></span><% } else { %><%- draftTag(r.cost !== null) %><% } %><% if (boss) r.figs.offs.forEach((o) => { %><%- offTag(o.amount, cur, o.name) %><% }) %></span></td><% } %>
       <% if (boss) { %><td data-l="We make" class="b nowrap <%= r.made === null ? '' : r.made < 0 ? 'made-lost' : 'made-won' %>"><%= r.made === null ? '—' : (r.made < 0 ? '−' : '') + money(Math.abs(r.made), cur) %></td><% } %>
     </tr>
     <% }) %>

@@ -20,7 +20,7 @@
       <td data-l="Received"><%= fmtReceived(r, fmtDay) %></td>
       <td data-l="Delivered"><span><%= r.delivered_at ? fmtDay(r.delivered_at) : 'Not yet' %><% if (r.signed_by) { %><span class="l2"><%= r.signed_by %></span><% } %></span></td>
       <td><span class="<%= chipClass(r.status) %>"><%= say(r.status) %></span></td>
-      <td data-l="Cost" class="b nowrap"><span><%= r.cost === null ? 'Not final yet' : money(r.cost, cur) %><% if (r.locked) { %><span class="l2">Work finalized</span><% } %></span></td>
+      <td data-l="Cost" class="b"><span><%= r.cost === null ? 'Not final yet' : money(r.four ? r.four.total : r.cost, cur) %><% if (r.four) { %><%- offTag(r.four.discount, cur) %><span class="l2">Paid <%= money(r.four.paid, cur) %></span><span class="l2">Remaining <%= money(r.four.left, cur) %></span><% } %><% if (r.locked) { %><span class="l2">Work finalized</span><% } %></span></td>
     </tr>
     <% }) %>
     </tbody>

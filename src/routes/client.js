@@ -255,9 +255,9 @@ r.post('/shipments/:id/decline', (req, res, next) => {
 
 // The price as a client is shown it: their own watches' prices and, for the client the shipment is opened for, the
 // line for the whole box. Nothing of what the shipment costs us, and nothing of another client's.
-const billFor = (sh, part) => ({
+const billFor = (sh, part, clientId) => ({
   perWatch: part.mine.map((w) => ({ id: w.id, watch_no: w.watch_no, watch: w.watch, brand: w.brand, price: w.price })),
-  extra: part.extra, extraLabel: sh.price_extra_label || 'For the whole shipment', discount: part.discount || 0, hasPrice: part.cost !== null, charged: part.cost || 0
+  extra: part.extra, extraLabel: sh.price_extra_label || 'For the whole shipment', discount: part.discount || 0, four: part.cost === null ? null : D.fourOf(sh.id, clientId), hasPrice: part.cost !== null, charged: part.cost || 0
 });
 
 r.get('/shipments/:id', (req, res, next) => {
@@ -282,7 +282,7 @@ r.get('/shipments/:id', (req, res, next) => {
       sh: D.partRow(shown, part, req.user), watches: mine, events: steps, elapsed: d.elapsed,
       accessories: mine[0].accessories, photos: d.photos.filter((p) => p.watch_id && ids.has(p.watch_id)), docs: [],
       totalValue: mine.some((w) => w.value !== null) ? mine.reduce((a, w) => a + (w.value || 0), 0) : null,
-      bill: billFor(d.sh, part)
+      bill: billFor(d.sh, part, req.user.id)
     });
   }
   // What the shipment costs us, and the value we declare for it, are ours alone. The client's
@@ -290,7 +290,7 @@ r.get('/shipments/:id', (req, res, next) => {
   // Until the work is finalized they get the steps with their times. Then the notes and the papers meant for them as well, never the place.
   const docs = d.docs.filter((x) => F.docForClient(x, d.sh)), ok = new Set(docs.map((x) => x.id));
   res.render('shipment', { title: d.sh.watch_label, nav: 'shipments', ...d, calc: null, costs: null, legs: [], invoices: [], docs, staffView: false, part,
-    events: d.events.map((e) => ({ ...e, location: '', by_name: '', note: d.sh.locked || e.status === F.DECLINED ? F.clientNote(e.note) : '', files: e.files.filter((x) => ok.has(x.id)) })), sh: shown, adminValue: null, watches: mine, bill: billFor(d.sh, part) });
+    events: d.events.map((e) => ({ ...e, location: '', by_name: '', note: d.sh.locked || e.status === F.DECLINED ? F.clientNote(e.note) : '', files: e.files.filter((x) => ok.has(x.id)) })), sh: shown, adminValue: null, watches: mine, bill: billFor(d.sh, part, req.user.id) });
 });
 
 // One watch of theirs: every time it was with us.
@@ -338,7 +338,7 @@ r.get('/account', (req, res) => {
   for (const s0 of rows) {
     for (const w of s0.perWatch) {
       watchLines.push({ shipment_no: s0.shipment_no, sid: s0.id, collected_at: s0.collected_at, status: s0.status,
-        watch_no: w.watch_no, watch: [w.brand, w.watch].filter(Boolean).join(' '), price: w.price, hasPrice: s0.hasPrice,
+        watch_no: w.watch_no, watch: [w.brand, w.watch].filter(Boolean).join(' '), price: w.price, off: w.off, billed: w.billed, hasPrice: s0.hasPrice,
         quote_status: s0.quote_status });
     }
   }

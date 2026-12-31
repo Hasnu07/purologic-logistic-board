@@ -30,7 +30,8 @@
   <div class="tile <%= !x.priced ? '' : x.made < 0 ? 'tile-coral' : 'tile-green' %> t1"><div class="t-label"><%= word(x) %> <%= when %><%- draftTag(x.drafts) %></div><div class="t-num"><%= x.priced ? abs(x.made) : 'Nothing yet' %></div><div class="t-note"><%= x.ships ? (x.priced === x.ships ? 'on ' + many(x.ships, 'shipment') : 'on ' + x.priced + ' of ' + many(x.ships, 'shipment')) + (x.drafts ? '. ' + (x.madeDraft < 0 ? '\u2212' : '') + abs(x.madeDraft) + ' of it is on drafts' : '') : 'no shipments' %></div></div>
   <% }) %>
 </div>
-<% if (unpriced) { %><a class="note note-amber" href="/admin/costs"><span class="grow"><span class="t" style="display:block"><%= many(unpriced, 'shipment has', 'shipments have') %> no price yet</span><span class="s" style="display:block">What you made on <%= unpriced === 1 ? 'it' : 'them' %> is not counted here until you type what the client pays.</span></span><span class="btn btn-sm">Type the prices</span></a><% } %>
+<%- include('../partials/cash', { biz, owed: true }) %>
+<% if (unpriced) { %><a class="note note-amber" href="/admin/costs"><span class="grow"><span class="t" style="display:block"><%= many(unpriced, 'shipment has', 'shipments have') %> no price yet</span><span class="s" style="display:block">What you made on <%= unpriced === 1 ? 'it' : 'them' %> is not counted here until you type what the client pays. <%= unpriced === 1 ? 'It' : 'They' %> cost you <%= money(biz.unpricedCost, cur) %>.</span></span><span class="btn btn-sm">Type the prices</span></a><% } %>
 <% } %>
 
 <section class="tile stack" id="months">

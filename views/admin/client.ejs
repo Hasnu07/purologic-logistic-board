@@ -14,6 +14,7 @@
 </div>
 <% if (locals.tell) { %><%- include('../partials/tell', { tells: [tell] }) %><% } %>
 
+<%- include('../partials/strip', { f: figs, label: 'Shipments', no: String(figs.ships) }) %>
 <%- include('../partials/clientmoney', { u, cash, ships, first }) %>
 <% const deal = termsText(terms, cur), newest = [...ships].sort((a, b) => b.id - a.id)[0], valued = newest && newest.part.mine.reduce((a, w) => a + (w.value || 0), 0); %>
 <details class="fold" id="terms" <%= deal ? '' : 'open' %>><summary><span class="fold-arrow"><%- icon('down', 18, 2.4) %></span><span class="grow">Their terms<span class="small muted" style="display:block;font-weight:500;margin-top:3px"><%= deal || 'Not set yet: you type the prices yourself' %></span></span></summary>
@@ -43,9 +44,9 @@
     <tr data-row>
       <td><span class="withpic"><%- include('../partials/picrow', { pics: s.pics, max: 1 }) %><span class="grow"><a class="l1 b" href="<%= open(s.id) %>"><%= s.shipment_no %></a><span class="l2"><span class="b"><%= s.client_said %> for them</span><%= s.part.mine.length %> watch<%= s.part.mine.length === 1 ? '' : 'es' %><%= s.part.whole ? '' : ', shared box' %></span><span class="l2"><span class="<%= chipPaid(s.status, pay) %>"><%= sayPaid(s.status, pay) %></span></span></span></span></td>
       <td data-l="Value"><%= s.worth ? money(s.worth, cur) : 'No value yet' %></td>
-      <td data-l="They pay"><span><b><%= s.part.cost === null ? 'No price yet' : money(s.part.cost, cur) %></b><% if (s.part.discount) { %><span class="l2"><%= money(s.part.discount, cur) %> discount</span><% } %><% if (s.part.cost !== null && !s.locked) { %><span class="l2"><%- draftTag(true) %></span><% } %></span></td>
-      <td data-l="They paid"><span><%= money(s.paid, cur) %><% if (s.left > 0) { %><span class="l2 care"><%= money(s.left, cur) %> left</span><% } %></span></td>
-      <td data-l="Our cost"><%= money(s.spent, cur) %></td>
+      <td data-l="They pay"><span><b><%= s.part.cost === null ? 'No price yet' : money(s.part.cost, cur) %></b><%- offTag(s.part.discount, cur, u.name) %><% if (s.part.cost !== null && !s.locked) { %><span class="l2"><%- draftTag(true) %></span><% } %></span></td>
+      <td data-l="They paid"><span><%= money(s.paid, cur) %><% if (s.left > 0) { %><span class="l2 care"><%= money(s.left, cur) %> left</span><% } %><% if (s.figs.credit) { %><span class="l2">Client credit <%= money(s.figs.credit, cur) %></span><% } %></span></td>
+      <td data-l="Our cost"><span><%= money(s.spent, cur) %><% if (s.figs.costPct !== null) { %><span class="l2"><%= share(s.figs.costPct) %> of value</span><% } %></span></td>
       <td data-l="We make" class="b <%= made === null ? '' : made < 0 ? 'made-lost' : 'made-won' %>"><%= made === null ? '—' : (made < 0 ? '\u2212' : '') + money(Math.abs(made), cur) %></td>
     </tr><% }) %>
     <tr class="tot"><td><b>Total, <%= ships.length %> shipment<%= ships.length === 1 ? '' : 's' %></b></td><td data-l="Value" class="b"><%= money(add('worth'), cur) %></td><td data-l="They pay" class="b"><%= money(add('cost'), cur) %></td><td data-l="They paid" class="b"><%= money(add('paid'), cur) %></td><td data-l="Our cost" class="b"><%= money(add('spent'), cur) %></td><td data-l="We make" class="b <%= cash.made < 0 ? 'made-lost' : 'made-won' %>"><%= cash.priced ? (cash.made < 0 ? '\u2212' : '') + money(Math.abs(cash.made), cur) : '—' %></td></tr>
@@ -66,7 +67,7 @@
 </div>
 
 <% } else if (tab === 'cost') { %>
-<% ships.forEach((s) => { %><%- include('../partials/bothcosts', { title: s.shipment_no, lines: s.part.mine.map((w) => ({ name: [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' '), sub: w.watch_no, pic: (watches.find((x) => x.id === w.id).thumb || {}).id, href: open(s.id, w.id), worth: w.value ?? w.admin_value, ours: s.byWatch.get(w.id) || 0, theirs: w.price })), extra: s.part.extra, extraLabel: s.price_extra_label, discount: s.part.discount, ours: s.spent, theirs: s.part.cost }) %><% }) %>
+<% ships.forEach((s) => { %><%- include('../partials/bothcosts', { title: s.shipment_no, lines: s.part.mine.map((w) => ({ name: [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' '), sub: w.watch_no, pic: (watches.find((x) => x.id === w.id).thumb || {}).id, href: open(s.id, w.id), worth: w.value ?? w.admin_value, ours: s.byWatch.get(w.id) || 0, full: w.price, off: (w.off || 0) + (w.let || 0), theirs: w.billed })), extra: s.part.extra, extraOff: s.part.each.get(0), extraLabel: s.price_extra_label, ours: s.spent, theirs: s.part.cost }) %><% }) %>
 <div class="row"><a class="btn btn-sm" href="/admin/spend?client=<%= u.id %>">Change our costs</a><a class="btn btn-sm" href="/admin/commission">Broker commission</a></div>
 <p class="hint">Our cost is everything we pay for the watch: trips, customs, other costs and the broker.</p>
 

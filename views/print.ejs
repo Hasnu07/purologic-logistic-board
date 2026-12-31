@@ -52,7 +52,7 @@
             <%= accessories.filter((a) => a.ok).map((a) => a.label).join(' · ') || 'None recorded' %>
             <% const missing = accessories.filter((a) => !a.ok).map((a) => a.label); if (missing.length) { %><br><span style="color:#444">Not included: <%= missing.join(', ').toLowerCase() %></span><% } %>
           </td></tr>
-          <% if (user.role !== 'courier') { %><tr><th>Shipment cost</th><td class="b"><%= sh.cost === null ? 'To be confirmed' : cur + ' ' + sh.cost.toLocaleString('en-US', { minimumFractionDigits: 2 }) %><%= watches.length > 1 ? ' · for all ' + watches.length + ' watches' : '' %></td></tr><% } %>
+          <% if (user.role !== 'courier') { %><tr><th>Price of this watch</th><td class="b"><%= w.billed === null ? 'To be confirmed' : money(w.billed, cur) + (w.off ? ' (' + money(w.price, cur) + ' less ' + money(w.off, cur) + ' discount for ' + w.owner_name + ')' : '') + (sh.locked ? '' : ' · draft') %></td></tr><% } %>
           <tr><th>Courier · AWB</th><td><%= [sh.courier, sh.awb, w.insurance].filter(Boolean).join(' · ') || '—' %></td></tr>
           <tr><th>Received</th><td><%= fmtDate(sh.collected_at) %> · <%= fmtTime(sh.collected_at) %><%= first && first.location ? ' · ' + first.location : '' %></td></tr>
           <tr><th>Route</th><td><%= [sh.origin, w.dest || sh.destination].filter(Boolean).join(' to ') || '—' %></td></tr>

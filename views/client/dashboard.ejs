@@ -43,9 +43,9 @@
 <div class="tiles">
   <a class="tile t1" href="/client/shipments"><div class="t-label">With us or on the way</div><div class="t-num"><%= moving %></div><div class="t-note">watch<%= moving === 1 ? '' : 'es' %></div></a>
   <a class="tile t1" href="/client/shipments?tab=delivered"><div class="t-label">Delivered</div><div class="t-num"><%= arrived %></div><div class="t-note">watch<%= arrived === 1 ? '' : 'es' %></div></a>
-  <a class="tile <%= owed > 0 ? 'tile-amber' : '' %> t1" href="/client/account"><div class="t-label"><%= owed > 0 ? 'You owe us' : 'Your wallet' %></div><div class="t-num"><%= money(owed > 0 ? owed : wallet.balance, cur) %></div><div class="t-note"><%= owed > 0 ? 'see your costs' : wallet.pending ? money(wallet.pending, cur) + ' still to be charged' : 'nothing to pay' %></div></a>
+  <% if (!(costed.length || account.paid)) { %><a class="tile t1" href="/client/account"><div class="t-label">Your wallet</div><div class="t-num"><%= money(wallet.balance, cur) %></div><div class="t-note"><%= wallet.pending ? money(wallet.pending, cur) + ' still to be charged' : 'nothing to pay' %></div></a><% } %>
 </div>
-
+<% if (costed.length || account.paid) { %><section class="tile stack" id="money"><div class="row between"><h2>Your costs</h2><a class="b small lnk" href="/client/account">All costs</a></div><%- include('../partials/four', { four: account.four }) %></section><% } %>
 <% if (mine.length) { %>
 <section class="stack" style="gap:14px" id="watches">
   <div class="row between"><h2 class="big">Your watches</h2><a class="more" href="/client/shipments?tab=all"><%= mine.length > 9 ? 'See all ' + mine.length : 'All shipments' %><%- icon('right', 18, 2.2) %></a></div>
@@ -75,7 +75,7 @@
     <div><table>
       <thead><tr><th>Watch</th><th>Shipment</th><th>Cost</th></tr></thead>
       <tbody><% costed.slice(0, 5).forEach((c) => { %>
-      <tr><td style="white-space:normal"><a class="b" href="/client/shipments/<%= c.id %>"><%= c.watch_label %></a><div class="small muted"><%= c.watch_no_label %></div></td><td><%= c.shipment_no %><div class="small muted"><%= fmtReceived(c, fmtDay) %></div></td><td class="b"><%= money(c.cost, cur) %></td></tr>
+      <tr><td style="white-space:normal"><a class="b" href="/client/shipments/<%= c.id %>"><%= c.watch_label %></a><div class="small muted"><%= c.watch_no_label %></div></td><td><%= c.shipment_no %><div class="small muted"><%= fmtReceived(c, fmtDay) %></div></td><td class="b"><%= money(c.four ? c.four.total : c.cost, cur) %><% if (c.part.discount) { %><div><%- offTag(c.part.discount, cur) %></div><div class="small muted" style="font-weight:500">You pay <%= money(c.cost, cur) %></div><% } %></td></tr>
       <% }) %></tbody>
     </table></div>
   </section><% } %>

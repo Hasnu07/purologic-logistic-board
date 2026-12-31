@@ -41,10 +41,10 @@ const TONE = {
 };
 const stageTone = (status) => TONE[status] || '';
 // A delivered shipment also says whether its clients paid for it. `pay` comes from D.payStates(); empty where there is nothing to pay.
-const PAY = { paid: ['Paid', 'c-green'], part: ['Partially paid', 'c-amber'], none: ['Not paid', 'c-coral'] };
+const PAY = { paid: ['Paid', 'c-green'], part: ['Partially paid', 'c-amber'], none: ['Not paid', 'c-coral'], noprice: ['No price yet', ''] };
 const payOf = (cost, paid) => (cost !== null && cost !== undefined && paid >= cost - 0.005 ? 'paid' : paid > 0 ? 'part' : 'none');
 const sayPaid = (status, pay) => (status === DELIVERED && PAY[pay] ? 'Delivered - ' + PAY[pay][0] : say(status));
-const chipPaid = (status, pay) => (status === DELIVERED && PAY[pay] ? 'chip ' + PAY[pay][1] : chipClass(status));
+const chipPaid = (status, pay) => (status === DELIVERED && PAY[pay] ? ('chip ' + PAY[pay][1]).trim() : chipClass(status));
 const chipClass = (status) => ('chip ' + stageTone(status)).trim();
 const toneClass = (status) => ('note ' + stageTone(status)).trim();
 // The same colours for the six steps of the tracker and for the places a watch can be, with an icon for each.
@@ -140,6 +140,8 @@ const priceHeld = (s) => !s.locked;
 // A price nobody can type over: the client agreed to it, or the work is finalized.
 const FIXED = (s) => (s.locked ? 'The work on this shipment is finalized. Reopen it first if the charges have to change.' : 'The client has approved this price. Reopen it first if it has to change.');
 // The word beside an amount that is not final yet, for the team.
+// "Discount −$200, TEST Alpha": the same tag wherever a discount counts. Without a name on the client's own pages.
+const offTag = (amount, cur, name = '') => (amount ? ` <span class="chip off-tag">Discount −${money(amount, cur)}${name ? ', ' + String(name).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';') : ''}</span>` : '');
 const draftTag = (on) => (on ? ' <span class="chip chip-amber dr">Draft</span>' : '');
 const priceFixed = (s) => !!s.locked || s.quote_status === QUOTE_OK;
 // The rule before there was a lock. Only the one-time upgrade in db.js asks it, to lock what clients could already see.
@@ -361,6 +363,10 @@ function termRate(t, value) {
   const above = t.lim !== null && value >= t.lim && t.high !== null;
   return above ? { rate: t.high, kind: t.high_kind, above } : t.low !== null ? { rate: t.low, kind: t.low_kind, above: false } : null;
 }
+// Names in a row: "Alpha, Bravo and Charlie".
+const listOf = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+// A share as a percentage, for the cost beside the value: "1.35%".
+const share = (v) => (v === null || v === undefined ? '' : Number(v.toFixed(2)) + '%');
 const sayRate = (v, kind, cur, tail = ['of the value', 'a watch']) => (kind === 'fix' ? money(v, cur) + ' ' + tail[1] : plainNum(v) + '% ' + tail[0]).trim();
 function termsText(t, cur) {
   const big = t.high !== null && t.lim !== null ? `${sayRate(t.high, t.high_kind, cur)} from ${money(t.lim, cur)} up` : '';
@@ -397,7 +403,7 @@ module.exports = {
   CATALOGUE_TAG, APP_NAME, pct, hello,
   STATUSES, ALL_STATUSES, LEGACY_STATUSES, CLOSED, isClosed, chipClass, toneClass, stageTone, STEP_TONES, placeTone, placeIcon, areaTone, areaIcon, areaBadge, journey, clientLine, kindTone, kindIcon, isMoving, needsAttention, avClass, fmtDay, stepOf, NEXT_STATUS,
   ACCEPTED, RECEIVED, INSPECTING, PACKING, IN_ROUTE, DELIVERED, seesInspection, isAwaiting, fmtReceived, OLD_RECEIVED, INSPECTION_TAG, say, STEPS, stepIndex, AWAIT_CONF, CONFIRMED, DECLINED, accState,
-  STEP, needsApproval, QUOTE_NONE, QUOTE_SENT, QUOTE_OK, QUOTE_NO, QUOTE_LABEL, quoteLabel, quoteChip, isBillable, PAY, payOf, sayPaid, chipPaid, priceHeld, priceFixed, FIXED, draftTag, heldBeforeLocks, CLIENT_DOCS, docForClient, STAGES, stageOf, courierNote, clientNote, sayYou, sayShared, EXPENSE_KINDS, EXPENSE_KINDS_ALL, DOC_TYPES, PROOF, stops, PAY_METHODS,
+  STEP, needsApproval, QUOTE_NONE, QUOTE_SENT, QUOTE_OK, QUOTE_NO, QUOTE_LABEL, quoteLabel, quoteChip, isBillable, listOf, share, PAY, payOf, sayPaid, chipPaid, priceHeld, priceFixed, FIXED, draftTag, offTag, heldBeforeLocks, CLIENT_DOCS, docForClient, STAGES, stageOf, courierNote, clientNote, sayYou, sayShared, EXPENSE_KINDS, EXPENSE_KINDS_ALL, DOC_TYPES, PROOF, stops, PAY_METHODS,
   termAmount, termRate, sayRate, termsText, BROKER_LINE, brokerText, brokerBox, brokerUsual, brokerWaiting, quoteRates, quoteFor, quotesOn,
   STD_ACCESSORIES, BRANDS, BRAND_ACCESSORIES, accessoriesFor, CONDITIONS, PAID_FROM, COURIERS, CURRENCIES, ROLE_LABEL, NO_LOGIN, noLogin, userState,
   money, fmtDate, fmtTime, fmtDT, toLocalInput, dur, fileSize, initials, route, icon, code39

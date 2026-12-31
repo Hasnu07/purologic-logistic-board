@@ -43,7 +43,8 @@ Needs Node.js 22.13 or newer. No separate database to install.
 - **How to use it:** numbered steps with small examples for each role, then short answers, in the menu. `/app` puts the board on a phone: a code to scan and the steps, also from **Get the phone app** in the menu. `/guide` is the client version: anyone with the link can read it, so keep it free of anything private.
 - **New shipment:** three short steps; everything else is optional and folded away. It issues a unique watch number (`WT-00001`) and shipment number (`SH-0001`). Numbers are never reused.
 - **Tracking:** each update posted on a shipment or in Post an update shows the client the step immediately, with the time spent at every stage. The place is for the team only, the note comes once the work is finalized.
-- **Work finalized:** an admin presses it when the charges are final, after a last look at the price, the cost and the profit. Until then every
+- **A price stands still once a client paid on it:** later costs do not move it. The shipment says what it would be, and an admin presses Use the new price to change it.
+- **Work finalized:** an admin presses it when the charges are final, after a last look at the price, the cost, the profit and a list of what is still missing. Until then every
   amount is a draft and a client sees only their own watches and the status; after it, also what they pay. They never see what we pay, the route,
   the courier or the tracking number. Reopening hides the price again and asks for a reason.
 - **Shipment numbers:** the team works with the real number (`SH-0004`); each client counts their own from Shipment 1. The team sees both, and

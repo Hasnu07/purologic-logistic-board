@@ -10,17 +10,21 @@
 </div>
 
 <div class="tiles">
-  <div class="tile t1"><div class="t-label">Collection to delivery</div><div class="t-num"><%= kpi.avg %></div><div class="t-note"><%= kpi.deliveredCount ? 'average of ' + kpi.deliveredCount + ' deliver' + (kpi.deliveredCount === 1 ? 'y' : 'ies') : 'no delivery with both times yet' %></div></div>
+  <div class="tile t1"><div class="t-label">Collection to delivery</div><div class="t-num"><%= kpi.avg %></div><div class="t-note"><%= kpi.deliveredCount ? 'average of ' + kpi.deliveredCount + ' of ' + (kpi.deliveredCount + kpi.untimed.length) + ' delivered shipments' : 'no delivery with both times yet' %></div></div>
   <div class="tile t1"><div class="t-label">Fastest</div><div class="t-num"><%= kpi.fastest ? dur(kpi.fastest.took) : '—' %></div><div class="t-note"><%= kpi.fastest ? kpi.fastest.shipment_no + ', ' + route(kpi.fastest) : 'no delivery with both times yet' %></div></div>
   <div class="tile <%= kpi.longest ? 'tile-amber' : '' %> t1"><div class="t-label">Longest open now</div><div class="t-num"><%= kpi.longest ? dur(kpi.longest.open) : '—' %></div><div class="t-note"><%= kpi.longest ? kpi.longest.shipment_no + ', ' + say(kpi.longest.status).toLowerCase() : 'nothing is open' %></div></div>
 </div>
 <div class="tiles">
   <div class="tile t1"><div class="t-label">Shipments</div><div class="t-num"><%= kpi.total %></div><div class="t-note">collected in this period</div></div>
-  <div class="tile t1"><div class="t-label">Clients pay<%- draftTag(kpi.money.drafts) %></div><div class="t-num"><%= kpi.money.priced ? money(kpi.money.price, cur) : 'No prices yet' %></div><div class="t-note"><%= kpi.money.priced ? 'finalized ' + money(kpi.money.final, cur) + ', draft ' + money(kpi.money.draft, cur) : 'no shipment has a price yet' %></div></div>
+  <div class="tile t1"><div class="t-label">Billed<%- draftTag(kpi.money.drafts) %></div><div class="t-num"><%= kpi.money.priced ? money(kpi.money.price, cur) : 'No prices yet' %></div><div class="t-note"><%= kpi.money.priced ? 'finalized ' + money(kpi.money.final, cur) + ', draft ' + money(kpi.money.draft, cur) + (kpi.money.discount ? '. Discounts ' + money(kpi.money.discount, cur) : '') : 'no shipment has a price yet' %></div></div>
   <div class="tile t1"><div class="t-label">Average price</div><div class="t-num"><%= kpi.money.avg === null ? '—' : money(kpi.money.avg, cur) %></div><div class="t-note">on <%= kpi.money.priced %> of <%= kpi.total %> shipments, the ones with a price</div></div>
+  <% if (user.role === 'admin') { %><div class="tile t1"><div class="t-label">Profit<%- draftTag(kpi.money.drafts) %></div><div class="t-num"><%= kpi.money.priced ? (kpi.money.made < 0 ? '\u2212' : '') + money(Math.abs(kpi.money.made), cur) : 'No prices yet' %></div><div class="t-note">total cost <%= money(kpi.money.spent, cur) %><%= kpi.money.unpricedCost ? ', ' + money(kpi.money.unpricedCost, cur) + ' of it with no price yet' : '' %></div></div><% } %>
   <div class="tile t1" hidden><div class="t-label">Held</div><div class="t-num"><%= kpi.holds %></div><div class="t-note">shipments held at least once</div></div>
 </div>
 
+<% if (kpi.untimed.length) { %><div class="note note-amber"><div class="grow"><span class="t"><%= kpi.untimed.length === 1 ? '1 delivered shipment is' : kpi.untimed.length + ' delivered shipments are' %> not in the average time</span><div class="s"><% kpi.untimed.forEach((x, i) => { %><%= i ? ', ' : '' %><a href="/admin/shipments/<%= x.id %>"><%= x.shipment_no %></a> (<%= x.why %>)<% }) %>. The received and the delivered date are both needed.</div></div></div><% } %>
+<% if (user.role === 'admin') { %><%- include('../partials/cash', { biz, owed: true }) %>
+<% if (offs.length) { %><section class="tile stack"><h2>Discounts given</h2><div class="row off-row"><% offs.forEach((o) => { %><a href="/admin/shipments/<%= o.id %>#price"><b><%= o.no %></b><%- offTag(o.amount, cur, o.name) %></a><% }) %></div></section><% } %><% } %>
 <section class="tile stack" style="padding:30px;gap:18px">
   <div><h2>Time at each stage</h2><p class="hint">Average time a watch spends before moving to the next stage.</p></div>
   <% stages.forEach((st, i) => { %>

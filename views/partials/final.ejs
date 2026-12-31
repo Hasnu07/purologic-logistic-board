@@ -9,14 +9,14 @@
   <% if (!sh.locked && !bill.hasPrice) { %><a class="btn" href="#price">Set the price</a><% } %></div>
   <% if (!sh.locked && bill.hasPrice) { %>
   <dl class="final-sum">
-    <% if (bill.discount) { %><div><dt>Price before discount</dt><dd><%= money(bill.gross, cur) %></dd></div>
-    <div><dt>Discount</dt><dd>&minus;<%= money(bill.discount, cur) %></dd></div><% } %>
-    <div><dt>Client pays</dt><dd><%= money(bill.charged, cur) %></dd></div>
-    <div><dt>Actual cost</dt><dd><%= money(bill.spent, cur) %></dd></div>
+    <% if (bill.discount) { %><div><dt>Full price</dt><dd><%= money(bill.gross, cur) %></dd></div>
+    <div><dt>Discount<%= figs.offs.length ? ', ' + listOf(figs.offs.map((o) => o.name)) : '' %></dt><dd>&minus;<%= money(bill.discount, cur) %></dd></div><% } %><% if (bill.writeoff) { %><div><dt>Written off</dt><dd>&minus;<%= money(bill.writeoff, cur) %></dd></div><% } %>
+    <div><dt>Billed</dt><dd><%= money(bill.charged, cur) %></dd></div>
+    <div><dt><%= bill.unpricedCost ? 'Cost with a price' : 'Actual cost' %></dt><dd><%= money(bill.pricedCost, cur) %></dd></div>
     <div><dt><%= lost ? 'Loss' : 'Profit' %></dt><dd class="<%= lost ? 'made-lost' : 'made-won' %>"><%= money(Math.abs(bill.profit), cur) %></dd></div>
   </dl>
-  <% if (checks.length) { %><ul class="final-warn"><% checks.forEach((c) => { %><li><%= c %></li><% }) %></ul><% } %>
   <form class="row" method="post" action="/admin/shipments/<%= sh.id %>/final" data-confirm="Finalize <%= sh.shipment_no %> at <%= money(bill.charged, cur) %>? Each client then sees what they pay, and it goes on their account." data-yes="Yes, work finalized">
+    <% if (checks.length) { %><div class="note note-amber" style="flex:1 1 100%;display:block"><span class="t">Still missing</span><ul class="final-warn"><% checks.forEach((c) => { %><li><%= c %></li><% }) %></ul><label class="check" style="margin-top:8px"><input type="checkbox" name="sure" value="1" required>Finalize without these</label></div><% } %>
     <% if (lost) { %><div class="grow" style="flex:1 1 260px"><label class="lb" for="fin-why">This price is below what it cost you. Why?</label><input id="fin-why" name="reason" class="in" maxlength="200" required placeholder="Agreed with the client"></div><% } %>
     <button class="btn btn-dark"><%- icon('check', 16, 2.2) %>Work finalized</button></form>
   <% } %>

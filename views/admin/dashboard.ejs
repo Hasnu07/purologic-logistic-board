@@ -37,13 +37,13 @@
   <a class="tile <%= purse.toPay ? 'tile-amber' : '' %> t1 stack" href="/admin/spend?show=topay">
     <div class="t-label">Still unpaid</div>
     <div class="t-num"><%= money(purse.toPay, cur) %></div>
-    <div class="t-note"><%= purse.toPay ? money(costly.paid, cur) + ' is marked as paid' : 'every cost is paid' %></div>
+    <div class="t-note"><%= purse.toPay ? 'to suppliers and the broker' : 'every cost is paid' %></div>
     <div class="paybar" role="img" aria-label="<%= costly.total ? Math.round((costly.paid / costly.total) * 100) : 0 %>% paid"><i style="width:<%= costly.total ? Math.min(100, Math.round((costly.paid / costly.total) * 100)) : 0 %>%"></i></div>
   </a>
   <a class="tile <%= purse.owed ? 'tile-amber' : '' %> t1 stack" href="/admin/costs#clients">
     <div class="t-label">Clients owe you<%- draftTag(purse.drafts) %></div>
     <div class="t-num"><%= purse.priced ? money(purse.owed, cur) : 'No prices yet' %></div>
-    <div class="t-note"><%= purse.priced ? (purse.owing ? 'from ' + many(purse.owing, 'client') : 'everyone has paid') : 'type what clients pay to see it' %><%= purse.paidMonth ? '. You received ' + money(purse.paidMonth, cur) + ' in ' + month : '' %></div>
+    <div class="t-note"><%= purse.priced ? (purse.owing ? 'from ' + many(purse.owing, 'client') : 'everyone has paid') + ', ' + money(purse.biz.billed, cur) + ' billed' : 'type what clients pay to see it' %><%= purse.paidMonth ? '. You received ' + money(purse.paidMonth, cur) + ' in ' + month : '' %></div>
   </a>
   <a class="tile <%= purse.priced && purse.profit >= 0 ? 'tile-green' : purse.priced ? 'tile-coral' : '' %> t1 stack" href="/admin/money">
     <div class="t-label">You <%= purse.priced && purse.profit < 0 ? 'lost' : 'made' %><%- draftTag(purse.drafts) %></div>
@@ -51,6 +51,7 @@
     <div class="t-note"><%= purse.priced ? 'on ' + (purse.priced === purse.ships ? many(purse.ships, 'shipment') : purse.priced + ' of ' + purse.ships + ' shipments, the ones with a price') + (purse.drafts ? '. ' + (purse.madeDraft < 0 ? '−' : '') + money(Math.abs(purse.madeDraft), cur) + ' of it is on drafts' : '') : 'type what clients pay to see it' %></div>
   </a>
 </div>
+<%- include('../partials/cash', { biz: purse.biz }) %>
 </section>
 <% } %>
 

@@ -460,6 +460,16 @@ Discount | Sconto | Rabatt | Descuento | Remise
 Shipment cost per watch | Costo per orologio | Kosten pro Uhr | Coste por reloj | Coût par montre
 What this shipment costs, watch by watch. | Quanto costa questa spedizione, orologio per orologio. | Was diese Sendung kostet, Uhr für Uhr. | Lo que cuesta este envío, reloj por reloj. | Ce que coûte cet envoi, montre par montre.
 What your watches on this shipment cost. | Quanto costano i Suoi orologi in questa spedizione. | Was Ihre Uhren in dieser Sendung kosten. | Lo que cuestan sus relojes en este envío. | Ce que coûtent vos montres dans cet envoi.
+Your costs | I Suoi costi | Ihre Kosten | Sus costes | Vos coûts
+Total cost | Costo totale | Gesamtkosten | Coste total | Coût total
+Paid | Pagato | Bezahlt | Pagado | Payé
+Remaining | Restante | Offen | Restante | Restant
+Rounded off | Arrotondamento | Abgerundet | Redondeo | Arrondi
+Paid {0} | Pagato {0} | Bezahlt {0} | Pagado {0} | Payé {0}
+Remaining {0} | Restante {0} | Offen {0} | Restante {0} | Restant {0}
+Discount −{0} | Sconto −{0} | Rabatt −{0} | Descuento −{0} | Remise −{0}
+You pay {0} | Paga {0} | Sie zahlen {0} | Paga {0} | Vous payez {0}
+{0} in your credit | {0} a Suo credito | {0} Guthaben | {0} a su favor | {0} à votre crédit
 Total cost of this shipment | Costo totale di questa spedizione | Gesamtkosten dieser Sendung | Coste total de este envío | Coût total de cet envoi
 Total cost of your shipments | Costo totale delle Sue spedizioni | Gesamtkosten Ihrer Sendungen | Coste total de sus envíos | Coût total de vos envois
 Your part of the cost | La Sua parte del costo | Ihr Teil der Kosten | Su parte del coste | Votre part du coût

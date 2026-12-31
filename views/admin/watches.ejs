@@ -127,8 +127,9 @@
     <div><dt>Serial</dt><dd><%= watch.serial || '—' %></dd></div>
     <div><dt>Watch date</dt><dd><%= watch.watch_date || '—' %></dd></div>
     <div><dt>Value</dt><dd><%= money(watch.value, cur) %></dd></div>
-    <% if (canEdit) { %><div><dt>Client pays</dt><dd><%= money(watch.cost, cur) %></dd></div><% } %>
-    <div><dt>Client</dt><dd><%= watch.client_no %></dd></div>
+    <% if (canEdit && detail.money) { const m = detail.money; if (m.off || m.let) { %><div><dt>Full price</dt><dd><%= money(m.price, cur) %></dd></div><div><dt>Discount, <%= watch.client_name %></dt><dd>&minus;<%= money(m.off, cur) %></dd></div><% if (m.let) { %><div><dt>Written off</dt><dd>&minus;<%= money(m.let, cur) %></dd></div><% } } %><div><dt>Billed</dt><dd><%= m.billed === null ? 'No price yet' : money(m.billed, cur) %><%- draftTag(m.billed !== null && detail.draft) %></dd></div><% } %>
+    <% if (detail.cost !== null) { %><div><dt>Our cost</dt><dd><%= money(detail.cost, cur) %><% if (watch.value) { %><small class="muted" style="display:block"><%= share((detail.cost / watch.value) * 100) %> of value</small><% } %></dd></div><% } %>
+    <div><dt>Client</dt><dd><%= watch.client_name %></dd></div>
     <div><dt>Accessories</dt><dd><%= detail.accOk %> of <%= detail.accAll %></dd></div>
   </dl>
   <div class="row"><a class="btn btn-dark" href="/admin/shipments/<%= watch.id %>">Open details</a><a class="btn" style="padding:0 14px" href="/admin/shipments/<%= watch.id %>/print?auto=1" target="_blank" rel="noopener"><%- icon('print') %>Print sheet</a><a class="btn" style="padding:0 14px" href="/admin/watches/<%= watch.watch_row_id %>"><%- icon('history', 18, 2) %>History</a></div>

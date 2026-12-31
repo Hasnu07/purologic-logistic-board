@@ -46,7 +46,7 @@ const row = (id) => D.db.prepare('SELECT * FROM shipments WHERE id = ?').get(id)
   const fee = (id) => D.shipmentCosts(id).clients.reduce((s, c) => s + c.commission, 0);
   const price = (id, list, more = {}) => a(`/admin/shipments/${id}/price`, { ...Object.fromEntries(D.watchesOf(id).map((w, i) => ['price_' + w.id, list[i] ?? ''])), ...more });
   const off = (id, value, unit = 'percent', more = {}, client = c1) => a(`/admin/clients/${client}/discount`, { shipment_id: id, value, unit, note: 'agreed by phone', ...more });
-  const final = (id, reason = '') => a(`/admin/shipments/${id}/final`, { reason });
+  const final = (id, reason = '', sure = '1') => a(`/admin/shipments/${id}/final`, { reason, sure });
 
   // ---- prices: the two shipments the rules were written from ----
   const s4 = await make(c1, [30000, 20000]); await noBroker(s4); await cost(s4, 'Delivery', '3040.70'); await price(s4, ['3000', '2735.70']);

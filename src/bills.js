@@ -22,8 +22,9 @@ function make(clientId, shipmentId, byName) {
   const lines = x.part.mine.filter((w) => w.price !== null && w.price !== undefined)
     .map((w) => ({ text: [w.brand === 'Other' ? '' : w.brand, w.watch].filter(Boolean).join(' '), sub: [w.watch_no, w.reference && 'ref. ' + w.reference, w.serial && 'serial ' + w.serial].filter(Boolean).join(', '), amount: w.price }));
   if (x.part.extra !== null && x.part.extra !== undefined) lines.push({ text: x.price_extra_label || 'For the whole shipment', sub: '', amount: x.part.extra });
-  if (x.part.discount) lines.push({ text: 'Discount', sub: '', amount: -x.part.discount });
-  const data = { shipment_no: x.shipment_no, lines,
+  // The four figures of the client's own page, as they were on the day it was made.
+  const { total, discount, writeoff, paid, left, credit } = x.four, sums = [['Total cost', total], ...(discount ? [['Discount', -discount]] : []), ...(writeoff ? [['Rounded off', -writeoff]] : []), ['Paid', -paid], ...(credit ? [['Of it in your credit', credit]] : [])];
+  const data = { shipment_no: x.shipment_no, lines, sums, left,
     to: { name: u.name, no: u.number, address: u.address || (x.part.holder !== false ? x.addr_lines : '') || '', city: u.city || '' },
     from: { name: set.company_name, address: set.sender_address }, note: set.bill_note };
   return D.tx(() => {
@@ -91,8 +92,11 @@ async function pdf(b) {
     for (const t of subs) { y -= 13; put(t, L, { size: 9, color: soft }); }
     y -= 10; line();
   }
-  need(60); y -= 28;
-  put('Total to pay', L, { f: bold, size: 13 }); put(F.money(b.total, b.currency), R, { f: bold, size: 16, right: true });
+  // An invoice from before these figures shows its total only.
+  need(60 + (b.sums || []).length * 18); y -= 28;
+  for (const [k, v] of b.sums || []) { put(k, L, { size: 11 }); put((v < 0 ? '-' : '') + F.money(Math.abs(v), b.currency), R, { size: 11, right: true }); y -= 18; }
+  if (b.sums) y -= 6;
+  put(b.sums ? 'Remaining' : 'Total to pay', L, { f: bold, size: 13 }); put(F.money(b.sums ? b.left : b.total, b.currency), R, { f: bold, size: 16, right: true });
   const how = String(b.note || '').split(/\r?\n/).filter((x) => x.trim());
   if (how.length) {
     need(how.length * 15 + 60); y -= 42; put('How to pay', L, { f: bold, size: 9, color: soft });

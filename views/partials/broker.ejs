@@ -8,7 +8,7 @@
 %>
 <section class="tile stack" id="broker">
   <div class="row between" style="align-items:flex-start;flex-wrap:nowrap">
-    <div><h2>Broker commission</h2><p class="hint" style="margin-top:4px">What we pay the broker. It counts as a cost. Only admins see it.</p></div>
+    <div><h2>Broker commission</h2><p class="hint" style="margin-top:4px">What we pay the broker. It counts as a cost. Only admins see it.</p><p class="small b" style="margin:6px 0 0"><%= brokerRule(ship.id) %>.</p></div>
     <div class="t-num nowrap" style="margin:0" data-broker-total><%= money(sum, cur) %></div>
   </div>
   <form class="stack" method="post" action="/admin/shipments/<%= ship.id %>/commission" data-broker="<%= cur %>" data-was="<%= sum %>" data-value="<%= costs.value %>" data-profit="<%= !costs.follows && locals.bill && bill.hasPrice ? bill.profit : '' %>" style="gap:14px">

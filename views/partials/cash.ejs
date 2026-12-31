@@ -1,0 +1,15 @@
+<%
+  // Money in hand for the whole business (wants biz from D.businessFigures()). Beside the profit, which also counts what nobody paid yet. Admins only.
+  const neg = (v) => (v < 0 ? '\u2212' : '') + money(Math.abs(v), cur);
+%>
+<section class="tile mstrip" id="cash" aria-label="Cash">
+  <dl>
+    <div><dt>Received from clients</dt><dd><%= money(biz.paid, cur) %></dd></div>
+    <% if (locals.owed) { %><div class="<%= biz.left > 0 ? 'c-amber' : '' %>"><dt>Clients owe</dt><dd><%= money(biz.left, cur) %></dd></div><% } %>
+    <div><dt>Paid to suppliers</dt><dd><%= money(biz.supplierPaid, cur) %><small><%= money(biz.supplierLeft, cur) %> not paid yet</small></dd></div>
+    <div class="<%= biz.cashNow < 0 ? 'c-coral' : '' %>"><dt>Cash now</dt><dd><%= neg(biz.cashNow) %><small>received less paid</small></dd></div>
+    <div class="<%= biz.position < 0 ? 'c-coral' : '' %>"><dt>Position if all costs paid</dt><dd><%= neg(biz.position) %><small>received less every cost</small></dd></div>
+    <div class="<%= biz.unpricedCost ? 'c-amber' : '' %>"><dt>Cost with no price yet</dt><dd><%= money(biz.unpricedCost, cur) %><% if (biz.noPrice.length) { %><small><%= biz.noPrice.slice(0, 3).join(', ') %><%= biz.noPrice.length > 3 ? ' and ' + (biz.noPrice.length - 3) + ' more' : '' %></small><% } %></dd></div>
+    <div><dt>Client credit</dt><dd><%= money(biz.credit, cur) %></dd></div>
+  </dl>
+</section>
